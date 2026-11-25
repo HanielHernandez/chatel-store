@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="980" viewBox="0 0 1280 980" fill="none">
+  <rect width="1280" height="980" fill="#FFF7EF"/>
+  <rect width="240" height="980" fill="#263A35"/>
+  <text x="32" y="52" fill="#F47735" font-family="Georgia, serif" font-size="26">chatel.</text>
+  <text x="32" y="78" fill="#FFB15C" font-family="Segoe UI, sans-serif" font-size="12">Administración</text>
+  <text x="36" y="138" fill="#FFF7EF" font-family="Segoe UI, sans-serif" font-size="14">Resumen</text>
+  <text x="36" y="178" fill="#FFF7EF" font-family="Segoe UI, sans-serif" font-size="14">Tiendas</text>
+  <text x="36" y="218" fill="#FFF7EF" font-family="Segoe UI, sans-serif" font-size="14">Pedidos</text>
+  <rect x="16" y="240" width="208" height="40" rx="10" fill="#F47735"/>
+  <text x="36" y="266" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700">Moderación</text>
+  <text x="272" y="64" fill="#263A35" font-family="Georgia, serif" font-size="32">Moderación de productos</text>
+  <text x="272" y="96" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Nada se publica solo. Una persona revisa precio, foto y datos antes de mostrarlo.</text>
+  <rect x="272" y="130" width="968" height="180" rx="16" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <rect x="292" y="150" width="140" height="140" rx="12" fill="#F6E2D2"/>
+  <text x="452" y="184" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="18" font-weight="700">Vestido lino arena</text>
+  <text x="452" y="210" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Anne &amp; Mona · importado del catálogo · C$890</text>
+  <text x="452" y="240" fill="#F47735" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700">En revisión · falta confirmar la talla</text>
+  <rect x="452" y="262" width="140" height="40" rx="20" fill="#F47735"/>
+  <text x="522" y="288" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700">Aprobar</text>
+  <rect x="604" y="262" width="180" height="40" rx="20" fill="#FFFFFF" stroke="#263A35"/>
+  <text x="694" y="288" text-anchor="middle" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="14">Pedir cambios</text>
+  <rect x="272" y="330" width="968" height="160" rx="16" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <rect x="292" y="350" width="120" height="120" rx="12" fill="#F3D2B0"/>
+  <text x="432" y="390" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="18" font-weight="700">Torta de zanahoria</text>
+  <text x="432" y="416" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Dulce Horneado · C$450 · foto y precio completos</text>
+  <rect x="432" y="440" width="140" height="40" rx="20" fill="#263A35"/>
+  <text x="502" y="466" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700">Publicar</text>
+  <rect x="272" y="510" width="968" height="160" rx="16" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <rect x="292" y="530" width="120" height="120" rx="12" fill="#E7DDD2"/>
+  <text x="432" y="570" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="18" font-weight="700">Audífonos inalámbricos</text>
+  <text x="432" y="596" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Bit Norte · precio vacío · no publicar</text>
+  <rect x="432" y="620" width="180" height="40" rx="20" fill="#FFFFFF" stroke="#F47735"/>
+  <text x="522" y="646" text-anchor="middle" fill="#F47735" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700">Rechazar</text>
+</svg>

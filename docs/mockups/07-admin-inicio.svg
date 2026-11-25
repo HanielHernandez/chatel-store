@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="900" viewBox="0 0 1280 900" fill="none">
+  <rect width="1280" height="900" fill="#FFF7EF"/>
+  <rect width="240" height="900" fill="#263A35"/>
+  <text x="32" y="52" fill="#F47735" font-family="Georgia, serif" font-size="26">chatel.</text>
+  <text x="32" y="78" fill="#FFB15C" font-family="Segoe UI, sans-serif" font-size="12">Administración</text>
+  <rect x="16" y="112" width="208" height="40" rx="10" fill="#F47735"/>
+  <text x="36" y="138" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700">Resumen</text>
+  <text x="36" y="186" fill="#FFF7EF" font-family="Segoe UI, sans-serif" font-size="14">Tiendas</text>
+  <text x="36" y="226" fill="#FFF7EF" font-family="Segoe UI, sans-serif" font-size="14">Pedidos</text>
+  <text x="36" y="266" fill="#FFF7EF" font-family="Segoe UI, sans-serif" font-size="14">Moderación</text>
+  <text x="272" y="64" fill="#263A35" font-family="Georgia, serif" font-size="32">Resumen</text>
+  <text x="272" y="96" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Hoy en el marketplace de Nicaragua</text>
+  <g font-family="Segoe UI, sans-serif">
+    <rect x="272" y="128" width="230" height="120" rx="16" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <text x="292" y="168" fill="#5C6B66" font-size="13">Tiendas activas</text>
+    <text x="292" y="214" fill="#263A35" font-size="32" font-weight="700">42</text>
+    <rect x="518" y="128" width="230" height="120" rx="16" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <text x="538" y="168" fill="#5C6B66" font-size="13">Pedidos por confirmar</text>
+    <text x="538" y="214" fill="#F47735" font-size="32" font-weight="700">18</text>
+    <rect x="764" y="128" width="230" height="120" rx="16" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <text x="784" y="168" fill="#5C6B66" font-size="13">Productos en revisión</text>
+    <text x="784" y="214" fill="#263A35" font-size="32" font-weight="700">7</text>
+    <rect x="1010" y="128" width="230" height="120" rx="16" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <text x="1030" y="168" fill="#5C6B66" font-size="13">Búsquedas hoy</text>
+    <text x="1030" y="214" fill="#263A35" font-size="32" font-weight="700">126</text>
+  </g>
+  <rect x="272" y="276" width="968" height="360" rx="16" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="296" y="316" fill="#263A35" font-family="Georgia, serif" font-size="22">Pedidos recientes</text>
+  <text x="296" y="364" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="13">PEDIDO</text>
+  <text x="460" y="364" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="13">TIENDA</text>
+  <text x="720" y="364" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="13">TOTAL</text>
+  <text x="880" y="364" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="13">ESTADO</text>
+  <text x="296" y="410" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="15">CH-1042</text>
+  <text x="460" y="410" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="15">Dulce Horneado</text>
+  <text x="720" y="410" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="15">C$630</text>
+  <text x="880" y="410" fill="#F47735" font-family="Segoe UI, sans-serif" font-size="15">Confirmado</text>
+  <text x="296" y="456" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="15">CH-1041</text>
+  <text x="460" y="456" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="15">Anne &amp; Mona</text>
+  <text x="720" y="456" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="15">C$890</text>
+  <text x="880" y="456" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="15">En revisión</text>
+  <text x="296" y="502" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="15">CH-1038</text>
+  <text x="460" y="502" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="15">Casa Lino</text>
+  <text x="720" y="502" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="15">C$620</text>
+  <text x="880" y="502" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="15">Listo para retiro</text>
+</svg>

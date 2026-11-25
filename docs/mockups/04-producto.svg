@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1100" viewBox="0 0 1280 1100" fill="none">
+  <rect width="1280" height="1100" fill="#FFF7EF"/>
+  <rect width="1280" height="40" fill="#263A35"/>
+  <text x="640" y="26" text-anchor="middle" fill="#FFB15C" font-family="Segoe UI, sans-serif" font-size="14">El negocio confirma disponibilidad antes de coordinar retiro o envío.</text>
+  <rect y="40" width="1280" height="76" fill="#FFFFFF"/>
+  <text x="48" y="86" fill="#F47735" font-family="Georgia, serif" font-size="28">chatel.</text>
+  <rect x="180" y="58" width="620" height="44" rx="22" fill="#FFF7EF" stroke="#E7DDD2"/>
+  <text x="204" y="85" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Buscá productos o tiendas</text>
+  <rect x="1072" y="60" width="160" height="40" rx="20" fill="#F47735"/>
+  <text x="1152" y="86" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700">Carrito · 2</text>
+  <text x="48" y="156" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="13">Inicio / Moda / Anne &amp; Mona / Vestido lino</text>
+  <rect x="48" y="180" width="560" height="560" rx="24" fill="#F6E2D2"/>
+  <rect x="160" y="280" width="340" height="380" rx="20" fill="#FFF7EF"/>
+  <rect x="220" y="340" width="220" height="260" rx="80" fill="#F47735" opacity="0.85"/>
+  <rect x="48" y="760" width="128" height="96" rx="12" fill="#F6E2D2" stroke="#F47735" stroke-width="2"/>
+  <rect x="188" y="760" width="128" height="96" rx="12" fill="#E7DDD2"/>
+  <rect x="328" y="760" width="128" height="96" rx="12" fill="#FFB15C"/>
+  <text x="656" y="220" fill="#F47735" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700">ANNE &amp; MONA · ALTAMIRA</text>
+  <text x="656" y="280" fill="#263A35" font-family="Georgia, serif" font-size="44">Vestido lino arena</text>
+  <text x="656" y="330" fill="#F47735" font-family="Segoe UI, sans-serif" font-size="32" font-weight="700">C$890</text>
+  <text x="656" y="370" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="15">Hecho en Nicaragua. Talla a confirmar con la tienda.</text>
+  <text x="656" y="420" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700">Talla</text>
+  <rect x="656" y="436" width="56" height="40" rx="12" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="684" y="462" text-anchor="middle" fill="#263A35" font-family="Segoe UI, sans-serif">S</text>
+  <rect x="724" y="436" width="56" height="40" rx="12" fill="#263A35"/>
+  <text x="752" y="462" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif">M</text>
+  <rect x="792" y="436" width="56" height="40" rx="12" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="820" y="462" text-anchor="middle" fill="#263A35" font-family="Segoe UI, sans-serif">L</text>
+  <rect x="656" y="500" width="220" height="44" rx="22" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="766" y="528" text-anchor="middle" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="14">Retiro en tienda</text>
+  <rect x="888" y="500" width="250" height="44" rx="22" fill="#FFF7EF" stroke="#F47735"/>
+  <text x="1013" y="528" text-anchor="middle" fill="#F47735" font-family="Segoe UI, sans-serif" font-size="14">Coordinar envío</text>
+  <rect x="656" y="568" width="482" height="56" rx="28" fill="#F47735"/>
+  <text x="897" y="602" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">Agregar al carrito</text>
+  <rect x="656" y="644" width="482" height="72" rx="16" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="676" y="674" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700">La tienda confirma precio y stock</text>
+  <text x="676" y="696" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="13">También podés escribir por WhatsApp. Chatel no procesa el pago.</text>
+  <text x="48" y="920" fill="#263A35" font-family="Georgia, serif" font-size="28">Más de esta tienda</text>
+  <rect x="48" y="948" width="280" height="120" rx="16" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="68" y="1000" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="16">Blusa de lino · C$540</text>
+  <rect x="348" y="948" width="280" height="120" rx="16" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="368" y="1000" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="16">Falda arena · C$610</text>
+  <rect x="648" y="948" width="280" height="120" rx="16" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="668" y="1000" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="16">Bolso de palma · C$420</text>
+</svg>

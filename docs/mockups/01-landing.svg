@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1620" viewBox="0 0 1280 1620" fill="none">
+  <rect width="1280" height="1620" fill="#FFF7EF"/>
+  <rect width="1280" height="40" fill="#263A35"/>
+  <text x="640" y="26" text-anchor="middle" fill="#FFB15C" font-family="Segoe UI, sans-serif" font-size="14" font-weight="600">Lanzamiento: publicá tu tienda gratis. Después, C$50 al mes y sin comisión por pedido.</text>
+  <rect y="40" width="1280" height="76" fill="#FFFFFF"/>
+  <text x="48" y="86" fill="#F47735" font-family="Georgia, serif" font-size="28" font-weight="700">chatel.</text>
+  <rect x="180" y="58" width="620" height="44" rx="22" fill="#FFF7EF" stroke="#E7DDD2"/>
+  <circle cx="204" cy="80" r="7" stroke="#5C6B66" stroke-width="1.6"/>
+  <text x="222" y="85" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Buscá productos, tiendas o categorías</text>
+  <text x="860" y="85" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="14">Managua</text>
+  <text x="980" y="85" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="14">Ingresar</text>
+  <rect x="1072" y="60" width="160" height="40" rx="20" fill="#F47735"/>
+  <text x="1152" y="86" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700">Carrito · 2</text>
+  <rect x="48" y="140" width="1184" height="380" rx="28" fill="#263A35"/>
+  <circle cx="980" cy="250" r="120" fill="#F47735" opacity="0.9"/>
+  <circle cx="1100" cy="360" r="70" fill="#FFB15C"/>
+  <rect x="860" y="190" width="150" height="190" rx="18" fill="#FFF7EF"/>
+  <rect x="1040" y="230" width="120" height="150" rx="18" fill="#FFFFFF" opacity="0.85"/>
+  <text x="88" y="230" fill="#FFB15C" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700">COMERCIO LOCAL</text>
+  <text x="88" y="290" fill="#FFFFFF" font-family="Georgia, serif" font-size="52">Descubrí.</text>
+  <text x="88" y="350" fill="#FFFFFF" font-family="Georgia, serif" font-size="52">Elegí. Comprá.</text>
+  <text x="88" y="400" fill="#FFF7EF" font-family="Segoe UI, sans-serif" font-size="18">Tiendas de Nicaragua en un solo lugar. El negocio confirma el pedido.</text>
+  <rect x="88" y="430" width="180" height="44" rx="22" fill="#F47735"/>
+  <text x="178" y="458" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700">Explorar tiendas</text>
+  <rect x="280" y="430" width="200" height="44" rx="22" fill="none" stroke="#FFB15C"/>
+  <text x="380" y="458" text-anchor="middle" fill="#FFB15C" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700">Publicar mi negocio</text>
+  <circle cx="560" cy="490" r="5" fill="#FFFFFF"/>
+  <circle cx="580" cy="490" r="5" fill="#FFB15C"/>
+  <circle cx="600" cy="490" r="5" fill="#FFFFFF" opacity="0.5"/>
+  <text x="48" y="570" fill="#263A35" font-family="Georgia, serif" font-size="28">Categorías</text>
+  <g font-family="Segoe UI, sans-serif" font-size="14" fill="#263A35">
+    <rect x="48" y="592" width="140" height="88" rx="18" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <circle cx="118" cy="624" r="14" fill="#FFB15C"/>
+    <text x="118" y="660" text-anchor="middle">Moda</text>
+    <rect x="204" y="592" width="140" height="88" rx="18" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <circle cx="274" cy="624" r="14" fill="#F47735"/>
+    <text x="274" y="660" text-anchor="middle">Belleza</text>
+    <rect x="360" y="592" width="140" height="88" rx="18" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <circle cx="430" cy="624" r="14" fill="#263A35"/>
+    <text x="430" y="660" text-anchor="middle">Hogar</text>
+    <rect x="516" y="592" width="160" height="88" rx="18" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <circle cx="596" cy="624" r="14" fill="#FFB15C"/>
+    <text x="596" y="660" text-anchor="middle">Papelería</text>
+    <rect x="692" y="592" width="170" height="88" rx="18" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <circle cx="777" cy="624" r="14" fill="#F47735"/>
+    <text x="777" y="660" text-anchor="middle">Alimentos</text>
+    <rect x="878" y="592" width="170" height="88" rx="18" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <circle cx="963" cy="624" r="14" fill="#263A35"/>
+    <text x="963" y="660" text-anchor="middle">Tecnología</text>
+    <rect x="1064" y="592" width="168" height="88" rx="18" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <circle cx="1148" cy="624" r="14" fill="#FFB15C"/>
+    <text x="1148" y="660" text-anchor="middle">Servicios</text>
+  </g>
+  <text x="48" y="740" fill="#263A35" font-family="Georgia, serif" font-size="28">Tiendas destacadas</text>
+  <text x="1180" y="740" text-anchor="end" fill="#F47735" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700">Ver todas</text>
+  <g font-family="Segoe UI, sans-serif">
+    <rect x="48" y="764" width="280" height="300" rx="20" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <rect x="48" y="764" width="280" height="140" rx="20" fill="#F47735"/>
+    <rect x="48" y="860" width="280" height="44" fill="#F47735"/>
+    <text x="68" y="940" fill="#263A35" font-size="18" font-weight="700">Anne &amp; Mona</text>
+    <text x="68" y="966" fill="#5C6B66" font-size="14">Moda · Altamira</text>
+    <text x="68" y="1028" fill="#263A35" font-size="13">Retiro en tienda · 4.9</text>
+    <rect x="348" y="764" width="280" height="300" rx="20" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <rect x="348" y="764" width="280" height="140" rx="20" fill="#FFB15C"/>
+    <rect x="348" y="860" width="280" height="44" fill="#FFB15C"/>
+    <text x="368" y="940" fill="#263A35" font-size="18" font-weight="700">Dulce Horneado</text>
+    <text x="368" y="966" fill="#5C6B66" font-size="14">Repostería · Los Robles</text>
+    <text x="368" y="1028" fill="#263A35" font-size="13">Coordina envío · 4.8</text>
+    <rect x="648" y="764" width="280" height="300" rx="20" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <rect x="648" y="764" width="280" height="140" rx="20" fill="#263A35"/>
+    <rect x="648" y="860" width="280" height="44" fill="#263A35"/>
+    <text x="668" y="940" fill="#263A35" font-size="18" font-weight="700">Casa Lino</text>
+    <text x="668" y="966" fill="#5C6B66" font-size="14">Hogar · Bolonia</text>
+    <text x="668" y="1028" fill="#263A35" font-size="13">Retiro en tienda · 4.7</text>
+    <rect x="948" y="764" width="284" height="300" rx="20" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <rect x="948" y="764" width="284" height="140" rx="20" fill="#E7DDD2"/>
+    <rect x="948" y="860" width="284" height="44" fill="#E7DDD2"/>
+    <text x="968" y="940" fill="#263A35" font-size="18" font-weight="700">Tinta y Papel</text>
+    <text x="968" y="966" fill="#5C6B66" font-size="14">Papelería · Ciudad Sandino</text>
+    <text x="968" y="1028" fill="#263A35" font-size="13">Retiro o envío · 4.8</text>
+  </g>
+  <text x="48" y="1136" fill="#263A35" font-family="Georgia, serif" font-size="28">Productos para descubrir</text>
+  <g font-family="Segoe UI, sans-serif">
+    <rect x="48" y="1160" width="220" height="280" rx="18" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <rect x="64" y="1176" width="188" height="150" rx="12" fill="#F6E2D2"/>
+    <text x="64" y="1356" fill="#263A35" font-size="15" font-weight="700">Vestido lino</text>
+    <text x="64" y="1378" fill="#5C6B66" font-size="13">Anne &amp; Mona</text>
+    <text x="64" y="1410" fill="#F47735" font-size="16" font-weight="700">C$890</text>
+    <rect x="284" y="1160" width="220" height="280" rx="18" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <rect x="300" y="1176" width="188" height="150" rx="12" fill="#F3D2B0"/>
+    <text x="300" y="1356" fill="#263A35" font-size="15" font-weight="700">Torta de zanahoria</text>
+    <text x="300" y="1378" fill="#5C6B66" font-size="13">Dulce Horneado</text>
+    <text x="300" y="1410" fill="#F47735" font-size="16" font-weight="700">C$450</text>
+    <rect x="520" y="1160" width="220" height="280" rx="18" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <rect x="536" y="1176" width="188" height="150" rx="12" fill="#D9E2DC"/>
+    <text x="536" y="1356" fill="#263A35" font-size="15" font-weight="700">Lámpara de barro</text>
+    <text x="536" y="1378" fill="#5C6B66" font-size="13">Casa Lino</text>
+    <text x="536" y="1410" fill="#F47735" font-size="16" font-weight="700">C$620</text>
+    <rect x="756" y="1160" width="220" height="280" rx="18" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <rect x="772" y="1176" width="188" height="150" rx="12" fill="#EFE4C8"/>
+    <text x="772" y="1356" fill="#263A35" font-size="15" font-weight="700">Set de libretas</text>
+    <text x="772" y="1378" fill="#5C6B66" font-size="13">Tinta y Papel</text>
+    <text x="772" y="1410" fill="#F47735" font-size="16" font-weight="700">C$280</text>
+    <rect x="992" y="1160" width="240" height="280" rx="18" fill="#FFFFFF" stroke="#E7DDD2"/>
+    <rect x="1008" y="1176" width="208" height="150" rx="12" fill="#F7D6C4"/>
+    <text x="1008" y="1356" fill="#263A35" font-size="15" font-weight="700">Aceite facial</text>
+    <text x="1008" y="1378" fill="#5C6B66" font-size="13">Brillo Local</text>
+    <text x="1008" y="1410" fill="#F47735" font-size="16" font-weight="700">C$350</text>
+  </g>
+  <rect y="1488" width="1280" height="132" fill="#263A35"/>
+  <text x="48" y="1540" fill="#FFFFFF" font-family="Georgia, serif" font-size="22">chatel.</text>
+  <text x="48" y="1570" fill="#FFB15C" font-family="Segoe UI, sans-serif" font-size="14">Descubrí. Elegí. Comprá. El comercio confirma disponibilidad y la entrega.</text>
+</svg>

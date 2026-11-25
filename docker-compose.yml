@@ -1,0 +1,23 @@
+name: chatel
+
+services:
+  postgres:
+    image: postgres:19-alpine
+    container_name: chatel-postgres
+    environment:
+      POSTGRES_USER: chatel
+      POSTGRES_PASSWORD: chatel
+      POSTGRES_DB: chatel
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      # Postgres 18 and newer keep each major version in a subdirectory of this path.
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chatel -d chatel"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:

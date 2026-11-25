@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="980" viewBox="0 0 1280 980" fill="none">
+  <rect width="1280" height="980" fill="#FFF7EF"/>
+  <rect width="1280" height="76" fill="#FFFFFF"/>
+  <text x="48" y="46" fill="#F47735" font-family="Georgia, serif" font-size="28" font-weight="700">chatel.</text>
+  <rect x="300" y="120" width="680" height="800" rx="28" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="640" y="180" text-anchor="middle" fill="#263A35" font-family="Georgia, serif" font-size="34">Crear cuenta</text>
+  <rect x="360" y="210" width="560" height="52" rx="26" fill="#FFF7EF"/>
+  <rect x="366" y="216" width="274" height="40" rx="20" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="503" y="242" text-anchor="middle" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="15">Cliente</text>
+  <rect x="646" y="216" width="268" height="40" rx="20" fill="#263A35"/>
+  <text x="780" y="242" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700">Negocio</text>
+  <g font-family="Segoe UI, sans-serif" font-size="14" fill="#263A35">
+    <text x="360" y="310" font-size="13" font-weight="700">Nombre del negocio</text>
+    <rect x="360" y="322" width="560" height="46" rx="12" fill="#FFF7EF" stroke="#E7DDD2"/>
+    <text x="376" y="351">Anne &amp; Mona</text>
+    <text x="360" y="400" font-size="13" font-weight="700">Ciudad</text>
+    <rect x="360" y="412" width="268" height="46" rx="12" fill="#FFF7EF" stroke="#E7DDD2"/>
+    <text x="376" y="441">Managua</text>
+    <text x="652" y="400" font-size="13" font-weight="700">Categoría</text>
+    <rect x="652" y="412" width="268" height="46" rx="12" fill="#FFF7EF" stroke="#E7DDD2"/>
+    <text x="668" y="441">Moda</text>
+    <text x="360" y="490" font-size="13" font-weight="700">Correo</text>
+    <rect x="360" y="502" width="560" height="46" rx="12" fill="#FFF7EF" stroke="#E7DDD2"/>
+    <text x="376" y="531">hola@annemona.com</text>
+    <text x="360" y="580" font-size="13" font-weight="700">Contraseña</text>
+    <rect x="360" y="592" width="560" height="46" rx="12" fill="#FFF7EF" stroke="#E7DDD2"/>
+    <text x="376" y="621">••••••••</text>
+    <text x="360" y="670" font-size="13" font-weight="700">WhatsApp del negocio</text>
+    <rect x="360" y="682" width="560" height="46" rx="12" fill="#FFF7EF" stroke="#E7DDD2"/>
+    <text x="376" y="711">+505 8888 0000</text>
+  </g>
+  <rect x="360" y="752" width="560" height="64" rx="16" fill="#FFF7EF"/>
+  <text x="380" y="778" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="13" font-weight="700">Plan básico después del lanzamiento</text>
+  <text x="380" y="800" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="13">C$50 al mes, hasta 40 productos. Chatel no cobra comisión por pedido.</text>
+  <rect x="360" y="836" width="560" height="52" rx="26" fill="#F47735"/>
+  <text x="640" y="868" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">Registrar negocio</text>
+</svg>

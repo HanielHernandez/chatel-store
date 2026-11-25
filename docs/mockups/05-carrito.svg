@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="1040" viewBox="0 0 1280 1040" fill="none">
+  <rect width="1280" height="1040" fill="#FFF7EF"/>
+  <rect y="0" width="1280" height="76" fill="#FFFFFF"/>
+  <text x="48" y="46" fill="#F47735" font-family="Georgia, serif" font-size="28">chatel.</text>
+  <text x="1232" y="46" text-anchor="end" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="14">Seguir comprando</text>
+  <text x="48" y="130" fill="#263A35" font-family="Georgia, serif" font-size="36">Tu carrito</text>
+  <text x="48" y="162" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="15">Los productos quedan agrupados por tienda. Cada negocio confirma su parte.</text>
+  <rect x="48" y="190" width="800" height="250" rx="20" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="72" y="230" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="18" font-weight="700">Anne &amp; Mona</text>
+  <text x="72" y="254" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="13">Altamira · Retiro en tienda</text>
+  <rect x="72" y="278" width="72" height="72" rx="12" fill="#F6E2D2"/>
+  <text x="160" y="310" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="16">Vestido lino arena · Talla M</text>
+  <text x="160" y="334" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Cantidad 1</text>
+  <text x="800" y="320" text-anchor="end" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">C$890</text>
+  <text x="72" y="400" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Subtotal de la tienda</text>
+  <text x="800" y="400" text-anchor="end" fill="#F47735" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">C$890</text>
+  <rect x="48" y="460" width="800" height="330" rx="20" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="72" y="500" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="18" font-weight="700">Dulce Horneado</text>
+  <text x="72" y="524" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="13">Los Robles · Coordinar envío</text>
+  <rect x="72" y="548" width="72" height="72" rx="12" fill="#F3D2B0"/>
+  <text x="160" y="580" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="16">Torta de zanahoria</text>
+  <text x="160" y="604" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Cantidad 1</text>
+  <text x="800" y="590" text-anchor="end" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">C$450</text>
+  <rect x="72" y="640" width="72" height="72" rx="12" fill="#EFE4C8"/>
+  <text x="160" y="672" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="16">Galletas de avena</text>
+  <text x="160" y="696" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Cantidad 2</text>
+  <text x="800" y="682" text-anchor="end" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">C$180</text>
+  <text x="72" y="752" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Subtotal de la tienda</text>
+  <text x="800" y="752" text-anchor="end" fill="#F47735" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">C$630</text>
+  <rect x="880" y="190" width="352" height="360" rx="20" fill="#263A35"/>
+  <text x="908" y="236" fill="#FFFFFF" font-family="Georgia, serif" font-size="24">Resumen</text>
+  <text x="908" y="280" fill="#FFB15C" font-family="Segoe UI, sans-serif" font-size="14">2 tiendas · 3 productos</text>
+  <text x="908" y="330" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="15">Anne &amp; Mona</text>
+  <text x="1200" y="330" text-anchor="end" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="15">C$890</text>
+  <text x="908" y="364" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="15">Dulce Horneado</text>
+  <text x="1200" y="364" text-anchor="end" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="15">C$630</text>
+  <text x="908" y="420" fill="#FFB15C" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">Total estimado</text>
+  <text x="1200" y="420" text-anchor="end" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="20" font-weight="700">C$1,520</text>
+  <rect x="908" y="460" width="296" height="52" rx="26" fill="#F47735"/>
+  <text x="1056" y="492" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="16" font-weight="700">Enviar pedido</text>
+</svg>

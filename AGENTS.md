@@ -1,0 +1,259 @@
+# Chatel — Agent Context
+
+## Project overview
+
+Chatel is a web-first local commerce marketplace intended to help customers discover products and local businesses in Nicaragua. Businesses should be able to maintain an organized product catalog and receive order requests from customers.
+
+The first development focus is a **catalog importer**: a business uploads an existing product catalog as an image or PDF, Chatel extracts product information, the business reviews and corrects the results, and approved products are saved to its catalog.
+
+The broader product may later include public storefronts, product discovery, categories, search, carts, order submission, and business dashboards. The web application is the initial client. A mobile application may be developed in the future, so backend capabilities must not be coupled to the web frontend.
+
+## Core architectural decisions
+
+### Backend
+
+- Use **Hono with TypeScript** as a standalone HTTP API.
+- The Hono API is the source of truth for business logic, authentication, authorization, validation, and persistence.
+- Design the API to serve multiple clients: the web application now and a native mobile application in the future.
+- Do not put business logic in Next.js Server Actions, Next.js Route Handlers, or React components.
+- Do not make the Hono API depend on Next.js-specific request, session, or rendering behavior.
+- Keep the backend deployable independently from the frontend.
+- Start with a **modular monolith**. Do not introduce microservices without a demonstrated need.
+
+### Web frontend
+
+- Use **Next.js App Router, React, and TypeScript**.
+- Treat Next.js as the web application framework, not as the backend for Chatel.
+- Use the separate Hono API for all application data mutations and business operations.
+- Do not use Server Actions for business operations.
+- Do not create Next.js Route Handlers as duplicate business APIs.
+- Use Server Components selectively for public, indexable pages where server rendering improves SEO or initial content delivery.
+- Use Client Components for interactive experiences such as upload flows, editable product review tables, dashboards, forms, and other browser-driven interactions.
+- Prefer a client-side data-fetching library such as TanStack Query when server state, caching, mutations, retries, and invalidation become useful. Avoid adding it before there is a concrete need.
+- Keep API calls behind a small typed API client layer rather than scattering raw `fetch` calls throughout components.
+
+Public marketplace pages (home, categories, store pages, and product pages) should be designed with SEO in mind. Authenticated dashboard pages can be primarily client-interactive. Choose rendering behavior per route rather than forcing the entire application into one rendering mode.
+
+This Next.js version differs from older releases. Before editing `apps/web`, read the matching guide in `apps/web/node_modules/next/dist/docs/` and follow `apps/web/AGENTS.md`. `next dev` rewrites the managed block in that file.
+
+### Database and persistence
+
+- Use **PostgreSQL**.
+- Use **Drizzle ORM** for schema definitions, typed queries, and migrations.
+- Use **Zod** to validate external input and important data boundaries.
+- Keep database access inside the Hono backend.
+- Use migrations committed to source control. Do not rely on manual production schema changes.
+- Use transactions for operations that must succeed or fail together, such as confirming an import and creating its products.
+
+### Files and catalog extraction
+
+- During local development, store uploaded files in a local uploads directory outside version control.
+- Keep file storage behind an abstraction so local storage can later be replaced by object storage such as Cloudflare R2.
+- Do not store image or PDF binary contents in PostgreSQL.
+- Validate file size, extension, and MIME type on the server. Do not trust the browser-provided MIME type alone.
+- Generate safe, unique storage names; do not use an uploaded filename as a filesystem path.
+- For text-based PDFs, attempt embedded text extraction first.
+- For scanned PDFs and images, use an OCR or multimodal AI provider when that phase is implemented.
+- Treat AI output as untrusted, fallible input. Validate it with Zod and require human review before products are published.
+- Never invent missing product names, descriptions, prices, currencies, sizes, or variants. Represent unknown values explicitly (for example, `null`) and flag them for review.
+- Keep the AI provider behind an interface/adapter so the provider can be changed without rewriting the import workflow.
+- Preserve the original uploaded document for review and troubleshooting, subject to a defined retention policy.
+
+## Initial product scope
+
+### First vertical slice: Catalog Importer
+
+Build this workflow incrementally:
+
+1. A user selects and uploads a PDF or image.
+2. The API validates and stores the file.
+3. The API creates a catalog import record.
+4. The document extraction layer reads embedded PDF text where possible.
+5. An OCR or multimodal AI adapter extracts structured product candidates.
+6. The API validates and stores candidates as **draft imported products**.
+7. The web UI displays the candidates for review.
+8. The user can edit, remove, or add candidates.
+9. The user explicitly confirms the import.
+10. The API creates actual catalog products in a database transaction.
+
+Imported candidates must not become published products automatically.
+
+### Initial import statuses
+
+Use a small, explicit status lifecycle. A possible starting set:
+
+- `pending`
+- `processing`
+- `needs_review`
+- `completed`
+- `failed`
+
+Adjust the lifecycle only when implementation requirements justify it. Document transitions and make processing idempotent where practical.
+
+### Initial product fields
+
+Start with a deliberately small product model:
+
+- `id`
+- `store_id` (when store ownership is introduced)
+- `name`
+- `description` (nullable)
+- `price` (nullable during extraction; required before publication if the business rules require it)
+- `currency`
+- `category_id` (nullable)
+- timestamps
+
+Do not prematurely implement complex inventory, variants, promotions, or multi-branch support. Variants can be added when real catalog examples require them.
+
+For extracted candidates, retain extraction-specific metadata separately from the final product model. This can include source page, confidence or review hints, and validation issues. Confidence scores are hints only, not guarantees of correctness.
+
+## API design principles
+
+- Use resource-oriented REST endpoints with consistent naming and response shapes.
+- Version the API when a real compatibility need arises; avoid speculative versioning complexity in the first local milestone.
+- Validate path parameters, query parameters, headers, and request bodies at the API boundary.
+- Return appropriate HTTP status codes and predictable error responses.
+- Keep authentication and authorization in the API. Never trust a store or user ID supplied by the client without checking permissions.
+- Enforce ownership checks on every store-scoped resource.
+- Add pagination to collection endpoints when collections can grow.
+- Avoid exposing database models directly as public API contracts. Define request and response schemas.
+- Keep API documentation current, preferably using OpenAPI once the initial endpoints stabilize.
+- Design endpoints so a future mobile client can use them without depending on web-only cookies, server components, or Next.js conventions.
+
+Possible initial catalog-import endpoints:
+
+- `POST /api/catalog-imports` — upload and create an import.
+- `GET /api/catalog-imports/:id` — retrieve import status and draft candidates.
+- `PATCH /api/catalog-imports/:id/products/:productId` — edit a draft candidate.
+- `DELETE /api/catalog-imports/:id/products/:productId` — remove a draft candidate.
+- `POST /api/catalog-imports/:id/confirm` — confirm and create products.
+
+These are proposed starting points, not a reason to implement every endpoint before the upload vertical slice works.
+
+## Suggested repository structure
+
+Use a monorepo only while it provides clear value. Keep frontend and backend independently runnable and deployable.
+
+```text
+chatel/
+├── apps/
+│   ├── web/                 # Next.js, React, TypeScript
+│   └── api/                 # Hono, TypeScript
+├── packages/
+│   └── shared/              # Optional shared types/schemas; add when useful
+├── docs/
+├── .gitignore
+├── package.json
+└── README.md
+```
+
+Possible backend organization:
+
+```text
+apps/api/src/
+├── app.ts
+├── index.ts
+├── config/
+├── db/
+│   ├── schema/
+│   └── migrations/
+├── middleware/
+├── modules/
+│   └── catalog-imports/
+│       ├── routes.ts
+│       ├── service.ts
+│       ├── repository.ts
+│       ├── schemas.ts
+│       └── types.ts
+├── services/
+│   ├── document-extraction/
+│   ├── file-storage/
+│   └── ai-extraction/
+└── lib/
+```
+
+Organize by feature/domain where possible. Avoid creating empty abstractions or layers that do not yet solve a real problem.
+
+## Local development expectations
+
+- Both web and API applications must run locally.
+- Provide clear root-level scripts for development, linting, type checking, and tests.
+- Include `.env.example` files with variable names and safe placeholder values, never real secrets.
+- Keep uploads, local databases, build output, and secrets out of Git.
+- Document prerequisites and setup steps in the README.
+- Prefer Docker Compose for local PostgreSQL if it makes onboarding reproducible.
+- Add a health endpoint to the API, for example `GET /health`.
+- Keep local development independent of paid cloud services wherever practical.
+
+## Security and reliability
+
+- Never commit API keys, passwords, tokens, or production credentials.
+- Validate and limit uploaded files; consider PDF page count and decompressed/rendered size when processing documents.
+- Protect against path traversal and unsafe filenames.
+- Do not allow a user to read, modify, or confirm another business's imports.
+- Do not trust AI-generated values or client-side validation.
+- Avoid logging document contents, secrets, or sensitive customer information.
+- Use database transactions for import confirmation.
+- Handle retries and duplicate submissions safely.
+- Plan backups before using real business data in production.
+
+## Engineering workflow and guidance for coding agents
+
+When working on this repository:
+
+1. Read this file and the relevant README or feature documentation before making changes.
+2. Inspect the existing implementation before proposing or creating new files.
+3. Work in small, verifiable steps. Do not implement the entire roadmap in one pass.
+4. State the intended change and acceptance criteria before substantial implementation.
+5. Prefer straightforward, maintainable TypeScript over unnecessary abstractions.
+6. Preserve strict typing. Avoid `any`; if unavoidable, isolate it and explain why.
+7. Validate all untrusted input at system boundaries.
+8. Keep business logic in the Hono API and presentation logic in the web application.
+9. Do not add dependencies unless they solve a concrete requirement. Explain meaningful new dependencies.
+10. Add or update tests for business rules, validation, and important failure cases.
+11. Run relevant tests, linting, and type checking after changes. Report commands run and any failures honestly.
+12. Do not silently change architectural decisions, API contracts, database schema, or product scope. Explain the trade-off and ask when the decision materially affects the project.
+13. Do not add cloud infrastructure, payment processing, queues, Redis, microservices, or native mobile code unless explicitly requested or justified by a demonstrated requirement.
+14. Update documentation when setup, API behavior, data models, or architecture changes.
+
+## Out of scope for the first local milestone
+
+Unless explicitly requested, do not start with:
+
+- Native Android or iOS applications.
+- Integrated payments.
+- Delivery tracking or a delivery network.
+- Microservices.
+- Kubernetes.
+- Redis or a distributed job queue.
+- Advanced analytics.
+- Complex inventory management.
+- Automatic product image generation.
+- Automatic publishing of AI-extracted products.
+
+## Product principles
+
+- Optimize for local businesses that may currently manage catalogs using social media posts, photos, flyers, spreadsheets, or PDFs.
+- Make onboarding and catalog maintenance straightforward for non-technical business owners.
+- Keep the initial experience mobile-friendly even though the first client is the web application.
+- Do not assume every uploaded catalog is clean, structured, or machine-readable.
+- Human review is part of the intended workflow, not an exception.
+- Build only what is needed to validate the next useful end-to-end workflow.
+
+## Current implementation status
+
+The workspace, web app, API, and basic tooling exist. Do not assume a feature is complete unless it is in the repository.
+
+Done:
+
+- pnpm workspace
+- Next.js web app in `apps/web`, with TypeScript, Tailwind CSS, and shadcn/ui
+- Hono API in `apps/api`, including `GET /` and `GET /health`, validated environment variables, request logging, Zod request validation, and a shared JSON response format
+- Biome for formatting and linting
+- Root development scripts
+- `.env.example` files
+- Local PostgreSQL 19 through Docker Compose (`pnpm db:up`)
+
+Not started: Drizzle, authentication, and the catalog upload workflow.
+
+Next: the database schema, then the first upload workflow.

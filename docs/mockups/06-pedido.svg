@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="980" viewBox="0 0 1280 980" fill="none">
+  <rect width="1280" height="980" fill="#FFF7EF"/>
+  <rect width="1280" height="76" fill="#FFFFFF"/>
+  <text x="48" y="46" fill="#F47735" font-family="Georgia, serif" font-size="28">chatel.</text>
+  <text x="48" y="130" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Mis pedidos / CH-1042</text>
+  <text x="48" y="176" fill="#263A35" font-family="Georgia, serif" font-size="36">Pedido CH-1042</text>
+  <rect x="48" y="200" width="180" height="36" rx="18" fill="#FFB15C"/>
+  <text x="138" y="224" text-anchor="middle" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700">Confirmado</text>
+  <rect x="48" y="270" width="760" height="160" rx="20" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <circle cx="110" cy="350" r="14" fill="#F47735"/>
+  <circle cx="280" cy="350" r="14" fill="#F47735"/>
+  <circle cx="470" cy="350" r="14" fill="#F47735"/>
+  <circle cx="680" cy="350" r="14" fill="#E7DDD2"/>
+  <line x1="124" y1="350" x2="266" y2="350" stroke="#F47735" stroke-width="3"/>
+  <line x1="294" y1="350" x2="456" y2="350" stroke="#F47735" stroke-width="3"/>
+  <line x1="484" y1="350" x2="666" y2="350" stroke="#E7DDD2" stroke-width="3"/>
+  <text x="110" y="390" text-anchor="middle" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="13">Enviado</text>
+  <text x="280" y="390" text-anchor="middle" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="13">En revisión</text>
+  <text x="470" y="390" text-anchor="middle" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="13">Confirmado</text>
+  <text x="680" y="390" text-anchor="middle" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="13">Listo / envío</text>
+  <rect x="48" y="454" width="760" height="280" rx="20" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="72" y="496" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="18" font-weight="700">Dulce Horneado</text>
+  <text x="72" y="524" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Los Robles · Coordinar envío con la tienda</text>
+  <text x="72" y="580" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="16">Torta de zanahoria</text>
+  <text x="760" y="580" text-anchor="end" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="16">C$450</text>
+  <text x="72" y="616" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="16">Galletas de avena × 2</text>
+  <text x="760" y="616" text-anchor="end" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="16">C$180</text>
+  <text x="72" y="680" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Total confirmado por la tienda</text>
+  <text x="760" y="680" text-anchor="end" fill="#F47735" font-family="Segoe UI, sans-serif" font-size="18" font-weight="700">C$630</text>
+  <rect x="848" y="270" width="384" height="280" rx="20" fill="#263A35"/>
+  <text x="876" y="318" fill="#FFFFFF" font-family="Georgia, serif" font-size="24">Qué sigue</text>
+  <text x="876" y="360" fill="#FFF7EF" font-family="Segoe UI, sans-serif" font-size="15">La tienda ya confirmó stock y precio.</text>
+  <text x="876" y="392" fill="#FFF7EF" font-family="Segoe UI, sans-serif" font-size="15">El pago y la entrega se coordinan con el negocio.</text>
+  <rect x="876" y="440" width="328" height="52" rx="26" fill="#F47735"/>
+  <text x="1040" y="472" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="15" font-weight="700">Escribir por WhatsApp</text>
+</svg>

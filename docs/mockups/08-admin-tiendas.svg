@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="900" viewBox="0 0 1280 900" fill="none">
+  <rect width="1280" height="900" fill="#FFF7EF"/>
+  <rect width="240" height="900" fill="#263A35"/>
+  <text x="32" y="52" fill="#F47735" font-family="Georgia, serif" font-size="26">chatel.</text>
+  <text x="32" y="78" fill="#FFB15C" font-family="Segoe UI, sans-serif" font-size="12">Administración</text>
+  <text x="36" y="138" fill="#FFF7EF" font-family="Segoe UI, sans-serif" font-size="14">Resumen</text>
+  <rect x="16" y="160" width="208" height="40" rx="10" fill="#F47735"/>
+  <text x="36" y="186" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700">Tiendas</text>
+  <text x="36" y="226" fill="#FFF7EF" font-family="Segoe UI, sans-serif" font-size="14">Pedidos</text>
+  <text x="36" y="266" fill="#FFF7EF" font-family="Segoe UI, sans-serif" font-size="14">Moderación</text>
+  <text x="272" y="64" fill="#263A35" font-family="Georgia, serif" font-size="32">Tiendas</text>
+  <text x="272" y="96" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">Aprobar, suspender y ver el plan de cada negocio</text>
+  <rect x="272" y="120" width="120" height="36" rx="18" fill="#263A35"/>
+  <text x="332" y="144" text-anchor="middle" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="13">Todas</text>
+  <rect x="404" y="120" width="130" height="36" rx="18" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="469" y="144" text-anchor="middle" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="13">Pendientes</text>
+  <rect x="546" y="120" width="110" height="36" rx="18" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="601" y="144" text-anchor="middle" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="13">Activas</text>
+  <rect x="668" y="120" width="140" height="36" rx="18" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <text x="738" y="144" text-anchor="middle" fill="#263A35" font-family="Segoe UI, sans-serif" font-size="13">Suspendidas</text>
+  <rect x="272" y="180" width="968" height="460" rx="16" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <g font-family="Segoe UI, sans-serif" font-size="14">
+    <text x="296" y="220" fill="#5C6B66" font-size="12">TIENDA</text>
+    <text x="520" y="220" fill="#5C6B66" font-size="12">CIUDAD</text>
+    <text x="680" y="220" fill="#5C6B66" font-size="12">PLAN</text>
+    <text x="840" y="220" fill="#5C6B66" font-size="12">PRODUCTOS</text>
+    <text x="980" y="220" fill="#5C6B66" font-size="12">ESTADO</text>
+    <text x="296" y="270" fill="#263A35" font-weight="700">Anne &amp; Mona</text>
+    <text x="520" y="270" fill="#263A35">Managua</text>
+    <text x="680" y="270" fill="#263A35">Básico</text>
+    <text x="840" y="270" fill="#263A35">24 / 40</text>
+    <text x="980" y="270" fill="#263A35">Activa</text>
+    <text x="1120" y="270" fill="#F47735" font-weight="700">Suspender</text>
+    <text x="296" y="326" fill="#263A35" font-weight="700">Brillo Local</text>
+    <text x="520" y="326" fill="#263A35">León</text>
+    <text x="680" y="326" fill="#263A35">Lanzamiento</text>
+    <text x="840" y="326" fill="#263A35">6 / 40</text>
+    <text x="980" y="326" fill="#F47735">Pendiente</text>
+    <text x="1120" y="326" fill="#F47735" font-weight="700">Aprobar</text>
+    <text x="296" y="382" fill="#263A35" font-weight="700">Casa Lino</text>
+    <text x="520" y="382" fill="#263A35">Managua</text>
+    <text x="680" y="382" fill="#263A35">Básico</text>
+    <text x="840" y="382" fill="#263A35">18 / 40</text>
+    <text x="980" y="382" fill="#263A35">Activa</text>
+    <text x="1120" y="382" fill="#F47735" font-weight="700">Suspender</text>
+  </g>
+</svg>

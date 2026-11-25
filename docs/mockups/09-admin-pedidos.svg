@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="900" viewBox="0 0 1280 900" fill="none">
+  <rect width="1280" height="900" fill="#FFF7EF"/>
+  <rect width="240" height="900" fill="#263A35"/>
+  <text x="32" y="52" fill="#F47735" font-family="Georgia, serif" font-size="26">chatel.</text>
+  <text x="32" y="78" fill="#FFB15C" font-family="Segoe UI, sans-serif" font-size="12">Administración</text>
+  <text x="36" y="138" fill="#FFF7EF" font-family="Segoe UI, sans-serif" font-size="14">Resumen</text>
+  <text x="36" y="178" fill="#FFF7EF" font-family="Segoe UI, sans-serif" font-size="14">Tiendas</text>
+  <rect x="16" y="200" width="208" height="40" rx="10" fill="#F47735"/>
+  <text x="36" y="226" fill="#FFFFFF" font-family="Segoe UI, sans-serif" font-size="14" font-weight="700">Pedidos</text>
+  <text x="36" y="266" fill="#FFF7EF" font-family="Segoe UI, sans-serif" font-size="14">Moderación</text>
+  <text x="272" y="64" fill="#263A35" font-family="Georgia, serif" font-size="32">Pedidos</text>
+  <text x="272" y="96" fill="#5C6B66" font-family="Segoe UI, sans-serif" font-size="14">El negocio confirma. Chatel no cobra el pago.</text>
+  <rect x="272" y="180" width="968" height="480" rx="16" fill="#FFFFFF" stroke="#E7DDD2"/>
+  <g font-family="Segoe UI, sans-serif" font-size="14">
+    <text x="296" y="220" fill="#5C6B66" font-size="12">PEDIDO</text>
+    <text x="420" y="220" fill="#5C6B66" font-size="12">CLIENTE</text>
+    <text x="600" y="220" fill="#5C6B66" font-size="12">TIENDA</text>
+    <text x="800" y="220" fill="#5C6B66" font-size="12">TOTAL</text>
+    <text x="920" y="220" fill="#5C6B66" font-size="12">ENTREGA</text>
+    <text x="1080" y="220" fill="#5C6B66" font-size="12">ESTADO</text>
+    <text x="296" y="270" fill="#263A35" font-weight="700">CH-1042</text>
+    <text x="420" y="270" fill="#263A35">Ana Ruiz</text>
+    <text x="600" y="270" fill="#263A35">Dulce Horneado</text>
+    <text x="800" y="270" fill="#263A35">C$630</text>
+    <text x="920" y="270" fill="#263A35">Envío</text>
+    <text x="1080" y="270" fill="#F47735">Confirmado</text>
+    <text x="296" y="326" fill="#263A35" font-weight="700">CH-1041</text>
+    <text x="420" y="326" fill="#263A35">Luis Mora</text>
+    <text x="600" y="326" fill="#263A35">Anne &amp; Mona</text>
+    <text x="800" y="326" fill="#263A35">C$890</text>
+    <text x="920" y="326" fill="#263A35">Retiro</text>
+    <text x="1080" y="326" fill="#5C6B66">En revisión</text>
+    <text x="296" y="382" fill="#263A35" font-weight="700">CH-1038</text>
+    <text x="420" y="382" fill="#263A35">María Solís</text>
+    <text x="600" y="382" fill="#263A35">Casa Lino</text>
+    <text x="800" y="382" fill="#263A35">C$620</text>
+    <text x="920" y="382" fill="#263A35">Retiro</text>
+    <text x="1080" y="382" fill="#263A35">Listo</text>
+  </g>
+</svg>
