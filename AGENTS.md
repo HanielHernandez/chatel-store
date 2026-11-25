@@ -253,7 +253,9 @@ Done:
 - Root development scripts
 - `.env.example` files
 - Local PostgreSQL 19 through Docker Compose (`pnpm db:up`)
+- Drizzle ORM, with Better Auth tables migrated from `apps/api/src/db/migrations`
+- Better Auth on the Hono API, with email and password sign-in and roles `SUPER_ADMIN`, `ADMIN`, `CUSTOMER`, and `BUSINESS_OWNER`
 
-Not started: Drizzle, authentication, and the catalog upload workflow.
+Not started: the catalog upload workflow.
 
-Next: the database schema, then the first upload workflow.
+Next: the first upload workflow.
