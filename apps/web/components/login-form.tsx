@@ -2,7 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { signIn } from "@/lib/api";
+import { homePathForRole } from "@/lib/roles";
+import { useSessionStore } from "@/lib/session";
 
 export function LoginForm() {
   const router = useRouter();
@@ -19,8 +24,9 @@ export function LoginForm() {
     setError(null);
 
     try {
-      await signIn(email, password);
-      router.push("/");
+      const user = await signIn(email, password);
+      useSessionStore.getState().setUser(user);
+      router.push(homePathForRole(user.role));
       router.refresh();
     } catch (caught) {
       setError(
@@ -32,32 +38,28 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="mt-8 space-y-4">
+    <form onSubmit={onSubmit} className="space-y-4">
       <div className="space-y-1.5">
-        <label htmlFor="email" className="text-sm font-semibold">
-          Correo
-        </label>
-        <input
+        <Label htmlFor="email">Correo</Label>
+        <Input
           id="email"
           name="email"
           type="email"
           autoComplete="email"
           required
-          className="h-12 w-full rounded-xl border border-brand-line bg-brand-cream px-3 outline-none focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/30"
+          className="h-12 rounded-xl bg-brand-cream"
         />
       </div>
       <div className="space-y-1.5">
-        <label htmlFor="password" className="text-sm font-semibold">
-          Contraseña
-        </label>
-        <input
+        <Label htmlFor="password">Contraseña</Label>
+        <Input
           id="password"
           name="password"
           type="password"
           autoComplete="current-password"
           required
           minLength={8}
-          className="h-12 w-full rounded-xl border border-brand-line bg-brand-cream px-3 outline-none focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/30"
+          className="h-12 rounded-xl bg-brand-cream"
         />
       </div>
       {error ? (
@@ -65,13 +67,13 @@ export function LoginForm() {
           {error}
         </p>
       ) : null}
-      <button
+      <Button
         type="submit"
         disabled={pending}
-        className="h-12 w-full rounded-full bg-brand text-base font-semibold text-white disabled:opacity-60"
+        className="h-12 w-full rounded-full text-base"
       >
         {pending ? "Entrando…" : "Entrar"}
-      </button>
+      </Button>
     </form>
   );
 }

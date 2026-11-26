@@ -2,6 +2,7 @@
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
+import { Button, buttonVariants } from "@/components/ui/button";
 
 const slides = [
   {
@@ -56,27 +57,33 @@ export function HeroCarousel() {
       <p className="mt-4 max-w-xl text-lg text-brand-cream">{slide.text}</p>
       <a
         href="#tiendas"
-        className="mt-8 inline-flex h-11 items-center rounded-full bg-brand px-5 text-sm font-semibold text-white"
+        className={buttonVariants({
+          className: "mt-8 h-11 rounded-full px-5",
+        })}
       >
         Explorar tiendas
       </a>
       <div className="mt-8 flex items-center gap-3">
-        <button
+        <Button
           type="button"
-          className="inline-flex size-9 items-center justify-center rounded-full border border-white/30"
+          variant="outline"
+          size="icon"
+          className="rounded-full border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
           aria-label="Anterior"
           onClick={() => show(index - 1)}
         >
-          <ChevronLeft aria-hidden="true" className="size-4" />
-        </button>
-        <button
+          <ChevronLeft aria-hidden="true" />
+        </Button>
+        <Button
           type="button"
-          className="inline-flex size-9 items-center justify-center rounded-full border border-white/30"
+          variant="outline"
+          size="icon"
+          className="rounded-full border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white"
           aria-label="Siguiente"
           onClick={() => show(index + 1)}
         >
-          <ChevronRight aria-hidden="true" className="size-4" />
-        </button>
+          <ChevronRight aria-hidden="true" />
+        </Button>
         <div className="flex gap-2">
           {slides.map((item, slideIndex) => (
             <button

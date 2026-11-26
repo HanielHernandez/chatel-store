@@ -1,11 +1,11 @@
 export const categories = [
-  { name: "Moda", tone: "bg-brand-peach" },
-  { name: "Belleza", tone: "bg-brand" },
-  { name: "Hogar", tone: "bg-brand-ink" },
-  { name: "Papelería", tone: "bg-brand-peach" },
-  { name: "Alimentos", tone: "bg-brand" },
-  { name: "Tecnología", tone: "bg-brand-ink" },
-  { name: "Servicios", tone: "bg-brand-peach" },
+  { name: "Moda" },
+  { name: "Belleza" },
+  { name: "Hogar" },
+  { name: "Papelería" },
+  { name: "Alimentos" },
+  { name: "Tecnología" },
+  { name: "Servicios" },
 ] as const;
 
 export const stores = [

@@ -1,5 +1,17 @@
-import { Search } from "lucide-react";
+import { MapPin, Search, ShoppingCart } from "lucide-react";
 import Link from "next/link";
+import { AccountMenu } from "@/components/account-menu";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+
+const cartCount = 2;
 
 export function SiteHeader() {
   return (
@@ -18,30 +30,47 @@ export function SiteHeader() {
           </Link>
           <search className="relative min-w-0 flex-1">
             <form action="/" className="relative">
-              <label htmlFor="search" className="sr-only">
+              <Label htmlFor="search" className="sr-only">
                 Buscar
-              </label>
+              </Label>
               <Search
                 aria-hidden="true"
                 className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
               />
-              <input
+              <Input
                 id="search"
                 name="q"
                 type="search"
                 placeholder="Buscá productos, tiendas o categorías"
-                className="h-11 w-full rounded-full border border-brand-line bg-brand-cream pr-4 pl-10 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/30"
+                className="h-11 rounded-full border-brand-line bg-brand-cream pr-4 pl-10"
               />
             </form>
           </search>
-          <nav className="flex items-center gap-4 text-sm">
-            <span>Managua</span>
-            <Link href="/login" className="font-medium hover:text-brand">
-              Ingresar
-            </Link>
-            <span className="rounded-full bg-brand px-4 py-2 font-semibold text-white">
-              Carrito · 2
+          <nav className="flex items-center gap-2 text-sm">
+            <span className="inline-flex items-center gap-1.5 px-2">
+              <MapPin aria-hidden="true" className="size-4 text-brand" />
+              Managua
             </span>
+            <AccountMenu />
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    size="icon-lg"
+                    aria-label={`Carrito, ${cartCount} productos`}
+                    className="relative rounded-full"
+                  />
+                }
+              >
+                <ShoppingCart />
+                <Badge className="absolute -top-1.5 -right-1.5 h-5 min-w-5 border-2 border-white px-1">
+                  {cartCount}
+                </Badge>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                Carrito · {cartCount}
+              </TooltipContent>
+            </Tooltip>
           </nav>
         </div>
       </div>
