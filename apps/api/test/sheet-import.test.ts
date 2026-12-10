@@ -37,6 +37,7 @@ function mapping(values: Partial<ColumnMapping>): ColumnMapping {
     currency: null,
     sku: null,
     stock: null,
+    category: null,
     ...values,
   };
 }
@@ -153,6 +154,7 @@ describe("extractProductsFromSheet: Spanish headers", () => {
       "currency",
       "sku",
       "stock",
+      "category",
     ]);
 
     const sent = JSON.stringify(params.messages);
@@ -179,6 +181,7 @@ describe("extractProductsFromSheet: Spanish headers", () => {
         currency: "NIO",
         sku: "CAF-400",
         stock: 25,
+        category: null,
       },
       issues: [],
     });
@@ -209,7 +212,45 @@ describe("extractProductsFromSheet: Spanish headers", () => {
       currency: "NIO",
       sku: "A-1",
       stock: null,
+      category: null,
     });
+  });
+});
+
+describe("extractProductsFromSheet: categories", () => {
+  it("reads a category column as written, trimmed, and null when empty", async () => {
+    const { client } = fakeClient(
+      mapping({ name: "Producto", price: "Precio", category: "Sección" }),
+    );
+    const result = await extractProductsFromSheet(
+      env,
+      csv([
+        "Producto,Precio,Sección",
+        "Coca-Cola 600 ml,C$ 35,  Bebidas ",
+        "Tres leches,C$ 90,",
+      ]),
+      { client },
+    );
+    assert.equal(result.mapping.category, "Sección");
+    assert.deepEqual(
+      result.rows.map((row) => row.data.category),
+      ["Bebidas", null],
+    );
+  });
+
+  it("describes the category field to the model", async () => {
+    const { client, calls } = fakeClient(mapping({ name: "Producto" }));
+    await extractProductsFromSheet(
+      env,
+      csv(["Producto,Categoría", "Pan,Panadería"]),
+      { client },
+    );
+    const [tool] = calls[0]?.tools ?? [];
+    assert.ok(tool && "input_schema" in tool);
+    const category = tool.input_schema.properties?.category as
+      | { description: string }
+      | undefined;
+    assert.match(category?.description ?? "", /category or section/);
   });
 });
 
@@ -296,6 +337,7 @@ describe("extractProductsFromSheet: missing columns", () => {
           currency: null,
           sku: null,
           stock: null,
+          category: null,
         },
         {
           name: "Vela aromática",
@@ -304,6 +346,7 @@ describe("extractProductsFromSheet: missing columns", () => {
           currency: null,
           sku: null,
           stock: null,
+          category: null,
         },
       ],
     );

@@ -43,6 +43,10 @@ import {
 import type { PageResult, StoreRecord } from "@/lib/catalog";
 import { listMyStores } from "@/lib/catalog";
 import {
+  listProductCategories,
+  type ProductCategory,
+} from "@/lib/product-categories";
+import {
   deleteProduct,
   formatProductPrice,
   listStoreProducts,
@@ -58,6 +62,8 @@ const pageSize = 20;
 const searchDelayMs = 300;
 
 type StatusFilter = ProductStatus | "ALL";
+
+const allCategories = "ALL";
 
 const filters: { value: StatusFilter; label: string }[] = [
   { value: "ALL", label: "Todos" },
@@ -152,6 +158,8 @@ export function ProductList({ emptyAction }: { emptyAction?: ReactNode }) {
   const [stores, setStores] = useState<StoreRecord[] | null>(null);
   const [storeId, setStoreId] = useState<string | null>(null);
   const [status, setStatus] = useState<StatusFilter>("ALL");
+  const [categories, setCategories] = useState<ProductCategory[]>([]);
+  const [categoryId, setCategoryId] = useState<string>(allCategories);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -187,6 +195,28 @@ export function ProductList({ emptyAction }: { emptyAction?: ReactNode }) {
     };
   }, []);
 
+  // The store's categories, for the filter. Without them there is no filter.
+  useEffect(() => {
+    if (!storeId) {
+      return;
+    }
+    let active = true;
+    setCategories([]);
+    setCategoryId(allCategories);
+    listProductCategories(storeId)
+      .then((items) => {
+        if (active) {
+          setCategories(items);
+        }
+      })
+      .catch(() => {
+        // The list works without the filter.
+      });
+    return () => {
+      active = false;
+    };
+  }, [storeId]);
+
   // Search after the owner stops typing, from the first page.
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -210,6 +240,7 @@ export function ProductList({ emptyAction }: { emptyAction?: ReactNode }) {
       pageSize,
       status: status === "ALL" ? undefined : status,
       q: query || undefined,
+      categoryId: categoryId === allCategories ? undefined : categoryId,
     })
       .then((next) => {
         if (active) {
@@ -229,7 +260,7 @@ export function ProductList({ emptyAction }: { emptyAction?: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [storeId, status, query, page, reloadKey]);
+  }, [storeId, status, query, categoryId, page, reloadKey]);
 
   async function changeStatus(product: ProductRecord, next: ProductStatus) {
     setActionError(null);
@@ -296,7 +327,8 @@ export function ProductList({ emptyAction }: { emptyAction?: ReactNode }) {
     );
   }
 
-  const filtered = status !== "ALL" || query !== "";
+  const filtered =
+    status !== "ALL" || query !== "" || categoryId !== allCategories;
   const storeEmpty = result !== null && result.total === 0 && !filtered;
   const pages = result ? Math.max(1, Math.ceil(result.total / pageSize)) : 1;
 
@@ -361,6 +393,38 @@ export function ProductList({ emptyAction }: { emptyAction?: ReactNode }) {
           ))}
         </fieldset>
 
+        {categories.length > 0 ? (
+          <Select
+            value={categoryId}
+            onValueChange={(value) => {
+              setCategoryId(value ?? allCategories);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger
+              aria-label="Categoría"
+              className="h-10 w-full rounded-full bg-white sm:w-48"
+            >
+              <SelectValue>
+                {(value: string | null) =>
+                  categories.find((category) => category.id === value)?.name ??
+                  "Todas las categorías"
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={allCategories}>
+                Todas las categorías
+              </SelectItem>
+              {categories.map((category) => (
+                <SelectItem key={category.id} value={category.id}>
+                  {category.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
+
         <div className="relative w-full sm:ml-auto sm:w-64">
           <label htmlFor={searchId} className="sr-only">
             Buscar por nombre o código
@@ -423,6 +487,7 @@ export function ProductList({ emptyAction }: { emptyAction?: ReactNode }) {
                 </Link>
                 <span className="block truncate text-sm text-muted-foreground">
                   {[
+                    product.categoryName,
                     product.sku ? `Código ${product.sku}` : null,
                     product.stock !== null
                       ? `${product.stock} en existencia`
@@ -454,13 +519,14 @@ export function ProductList({ emptyAction }: { emptyAction?: ReactNode }) {
         </ul>
       )}
 
-      {result && result.total > pageSize ? (
+      {result ? (
         <nav
           aria-label="Páginas"
           className="flex items-center justify-between gap-3 text-sm text-muted-foreground"
         >
           <span>
-            {result.total} productos · página {page} de {pages}
+            {result.total} {result.total === 1 ? "producto" : "productos"} ·
+            página {page} de {pages}
           </span>
           <span className="flex gap-2">
             <Button
@@ -487,10 +553,6 @@ export function ProductList({ emptyAction }: { emptyAction?: ReactNode }) {
             </Button>
           </span>
         </nav>
-      ) : result ? (
-        <p className="text-sm text-muted-foreground">
-          {result.total} {result.total === 1 ? "producto" : "productos"}
-        </p>
       ) : null}
 
       <Dialog

@@ -10,7 +10,7 @@ const { auth } = await import("../src/auth/auth.ts");
 const { ROLES } = await import("../src/auth/roles.ts");
 const { db, pool } = await import("../src/db/client.ts");
 const { user } = await import("../src/db/schema/auth.ts");
-const { categories, products, stores } = await import(
+const { categories, productCategories, products, stores } = await import(
   "../src/db/schema/catalog.ts"
 );
 const { importItems, importJobs } = await import("../src/db/schema/imports.ts");
@@ -153,6 +153,9 @@ describe("import review endpoints", {
     await db
       .delete(products)
       .where(inArray(products.storeId, [storeId, otherStoreId]));
+    await db
+      .delete(productCategories)
+      .where(inArray(productCategories.storeId, [storeId, otherStoreId]));
     await db.delete(stores).where(inArray(stores.id, [storeId, otherStoreId]));
     await db.delete(categories).where(eq(categories.id, categoryId));
     await db.delete(user).where(inArray(user.id, userIds));
@@ -439,7 +442,13 @@ describe("import review endpoints", {
       );
       assert.equal(response.status, 200);
       assert.deepEqual((await response.json()) as unknown, {
-        data: { created: 1, updated: 1, skipped: 1, invalid: 1 },
+        data: {
+          created: 1,
+          updated: 1,
+          skipped: 1,
+          invalid: 1,
+          categoriesCreated: 0,
+        },
       });
 
       const [tea] = await db
@@ -492,11 +501,13 @@ describe("import review endpoints", {
         updated: 1,
         skipped: 1,
         invalid: 1,
+        categoriesCreated: 0,
       });
       assert.deepEqual(shown.items[1]?.matchedProduct, {
         id: coffeeId,
         name: "Café molido",
         sku: "CAF-400",
+        category: null,
       });
 
       // Edits are closed once confirmed.
@@ -533,6 +544,7 @@ describe("import review endpoints", {
           updated: 0,
           skipped: 0,
           invalid: 0,
+          categoriesCreated: 0,
         });
       }
       assert.equal((await storeProducts()).length, before + 2);
@@ -566,6 +578,7 @@ describe("import review endpoints", {
         updated: 0,
         skipped: 1,
         invalid: 0,
+        categoriesCreated: 0,
       });
       const names = (await storeProducts()).map((product) => product.name);
       assert.ok(names.includes("Elegido"));
@@ -652,6 +665,212 @@ describe("import review endpoints", {
           )
         ).status,
         409,
+      );
+    });
+  });
+  describe("categories", () => {
+    async function storeCategories() {
+      return db
+        .select()
+        .from(productCategories)
+        .where(eq(productCategories.storeId, storeId));
+    }
+
+    it("shows whether a category exists and when an update would change one", async () => {
+      const drinksId = randomUUID();
+      const pastryId = randomUUID();
+      await db.insert(productCategories).values([
+        { id: drinksId, storeId, name: "Bebidas show" },
+        { id: pastryId, storeId, name: "Pan show" },
+      ]);
+      const productId = randomUUID();
+      await db.insert(products).values({
+        id: productId,
+        storeId,
+        name: "Jugo show",
+        categoryId: pastryId,
+      });
+      const { jobId } = await reviewJob([
+        {
+          data: {
+            name: "Jugo show",
+            price: 30,
+            currency: "NIO",
+            category: "bebidas SHOW",
+          },
+          valid: true,
+          action: "update",
+          matchedProductId: productId,
+        },
+        {
+          data: {
+            name: "Nuevo show",
+            price: 1,
+            currency: "NIO",
+            category: "Postres show",
+          },
+          valid: true,
+        },
+        { data: { name: "Sin show", price: 1, currency: "NIO" }, valid: true },
+      ]);
+      const response = await send("GET", `/api/imports/${jobId}`, owner.cookie);
+      assert.equal(response.status, 200);
+      const items = (
+        (await response.json()) as {
+          data: {
+            items: {
+              categoryStatus: string | null;
+              categoryChange: unknown;
+              matchedProduct: { category: string | null } | null;
+            }[];
+          };
+        }
+      ).data.items;
+      assert.deepEqual(
+        items.map((item) => item.categoryStatus),
+        ["existing", "new", null],
+      );
+      assert.equal(items[0]?.matchedProduct?.category, "Pan show");
+      assert.deepEqual(items[0]?.categoryChange, {
+        from: "Pan show",
+        to: "bebidas SHOW",
+      });
+      assert.equal(items[1]?.categoryChange, null);
+    });
+
+    it("clears a category edited to blank", async () => {
+      const { jobId, itemIds } = await reviewJob([
+        {
+          data: { name: "Blanco", price: 1, currency: "NIO", category: "Algo" },
+          valid: true,
+        },
+      ]);
+      const response = await send(
+        "PATCH",
+        `/api/imports/${jobId}/items/${itemIds[0]}`,
+        owner.cookie,
+        { data: { category: "   " } },
+      );
+      assert.equal(response.status, 200);
+      const item = (
+        (await response.json()) as {
+          data: { data: Record<string, unknown>; valid: boolean };
+        }
+      ).data;
+      assert.equal(item.data.category, null);
+      assert.equal(item.valid, true);
+    });
+
+    it("creates missing categories once, reuses existing ones, and overwrites on update", async () => {
+      const drinksId = randomUUID();
+      const oldId = randomUUID();
+      await db.insert(productCategories).values([
+        { id: drinksId, storeId, name: "Café y bebidas" },
+        { id: oldId, storeId, name: "Viejos" },
+      ]);
+      const movedId = randomUUID();
+      const keptId = randomUUID();
+      await db.insert(products).values([
+        {
+          id: movedId,
+          storeId,
+          name: "Mover",
+          sku: "MOV-1",
+          categoryId: oldId,
+        },
+        {
+          id: keptId,
+          storeId,
+          name: "Mantener",
+          sku: "KEEP-1",
+          categoryId: oldId,
+        },
+      ]);
+      const { jobId } = await reviewJob([
+        {
+          data: {
+            name: "Capuchino",
+            price: 60,
+            currency: "NIO",
+            category: "cafe Y BEBIDAS",
+          },
+          valid: true,
+        },
+        {
+          data: {
+            name: "Flan",
+            price: 50,
+            currency: "NIO",
+            category: "Postres nuevos",
+          },
+          valid: true,
+        },
+        {
+          data: {
+            name: "Quesillo",
+            price: 70,
+            currency: "NIO",
+            category: "postres NUEVOS",
+          },
+          valid: true,
+        },
+        {
+          data: {
+            name: "Mover",
+            price: 10,
+            currency: "NIO",
+            sku: "MOV-1",
+            category: "Postres nuevos",
+          },
+          valid: true,
+          action: "update",
+          matchedProductId: movedId,
+        },
+        {
+          data: { name: "Mantener", price: 10, currency: "NIO", sku: "KEEP-1" },
+          valid: true,
+          action: "update",
+          matchedProductId: keptId,
+        },
+      ]);
+
+      const response = await send(
+        "POST",
+        `/api/imports/${jobId}/confirm`,
+        owner.cookie,
+        {},
+      );
+      assert.equal(response.status, 200);
+      const result = (
+        (await response.json()) as {
+          data: { created: number; updated: number; categoriesCreated: number };
+        }
+      ).data;
+      assert.equal(result.created, 3);
+      assert.equal(result.updated, 2);
+      assert.equal(result.categoriesCreated, 1);
+
+      const created = (await storeCategories()).filter(
+        (category) => category.name.toLowerCase() === "postres nuevos",
+      );
+      assert.equal(created.length, 1, "one category per name");
+      assert.equal(created[0]?.name, "Postres nuevos", "first spelling kept");
+      const dessertsId = created[0]?.id;
+
+      const byName = new Map(
+        (await storeProducts()).map((product) => [
+          product.name,
+          product.categoryId,
+        ]),
+      );
+      assert.equal(byName.get("Capuchino"), drinksId, "existing reused");
+      assert.equal(byName.get("Flan"), dessertsId);
+      assert.equal(byName.get("Quesillo"), dessertsId);
+      assert.equal(byName.get("Mover"), dessertsId, "overwritten");
+      assert.equal(
+        byName.get("Mantener"),
+        oldId,
+        "kept when the file names none",
       );
     });
   });

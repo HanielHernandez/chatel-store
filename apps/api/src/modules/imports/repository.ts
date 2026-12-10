@@ -10,7 +10,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { db } from "../../db/client.js";
-import { products } from "../../db/schema/catalog.js";
+import { productCategories, products } from "../../db/schema/catalog.js";
 import {
   type ImportColumnMapping,
   importItems,
@@ -210,9 +210,13 @@ export type MatchedProductSummary = {
   id: string;
   name: string;
   sku: string | null;
+  category: string | null;
 };
 
-/** Names and SKUs of the store's products that items match, for display. */
+/**
+ * Names, SKUs and category names of the store's products that items match,
+ * for display.
+ */
 export async function findMatchedProducts(
   storeId: string,
   ids: string[],
@@ -221,8 +225,20 @@ export async function findMatchedProducts(
     return new Map();
   }
   const rows = await db
-    .select({ id: products.id, name: products.name, sku: products.sku })
+    .select({
+      id: products.id,
+      name: products.name,
+      sku: products.sku,
+      category: productCategories.name,
+    })
     .from(products)
+    .leftJoin(
+      productCategories,
+      and(
+        eq(productCategories.id, products.categoryId),
+        isNull(productCategories.deletedAt),
+      ),
+    )
     .where(
       and(
         eq(products.storeId, storeId),

@@ -3,11 +3,22 @@ import { authenticate } from "../../auth/session.js";
 import { idParamSchema } from "../../http/list-query.js";
 import { ok } from "../../http/respond.js";
 import { validate } from "../../http/validate.js";
+import { createProductCategorySchema } from "../product-categories/schemas.js";
+import {
+  createProductCategory,
+  listProductCategories,
+} from "../product-categories/service.js";
 import {
   createProductSchema,
+  listCatalogProductsQuerySchema,
   listStoreProductsQuerySchema,
 } from "../products/schemas.js";
-import { createProduct, listStoreProducts } from "../products/service.js";
+import {
+  createProduct,
+  listCatalog,
+  listCatalogCategoriesOf,
+  listStoreProducts,
+} from "../products/service.js";
 import {
   createStoreSchema,
   listStoresQuerySchema,
@@ -48,6 +59,27 @@ storeRoutes.get("/:id", validate("param", idParamSchema), async (c) => {
   return ok(c, await getStore(c.req.valid("param").id));
 });
 
+// The public catalog: active products only, no sign-in needed.
+storeRoutes.get(
+  "/:id/catalog/products",
+  validate("param", idParamSchema),
+  validate("query", listCatalogProductsQuerySchema),
+  async (c) => {
+    return ok(
+      c,
+      await listCatalog(c.req.valid("param").id, c.req.valid("query")),
+    );
+  },
+);
+
+storeRoutes.get(
+  "/:id/catalog/categories",
+  validate("param", idParamSchema),
+  async (c) => {
+    return ok(c, await listCatalogCategoriesOf(c.req.valid("param").id));
+  },
+);
+
 storeRoutes.get(
   "/:id/products",
   authenticate,
@@ -61,6 +93,36 @@ storeRoutes.get(
         c.req.valid("param").id,
         c.req.valid("query"),
       ),
+    );
+  },
+);
+
+storeRoutes.get(
+  "/:id/product-categories",
+  authenticate,
+  validate("param", idParamSchema),
+  async (c) => {
+    return ok(
+      c,
+      await listProductCategories(c.get("actor"), c.req.valid("param").id),
+    );
+  },
+);
+
+storeRoutes.post(
+  "/:id/product-categories",
+  authenticate,
+  validate("param", idParamSchema),
+  validate("json", createProductCategorySchema),
+  async (c) => {
+    return ok(
+      c,
+      await createProductCategory(
+        c.get("actor"),
+        c.req.valid("param").id,
+        c.req.valid("json"),
+      ),
+      201,
     );
   },
 );

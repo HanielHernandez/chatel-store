@@ -130,6 +130,41 @@ export const stores = pgTable(
   ],
 );
 
+/** The most product categories one store can have. */
+export const maxProductCategories = 200;
+
+/**
+ * A store's own grouping of its products, such as "Bebidas" or "Postres".
+ * Unlike `category`, which classifies stores and only admins edit, each
+ * store's owner manages these, and imports can create them. Names are
+ * unique per store, ignoring case and deleted categories.
+ */
+export const productCategories = pgTable(
+  "product_category",
+  {
+    id: text("id").primaryKey(),
+    storeId: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    name: varchar("name", { length: 100 }).notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("product_category_store_id_idx").on(table.storeId),
+    uniqueIndex("product_category_store_name_active_idx")
+      .on(table.storeId, sql`lower(${table.name})`)
+      .where(sql`${table.deletedAt} is null`),
+  ],
+);
+
 export const productStatuses = ["DRAFT", "ACTIVE", "ARCHIVED"] as const;
 
 export type ProductStatus = (typeof productStatuses)[number];
@@ -157,6 +192,10 @@ export const products = pgTable(
     sku: varchar("sku", { length: 100 }),
     /** Units available; null when the store does not track stock. */
     stock: integer("stock"),
+    /** One of the store's product categories; null when it has none. */
+    categoryId: text("category_id").references(() => productCategories.id, {
+      onDelete: "set null",
+    }),
     imageUrl: text("image_url"),
     status: varchar("status", { length: 20 })
       .$type<ProductStatus>()
@@ -173,6 +212,7 @@ export const products = pgTable(
   },
   (table) => [
     index("product_store_id_idx").on(table.storeId),
+    index("product_category_id_idx").on(table.categoryId),
     uniqueIndex("product_store_sku_active_idx")
       .on(table.storeId, sql`lower(${table.sku})`)
       .where(sql`${table.sku} is not null and ${table.deletedAt} is null`),

@@ -23,6 +23,7 @@ export type SheetProduct = {
   currency: Currency | null;
   sku: string | null;
   stock: number | null;
+  category: string | null;
 };
 
 export type SheetProductRow = {
@@ -87,6 +88,7 @@ export function mapRow(
       currency: currencyColumn.value ?? price.currency,
       sku: cleanText(cell("sku")),
       stock: stock.value,
+      category: cleanText(cell("category")),
     },
     issues,
   };

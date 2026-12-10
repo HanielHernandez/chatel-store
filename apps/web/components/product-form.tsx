@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useState } from "react";
+import { CategoryPicker } from "@/components/category-picker";
 import { ImageDropzone } from "@/components/image-dropzone";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -101,6 +102,7 @@ export function ProductForm(
 ) {
   const router = useRouter();
   const initial = props.mode === "edit" ? props.product : null;
+  const storeId = props.mode === "edit" ? props.product.storeId : props.storeId;
 
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(text(initial?.description));
@@ -110,6 +112,15 @@ export function ProductForm(
   );
   const [sku, setSku] = useState(text(initial?.sku));
   const [stock, setStock] = useState(text(initial?.stock));
+  const [categoryId, setCategoryId] = useState<string | null>(
+    initial?.categoryId ?? null,
+  );
+  // Categories belong to one store: picking another store clears the choice.
+  const [categoryStore, setCategoryStore] = useState(storeId);
+  if (categoryStore !== storeId) {
+    setCategoryStore(storeId);
+    setCategoryId(null);
+  }
   const [status, setStatus] = useState<ProductStatus>(
     initial?.status ?? "DRAFT",
   );
@@ -173,6 +184,7 @@ export function ProductForm(
         currency: priceValue === null ? null : currency,
         sku: sku.trim() || null,
         stock: parsedStock as number | null,
+        categoryId,
         status,
         images,
       },
@@ -331,6 +343,24 @@ export function ProductForm(
               />
             </Field>
           </div>
+
+          <Field
+            id="product-category"
+            label="Categoría (opcional)"
+            error={errors.categoryId}
+            hint="Agrupa tus productos, por ejemplo Bebidas o Postres."
+          >
+            <CategoryPicker
+              // A new store in the create form starts with no category.
+              key={storeId}
+              id="product-category"
+              storeId={storeId}
+              value={categoryId}
+              onChange={setCategoryId}
+              disabled={pending}
+              invalid={Boolean(errors.categoryId)}
+            />
+          </Field>
 
           <Field
             id="product-status"

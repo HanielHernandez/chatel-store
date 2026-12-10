@@ -6,6 +6,10 @@ import {
   importImageStorage,
   importStorageFor,
 } from "../../services/file-storage/private.js";
+import {
+  categoryKey,
+  listStoreCategories,
+} from "../product-categories/repository.js";
 import { canManageStore } from "../stores/access.js";
 import { findActiveStore } from "../stores/repository.js";
 import {
@@ -63,10 +67,36 @@ function toJobResponse(row: ImportJobRow): ImportJobResponse {
   };
 }
 
+/** The keys of a store's category names, to tell existing ones from new. */
+async function storeCategoryKeys(storeId: string): Promise<Set<string>> {
+  const rows = await listStoreCategories(storeId);
+  return new Set(rows.map((row) => categoryKey(row.name)));
+}
+
+function itemCategory(data: Record<string, unknown>): string | null {
+  const { category } = data;
+  return typeof category === "string" && category.trim() !== ""
+    ? category.trim()
+    : null;
+}
+
 function toItemResponse(
   row: ImportItemRow,
   matched: Map<string, MatchedProductSummary>,
+  categoryKeys: Set<string>,
 ): ImportItemResponse {
+  const matchedProduct = row.matchedProductId
+    ? (matched.get(row.matchedProductId) ?? null)
+    : null;
+  const category = itemCategory(row.data);
+  // Confirming an update replaces the product's category with the item's.
+  const categoryChange =
+    row.action === "update" &&
+    category !== null &&
+    matchedProduct?.category &&
+    categoryKey(matchedProduct.category) !== categoryKey(category)
+      ? { from: matchedProduct.category, to: category }
+      : null;
   return {
     id: row.id,
     data: row.data,
@@ -74,9 +104,14 @@ function toItemResponse(
     errors: row.errors,
     action: row.action,
     matchedProductId: row.matchedProductId,
-    matchedProduct: row.matchedProductId
-      ? (matched.get(row.matchedProductId) ?? null)
-      : null,
+    matchedProduct,
+    categoryStatus:
+      category === null
+        ? null
+        : categoryKeys.has(categoryKey(category))
+          ? "existing"
+          : "new",
+    categoryChange,
     position: row.position,
     sourceRow: row.sourceRow,
     createdAt: row.createdAt.toISOString(),
@@ -397,9 +432,10 @@ export async function getImport(
       item.matchedProductId ? [item.matchedProductId] : [],
     ),
   );
+  const categoryKeys = await storeCategoryKeys(job.storeId);
   return {
     ...toJobResponse(job),
-    items: items.map((item) => toItemResponse(item, matched)),
+    items: items.map((item) => toItemResponse(item, matched, categoryKeys)),
   };
 }
 
@@ -434,7 +470,10 @@ export async function updateImportItem(
     job && item.matchedProductId
       ? await findMatchedProducts(job.storeId, [item.matchedProductId])
       : new Map();
-  return toItemResponse(item, matched);
+  const categoryKeys = job
+    ? await storeCategoryKeys(job.storeId)
+    : new Set<string>();
+  return toItemResponse(item, matched, categoryKeys);
 }
 
 export { confirmImport };

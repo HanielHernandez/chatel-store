@@ -16,7 +16,23 @@ describe("ProductImportSchema", () => {
       description: null,
       sku: null,
       stock: null,
+      category: null,
     });
+  });
+
+  it("trims a category name and rejects an empty or overlong one", () => {
+    assert.equal(
+      ProductImportSchema.parse({ ...complete, category: "  Bebidas " })
+        .category,
+      "Bebidas",
+    );
+    for (const category of ["", "   ", "x".repeat(101), 3]) {
+      assert.equal(
+        ProductImportSchema.safeParse({ ...complete, category }).success,
+        false,
+        JSON.stringify(category),
+      );
+    }
   });
 
   it("accepts stock as a whole, nonnegative number", () => {

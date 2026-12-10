@@ -20,6 +20,7 @@ export const sheetFields = [
   "currency",
   "sku",
   "stock",
+  "category",
 ] as const;
 export type SheetField = (typeof sheetFields)[number];
 
@@ -37,6 +38,8 @@ const fieldDescriptions: Record<SheetField, string> = {
   sku: "The product code (e.g. Código, SKU, Ref, Referencia, Code).",
   stock:
     "The quantity available (e.g. Existencia, Inventario, Cantidad, Stock, Qty).",
+  category:
+    "The product's category or section in the store (e.g. Categoría, Sección, Línea, Departamento, Tipo, Category). Not a brand or supplier.",
 };
 
 const instructions = `Map the columns of a product spreadsheet from a small store in Nicaragua to our product fields. Headers may be in Spanish or English, abbreviated or misspelled.

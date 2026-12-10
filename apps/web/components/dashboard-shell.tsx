@@ -10,6 +10,7 @@ import {
   Package,
   ShoppingBag,
   Store,
+  Tags,
   Users,
   X,
 } from "lucide-react";
@@ -42,6 +43,8 @@ type NavItem = {
   icon: LucideIcon;
   exact?: boolean;
   activePaths?: string[];
+  /** Paths under `href` that another item covers, so this one isn't active. */
+  excludePaths?: string[];
 };
 
 const adminItems: NavItem[] = [
@@ -61,7 +64,17 @@ const ownerItems: NavItem[] = [
   { href: "/dashboard", label: "Resumen", icon: LayoutDashboard, exact: true },
   { href: "/dashboard/store", label: "Mi tienda", icon: Store, exact: true },
   { href: "/dashboard/orders", label: "Pedidos", icon: ShoppingBag },
-  { href: "/dashboard/products", label: "Productos", icon: Package },
+  {
+    href: "/dashboard/products",
+    label: "Productos",
+    icon: Package,
+    excludePaths: ["/dashboard/products/categories"],
+  },
+  {
+    href: "/dashboard/products/categories",
+    label: "Categorías",
+    icon: Tags,
+  },
   { href: "/dashboard/profile", label: "Mi perfil", icon: CircleUser },
 ];
 
@@ -166,6 +179,9 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             const active = item.exact
               ? pathname === item.href
               : (item.activePaths ?? [item.href]).some((path) =>
+                  pathname.startsWith(path),
+                ) &&
+                !(item.excludePaths ?? []).some((path) =>
                   pathname.startsWith(path),
                 );
             const Icon = item.icon;

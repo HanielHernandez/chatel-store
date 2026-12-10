@@ -3,12 +3,18 @@ import { env } from "../../config/env.js";
 import { isUniqueViolation } from "../../db/postgres.js";
 import { ApiError } from "../../http/errors.js";
 import type { Page } from "../../http/list-query.js";
+import {
+  findCategoryNames,
+  findStoreCategory,
+} from "../product-categories/repository.js";
 import { canManageStore } from "../stores/access.js";
 import { findActiveStore } from "../stores/repository.js";
 import { productImagePrefix } from "../uploads/images.js";
 import {
   findProduct,
   insertProduct,
+  listCatalogCategories,
+  listCatalogProducts,
   listProductImages,
   listProductsByStore,
   type ProductRow,
@@ -17,14 +23,20 @@ import {
   updateProductRow,
 } from "./repository.js";
 import type {
+  CatalogCategoryResponse,
+  CatalogProductResponse,
   CreateProductInput,
+  ListCatalogProductsQuery,
   ListStoreProductsQuery,
   ProductDetailResponse,
   ProductResponse,
   UpdateProductInput,
 } from "./schemas.js";
 
-function toProductResponse(row: ProductRow): ProductResponse {
+function toProductResponse(
+  row: ProductRow,
+  categoryNames: Map<string, string>,
+): ProductResponse {
   return {
     id: row.id,
     storeId: row.storeId,
@@ -34,6 +46,10 @@ function toProductResponse(row: ProductRow): ProductResponse {
     currency: row.currency,
     sku: row.sku,
     stock: row.stock,
+    categoryId: row.categoryId,
+    categoryName: row.categoryId
+      ? (categoryNames.get(row.categoryId) ?? null)
+      : null,
     imageUrl: row.imageUrl,
     status: row.status,
     createdAt: row.createdAt.toISOString(),
@@ -41,8 +57,12 @@ function toProductResponse(row: ProductRow): ProductResponse {
   };
 }
 
-function toDetail(row: ProductRow, images: string[]): ProductDetailResponse {
-  return { ...toProductResponse(row), images };
+async function toDetail(
+  row: ProductRow,
+  images: string[],
+): Promise<ProductDetailResponse> {
+  const names = await findCategoryNames([row.categoryId]);
+  return { ...toProductResponse(row, names), images };
 }
 
 /** The store, if the actor may manage it. */
@@ -126,6 +146,16 @@ function checkImageUrls(urls: string[]): void {
   }
 }
 
+/** A category must be one of the product's own store. */
+async function checkCategory(
+  storeId: string,
+  categoryId: string | null | undefined,
+): Promise<void> {
+  if (categoryId && !(await findStoreCategory(storeId, categoryId))) {
+    invalid({ categoryId: ["Esa categoría no existe en tu tienda."] });
+  }
+}
+
 function skuConflict(): ApiError {
   return new ApiError(409, "SKU_TAKEN", "Otro producto ya usa este código.", {
     formErrors: [],
@@ -145,16 +175,68 @@ export async function listStoreProducts(
   const store = await managedStore(actor, storeId);
   const { items, total } = await listProductsByStore(
     store.id,
-    { status: query.status, q: query.q || undefined },
+    {
+      status: query.status,
+      q: query.q || undefined,
+      categoryId: query.categoryId,
+    },
     query.page,
     query.pageSize,
   );
+  const names = await findCategoryNames(items.map((item) => item.categoryId));
   return {
-    items: items.map(toProductResponse),
+    items: items.map((item) => toProductResponse(item, names)),
     page: query.page,
     pageSize: query.pageSize,
     total,
   };
+}
+
+/** A store anyone may browse: one that exists and is not deleted. */
+async function publicStore(storeId: string) {
+  const store = await findActiveStore(storeId);
+  if (!store) {
+    throw new ApiError(404, "NOT_FOUND", "Store was not found.");
+  }
+  return store;
+}
+
+/**
+ * A store's public catalog: only its active products, for anyone, signed
+ * in or not. Drafts and archived products never appear here.
+ */
+export async function listCatalog(
+  storeId: string,
+  query: ListCatalogProductsQuery,
+): Promise<Page<CatalogProductResponse>> {
+  const store = await publicStore(storeId);
+  const { items, total } = await listCatalogProducts(
+    store.id,
+    query.categoryId,
+    query.page,
+    query.pageSize,
+  );
+  return {
+    items: items.map((row) => ({
+      id: row.id,
+      name: row.name,
+      price: row.price,
+      currency: row.currency,
+      imageUrl: row.imageUrl,
+      categoryId: row.categoryId,
+    })),
+    page: query.page,
+    pageSize: query.pageSize,
+    total,
+  };
+}
+
+/** The categories of a store's public catalog that have active products. */
+export async function listCatalogCategoriesOf(
+  storeId: string,
+): Promise<CatalogCategoryResponse[]> {
+  const store = await publicStore(storeId);
+  return listCatalogCategories(store.id);
 }
 
 export async function createProduct(
@@ -165,6 +247,7 @@ export async function createProduct(
   const store = await managedStore(actor, storeId);
   checkProductRules(input);
   checkImageUrls(input.images);
+  await checkCategory(store.id, input.categoryId);
   if (input.sku && (await skuTaken(store.id, input.sku))) {
     throw skuConflict();
   }
@@ -207,6 +290,7 @@ export async function updateProduct(
   if (images) {
     checkImageUrls(images);
   }
+  await checkCategory(current.storeId, values.categoryId);
   if (values.sku && (await skuTaken(current.storeId, values.sku, current.id))) {
     throw skuConflict();
   }

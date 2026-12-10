@@ -297,5 +297,10 @@ Done:
   - In the web app, `components/product-form.tsx` is one form for `/dashboard/products/new` and `/dashboard/products/[productId]/edit`. It adds images with `ImageDropzone`, which now has a `multiple` mode, and lets the owner pick the main image, reorder and remove images.
   - Each row of the product list has a menu: edit, activate, move to draft, archive, delete (with a confirmation).
 
+- Product categories (migration `0011_product_categories`, `modules/product-categories/`): each store has its own `product_category` list, separate from the admin `category` list that classifies stores. `product.category_id` is optional. Names are unique per store ignoring case and accents, up to 200 per store; deleting one leaves its products uncategorized.
+  - Imports extract a `category` name: the image prompt reads catalog section headings and gets the store's existing category names so it reuses them (a product decision: it may assign an existing category to a product with no heading, but never invents a new one); spreadsheets map a category column. Names matching an existing category take the store's spelling.
+  - Confirming creates missing categories in the same transaction and, for an update that names a category, overwrites the product's category (a product decision; an item naming none keeps it). The review table marks new categories and shows category changes on updates.
+  - In the web app: a category picker in the product form (it can create one), a category filter and label in the product list, and `/dashboard/products/categories` to create, rename and delete them.
+
 Next: not decided.
 

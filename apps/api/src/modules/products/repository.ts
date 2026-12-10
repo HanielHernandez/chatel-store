@@ -15,6 +15,7 @@ import {
 import { db } from "../../db/client.js";
 import {
   type ProductStatus,
+  productCategories,
   productImages,
   products,
 } from "../../db/schema/catalog.js";
@@ -34,7 +35,7 @@ function likePattern(text: string): string {
 /** A store's products that are not deleted, of any status unless one is given. */
 export async function listProductsByStore(
   storeId: string,
-  filter: { status?: ProductStatus; q?: string },
+  filter: { status?: ProductStatus; q?: string; categoryId?: string },
   page: number,
   pageSize: number,
 ): Promise<{ items: ProductRow[]; total: number }> {
@@ -44,6 +45,9 @@ export async function listProductsByStore(
   ];
   if (filter.status) {
     conditions.push(eq(products.status, filter.status));
+  }
+  if (filter.categoryId) {
+    conditions.push(eq(products.categoryId, filter.categoryId));
   }
   if (filter.q) {
     const pattern = likePattern(filter.q);
@@ -68,6 +72,74 @@ export async function listProductsByStore(
     db.select({ total: count() }).from(products).where(where),
   ]);
   return { items, total: totals[0]?.total ?? 0 };
+}
+
+/** A store's active products, by name, optionally of one category. */
+export async function listCatalogProducts(
+  storeId: string,
+  categoryId: string | undefined,
+  page: number,
+  pageSize: number,
+): Promise<{ items: ProductRow[]; total: number }> {
+  const conditions: SQL[] = [
+    eq(products.storeId, storeId),
+    eq(products.status, "ACTIVE"),
+    isNull(products.deletedAt),
+  ];
+  if (categoryId) {
+    conditions.push(eq(products.categoryId, categoryId));
+  }
+  const where = and(...conditions);
+  const [items, totals] = await Promise.all([
+    db
+      .select()
+      .from(products)
+      .where(where)
+      .orderBy(sql`lower(${products.name})`, asc(products.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+    db.select({ total: count() }).from(products).where(where),
+  ]);
+  return { items, total: totals[0]?.total ?? 0 };
+}
+
+/**
+ * A store's categories that have active products, in display order, with
+ * how many each has. Empty categories are left out of the public catalog.
+ */
+export async function listCatalogCategories(
+  storeId: string,
+): Promise<{ id: string; name: string; productCount: number }[]> {
+  return db
+    .select({
+      id: productCategories.id,
+      name: productCategories.name,
+      productCount: count(products.id),
+    })
+    .from(productCategories)
+    .innerJoin(
+      products,
+      and(
+        eq(products.categoryId, productCategories.id),
+        eq(products.status, "ACTIVE"),
+        isNull(products.deletedAt),
+      ),
+    )
+    .where(
+      and(
+        eq(productCategories.storeId, storeId),
+        isNull(productCategories.deletedAt),
+      ),
+    )
+    .groupBy(
+      productCategories.id,
+      productCategories.name,
+      productCategories.sortOrder,
+    )
+    .orderBy(
+      asc(productCategories.sortOrder),
+      sql`lower(${productCategories.name})`,
+    );
 }
 
 /** A product that is not deleted. */

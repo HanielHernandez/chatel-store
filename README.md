@@ -88,32 +88,40 @@ Uploading and processing are separate steps: nothing is read until the user asks
 - Each user can create 20 imports in any 24 hours, counted when the job is created. Past that, the API answers `429 RATE_LIMITED` with a `Retry-After` header.
 - `GET /api/imports/:id` returns the job and its items. Only the user who created the job can read it; anyone else gets `404`.
   - For a spreadsheet, the job has `columnMapping`: the headers, and the header each field was read from. Once confirmed, it has `confirmResult`.
-  - Each item has `matchedProduct` (`id`, `name`, `sku`) while the product it matches still exists.
+  - Each item has `matchedProduct` (`id`, `name`, `sku`, and `category`, the name of its current category) while the product it matches still exists.
+  - Each item has `categoryStatus`: `existing` when the store has a category with the item's name (ignoring case, accents and spacing), `new` when confirming will create it, and `null` when the item names none. An `update` item that would replace its product's category with another has `categoryChange` (`from`, `to`).
 - `GET /api/imports` lists the user's own jobs, newest first, and accepts `page` and `pageSize`.
 - `PATCH /api/imports/:id/items/:itemId` edits an item of a job in `review`. It returns the item, checked again (`valid`, `errors`).
-  - The body can have `data` (any of `name`, `description`, `price`, `currency`, `sku`, `stock`; the keys sent replace the stored ones), `action` (`create`, `update` or `skip`), and `matchedProductId`.
+  - The body can have `data` (any of `name`, `description`, `price`, `currency`, `sku`, `stock`, `category`; the keys sent replace the stored ones; a blank `category` becomes `null`), `action` (`create`, `update` or `skip`), and `matchedProductId`.
   - A SKU repeated in the import is flagged on every item after the first. The flags are recomputed across the whole import after each edit.
   - Any other field is a `400`.
   - An `update` must name a product of the job's store, otherwise it answers `400 MATCH_REQUIRED`.
-- `GET /api/stores/:id/products` lists a store's products for its owner (or an admin): every status (`DRAFT`, `ACTIVE`, `ARCHIVED`), without deleted ones, most recently changed first. It accepts `page`, `pageSize` (maximum 100), `status` to pick one status, and `q` to search the name or SKU. Another user gets `403`, and an unknown store `404`.
-- `POST /api/stores/:id/products` creates a product: `name`, and optionally `description`, `price`, `currency` (`NIO` or `USD`), `sku`, `stock`, `status` (default `DRAFT`) and `images`. Unknown fields answer `400`.
+- `GET /api/stores/:id/products` lists a store's products for its owner (or an admin): every status (`DRAFT`, `ACTIVE`, `ARCHIVED`), without deleted ones, most recently changed first. It accepts `page`, `pageSize` (maximum 100), `status` to pick one status, `categoryId` to pick one category, and `q` to search the name or SKU. Another user gets `403`, and an unknown store `404`.
+- `POST /api/stores/:id/products` creates a product: `name`, and optionally `description`, `price`, `currency` (`NIO` or `USD`), `sku`, `stock`, `categoryId`, `status` (default `DRAFT`) and `images`. Unknown fields answer `400`. A product response includes `categoryId` and `categoryName`.
 - `GET`, `PATCH` and `DELETE /api/products/:id` read, edit and delete one product, for its store's owner or an admin; anyone else gets `404`. `PATCH` takes any of the create fields, and the ones sent replace the saved ones. `DELETE` is a soft delete: the product leaves every list and its SKU is free again.
   - A draft may have no price. A price needs a currency, and an `ACTIVE` product needs a price. These are checked on the values the product will have, and refused with `400 VALIDATION_ERROR` and Spanish `fieldErrors`.
   - A SKU another live product of the store uses, ignoring case, answers `409 SKU_TAKEN`.
+  - `categoryId` must be one of the store's own product categories, or `null` for none; another store's category answers `400 VALIDATION_ERROR` with a `categoryId` field error.
   - `images` is the whole ordered list of image URLs, up to 8, without repeats; the first is the main image. When `R2_PUBLIC_URL` is set, each URL must be under `{R2_PUBLIC_URL}/products/`, where `POST /api/uploads` with `kind=product` stores them. They live in `product_image` (migration `0010`), and `product.image_url` keeps a copy of the main image for lists. A product response includes `images`.
+- Product categories belong to one store and group its products, such as "Bebidas" (table `product_category`, migration `0011`; `product.category_id` is optional). They are separate from the admin-managed `category` list that classifies stores.
+  - `GET /api/stores/:id/product-categories` lists a store's categories with `productCount`, and `POST` creates one (`name`, optional `sortOrder`), for the store's owner or an admin; anyone else gets `403`. A store has at most 200, and is not paginated.
+  - `PATCH` and `DELETE /api/product-categories/:id` rename and delete one. A name another category of the store has, ignoring case and accents, answers `409 CATEGORY_NAME_TAKEN`. Deleting is a soft delete that leaves its products without a category.
 - `POST /api/imports/:id/confirm` takes `{ "itemIds"?: string[] }`. Without `itemIds`, it confirms every item not marked `skip`.
   - In one transaction:
     - Items that pass `ProductImportSchema` become products of the job's store: `create` items as new products, `update` items as changes to their matched product. Every product written becomes `ACTIVE`: confirming is the owner's review, and a valid item always has a price.
-    - Only name, description, price, currency, SKU and stock are written, plus the `ACTIVE` status. An update keeps the product's description, SKU and stock when the item has none.
+    - Only name, description, price, currency, SKU, stock and category are written, plus the `ACTIVE` status. An update keeps the product's description, SKU, stock and category when the item has none; an item that names a category replaces the product's.
+    - Categories the store doesn't have are created, one per name ignoring case and accents, with the first spelling in the import. Past 200 categories per store, it answers `409 CATEGORY_LIMIT` and writes nothing.
     - The job becomes `completed`.
-  - It returns `{ created, updated, skipped, invalid }`.
+  - It returns `{ created, updated, skipped, invalid, categoriesCreated }`.
   - A SKU another product already uses, or an update whose product was deleted, answers `409 IMPORT_CONFLICTS` with the items, and nothing is written.
   - Confirming again returns the first result and writes nothing.
 
 Imports are processed in the API process (`src/modules/imports/process.ts`), registered on the in-process queue in `src/index.ts`:
 
 1. The job moves from `queued` to `processing`.
-2. Its file is read from private storage. An image goes to Claude; a spreadsheet is read in code, with Claude only mapping its columns.
+2. Its file is read from private storage. An image goes to Claude with the names of the store's product categories; a spreadsheet is read in code, with Claude only mapping its columns (including a category column).
+   - For an image, `category` is the catalog section heading a product is listed under. The model may also use one of the store's existing categories for a product that clearly belongs to it; it never invents a new category without a heading.
+   - A category name that matches one of the store's, ignoring case, accents and spacing, is written the way the store spells it.
 3. Every product found becomes an `import_items` row, in file order (`position`, plus `source_row` for spreadsheets).
    - Rows that fail `ProductImportSchema` are kept with `valid = false` and their `errors`, so the owner can fix them.
    - An item whose SKU matches one of the store's products (ignoring case) gets `action = 'update'` and `matched_product_id`. An item without a SKU matches by name, ignoring case, accents and spacing, but only when exactly one product has that name.

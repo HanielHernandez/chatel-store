@@ -13,6 +13,9 @@ export type ProductRecord = {
   currency: ProductCurrency | null;
   sku: string | null;
   stock: number | null;
+  categoryId: string | null;
+  /** The category's name, for display; null when the product has none. */
+  categoryName: string | null;
   imageUrl: string | null;
   status: ProductStatus;
   createdAt: string;
@@ -31,6 +34,8 @@ export type StoreProductsQuery = {
   /** One status, or every status when left out. */
   status?: ProductStatus;
   q?: string;
+  /** Only products of this category. */
+  categoryId?: string;
 };
 
 /** A store's products of every status, for its owner. */
@@ -45,8 +50,52 @@ export function listStoreProducts(storeId: string, query: StoreProductsQuery) {
   if (query.q) {
     params.set("q", query.q);
   }
+  if (query.categoryId) {
+    params.set("categoryId", query.categoryId);
+  }
   return apiRequest<PageResult<ProductRecord>>(
     `/api/stores/${encodeURIComponent(storeId)}/products?${params}`,
+  );
+}
+
+/** An active product as anyone visiting the store sees it. */
+export type CatalogProduct = {
+  id: string;
+  name: string;
+  price: number | null;
+  currency: ProductCurrency | null;
+  imageUrl: string | null;
+  categoryId: string | null;
+};
+
+/** A category of a store's public catalog, with its active products. */
+export type CatalogCategory = {
+  id: string;
+  name: string;
+  productCount: number;
+};
+
+/** A store's active products, by name; no sign-in needed. */
+export function listCatalogProducts(
+  storeId: string,
+  query: { page: number; pageSize: number; categoryId?: string },
+) {
+  const params = new URLSearchParams({
+    page: String(query.page),
+    pageSize: String(query.pageSize),
+  });
+  if (query.categoryId) {
+    params.set("categoryId", query.categoryId);
+  }
+  return apiRequest<PageResult<CatalogProduct>>(
+    `/api/stores/${encodeURIComponent(storeId)}/catalog/products?${params}`,
+  );
+}
+
+/** The store's categories that have active products. */
+export function listCatalogCategories(storeId: string) {
+  return apiRequest<CatalogCategory[]>(
+    `/api/stores/${encodeURIComponent(storeId)}/catalog/categories`,
   );
 }
 
@@ -84,6 +133,8 @@ export type ProductInput = {
   currency: ProductCurrency | null;
   sku: string | null;
   stock: number | null;
+  /** One of the store's product categories, or null for none. */
+  categoryId: string | null;
   status: ProductStatus;
   images: string[];
 };

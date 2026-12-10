@@ -45,6 +45,8 @@ export type ImportConfirmResult = {
   updated: number;
   skipped: number;
   invalid: number;
+  /** Product categories the confirm created; missing on older results. */
+  categoriesCreated?: number;
 };
 
 /**

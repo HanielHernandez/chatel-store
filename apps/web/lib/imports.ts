@@ -21,6 +21,8 @@ export type ImportItemData = {
   currency?: string | null;
   sku?: string | null;
   stock?: number | null;
+  /** The store category the product belongs to, by name. */
+  category?: string | null;
 };
 
 export type ImportItemField = keyof ImportItemData;
@@ -36,6 +38,8 @@ export type ImportConfirmResult = {
   updated: number;
   skipped: number;
   invalid: number;
+  /** Categories the confirm created; missing on older imports. */
+  categoriesCreated?: number;
 };
 
 export type ImportColumnMapping = {
@@ -64,7 +68,17 @@ export type ImportItem = {
   errors: ImportItemError[] | null;
   action: ImportItemAction;
   matchedProductId: string | null;
-  matchedProduct: { id: string; name: string; sku: string | null } | null;
+  matchedProduct: {
+    id: string;
+    name: string;
+    sku: string | null;
+    /** Its current category's name, or null. */
+    category: string | null;
+  } | null;
+  /** Whether the store has the item's category, or confirming creates it. */
+  categoryStatus: "existing" | "new" | null;
+  /** For an update that replaces the product's category with another. */
+  categoryChange: { from: string; to: string } | null;
   position: number;
   sourceRow: number | null;
   createdAt: string;
@@ -212,6 +226,7 @@ const sellerFacingCodes = new Set([
   "IMPORT_NOT_PROCESSABLE",
   "UPLOAD_MISSING",
   "STORAGE_NOT_CONFIGURED",
+  "CATEGORY_LIMIT",
 ]);
 
 export function importErrorMessage(caught: unknown, fallback: string): string {
@@ -252,6 +267,7 @@ export const fieldLabels: Record<ImportItemField, string> = {
   currency: "moneda",
   sku: "código",
   stock: "existencia",
+  category: "categoría",
 };
 
 export const statusLabels: Record<ImportJobStatus, string> = {

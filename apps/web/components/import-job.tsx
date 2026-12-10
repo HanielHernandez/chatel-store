@@ -51,6 +51,9 @@ function ImportSummary({ result }: { result: ImportConfirmResult }) {
           {result.created + result.updated > 0
             ? `Guardamos ${plural(result.created + result.updated, "producto", "productos")} en tu catálogo como activos.`
             : "No se guardó ningún producto."}
+          {result.categoriesCreated
+            ? ` Creamos ${plural(result.categoriesCreated, "categoría nueva", "categorías nuevas")}.`
+            : ""}
         </p>
       </div>
       <dl className="mx-auto grid max-w-2xl grid-cols-2 gap-3 sm:grid-cols-4">

@@ -1,6 +1,12 @@
 "use client";
 
-import { CircleAlert, FileSpreadsheet, Link2 } from "lucide-react";
+import {
+  ArrowRight,
+  CircleAlert,
+  FileSpreadsheet,
+  Link2,
+  Sparkles,
+} from "lucide-react";
 import { Fragment, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -112,6 +118,16 @@ function EditableCell({
   );
 }
 
+/** The same category however it is written: case, accents, spacing. */
+function categoryKey(name: string): string {
+  return name
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 const actionLabels: Record<ImportItemAction, string> = {
   create: "Crear nuevo",
   update: "Actualizar",
@@ -183,12 +199,21 @@ export function ImportReview({
   const counts = useMemo(() => {
     const active = job.items.filter((item) => item.action !== "skip");
     const ready = active.filter((item) => item.valid);
+    // Categories confirming will create: one per name, however it's written.
+    const newCategories = new Set(
+      ready.flatMap((item) =>
+        item.categoryStatus === "new" && typeof item.data.category === "string"
+          ? [categoryKey(item.data.category)]
+          : [],
+      ),
+    );
     return {
       ready: ready.length,
       creates: ready.filter((item) => item.action === "create").length,
       updates: ready.filter((item) => item.action === "update").length,
       invalid: active.length - ready.length,
       skipped: job.items.length - active.length,
+      newCategories: newCategories.size,
     };
   }, [job.items]);
 
@@ -211,7 +236,11 @@ export function ImportReview({
     try {
       const updated = await updateImportItem(job.id, item.id, body);
       // A SKU or action change can flag or clear other rows: reload them.
-      if (body.action !== undefined || (body.data && "sku" in body.data)) {
+      // So can a category: whether it is new depends on the store's list.
+      if (
+        body.action !== undefined ||
+        (body.data && ("sku" in body.data || "category" in body.data))
+      ) {
         await onReload();
       } else {
         onChange({
@@ -306,7 +335,7 @@ export function ImportReview({
         </div>
       ) : (
         <div className="rounded-3xl border border-brand-line bg-white shadow-[0_10px_30px_rgba(38,58,53,0.06)]">
-          <Table className="min-w-[1050px]">
+          <Table className="min-w-[1220px]">
             <TableHeader>
               <TableRow>
                 <TableHead className="w-14 pl-4">
@@ -318,6 +347,7 @@ export function ImportReview({
                 <TableHead className="w-32">Moneda</TableHead>
                 <TableHead className="w-32">Código</TableHead>
                 <TableHead className="w-24">Existencia</TableHead>
+                <TableHead className="w-44">Categoría</TableHead>
                 <TableHead className="w-40 pr-4">Acción</TableHead>
               </TableRow>
             </TableHeader>
@@ -424,6 +454,31 @@ export function ImportReview({
                       </TableCell>
                       <TableCell>{cell("sku", "text")}</TableCell>
                       <TableCell>{cell("stock", "stock")}</TableCell>
+                      <TableCell className="space-y-1.5">
+                        {cell("category", "text")}
+                        {item.categoryStatus === "new" && !skipped ? (
+                          <Badge
+                            variant="outline"
+                            className="border-brand-peach bg-brand-cream text-brand-ink"
+                            title="Se creará al confirmar"
+                          >
+                            <Sparkles aria-hidden="true" />
+                            Nueva
+                          </Badge>
+                        ) : null}
+                        {item.categoryChange && !skipped ? (
+                          <p className="flex flex-wrap items-center gap-1 text-xs text-amber-700">
+                            <span className="line-through">
+                              {item.categoryChange.from}
+                            </span>
+                            <ArrowRight
+                              aria-label="cambia a"
+                              className="size-3"
+                            />
+                            <span>{item.categoryChange.to}</span>
+                          </p>
+                        ) : null}
+                      </TableCell>
                       <TableCell className="pr-4">
                         <Select
                           value={item.action}
@@ -465,7 +520,7 @@ export function ImportReview({
                     {problems.length > 0 ? (
                       <TableRow className="bg-destructive/5 hover:bg-destructive/5 [&>td:first-child]:border-l-4 [&>td:first-child]:border-l-destructive">
                         <TableCell />
-                        <TableCell colSpan={7} className="pt-0 pb-3">
+                        <TableCell colSpan={8} className="pt-0 pb-3">
                           <ul className="space-y-0.5 text-sm text-destructive">
                             {problems.map((problem) => (
                               <li
@@ -529,6 +584,9 @@ export function ImportReview({
               {counts.ready === 0
                 ? "Corregí los productos con errores o elegí cuáles crear."
                 : `Se crearán ${counts.creates} y se actualizarán ${counts.updates}. Todos quedarán activos.`}
+              {counts.ready > 0 && counts.newCategories > 0
+                ? ` También se ${counts.newCategories === 1 ? "creará 1 categoría nueva" : `crearán ${counts.newCategories} categorías nuevas`}.`
+                : ""}
               {counts.invalid > 0
                 ? ` ${counts.invalid} con errores no se guardarán.`
                 : ""}

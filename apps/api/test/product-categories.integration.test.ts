@@ -1,0 +1,407 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, describe, it } from "node:test";
+import { eq, inArray } from "drizzle-orm";
+
+process.env.NODE_ENV = "test";
+
+const { app } = await import("../src/app.ts");
+const { auth } = await import("../src/auth/auth.ts");
+const { ROLES } = await import("../src/auth/roles.ts");
+const { db, pool } = await import("../src/db/client.ts");
+const { user } = await import("../src/db/schema/auth.ts");
+const { categories, productCategories, products, stores } = await import(
+  "../src/db/schema/catalog.ts"
+);
+
+const origin = "http://localhost:3001";
+const password = "test-password-1";
+
+async function databaseReady(): Promise<boolean> {
+  try {
+    await pool.query('select category_id from "product" limit 1');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const ready = await databaseReady();
+
+function sessionCookie(response: Response): string {
+  return response.headers
+    .getSetCookie()
+    .map((cookie) => cookie.split(";")[0])
+    .join("; ");
+}
+
+type Category = { id: string; name: string; productCount: number };
+type Product = {
+  id: string;
+  categoryId: string | null;
+  categoryName: string | null;
+};
+
+describe("product categories", {
+  skip: ready ? false : "product categories are not migrated",
+}, () => {
+  const stamp = randomUUID().slice(0, 8);
+  const storeCategoryId = randomUUID();
+  const storeId = randomUUID();
+  const otherStoreId = randomUUID();
+  const userIds: string[] = [];
+  const owner = { id: "", cookie: "" };
+  const other = { id: "", cookie: "" };
+
+  async function account(label: string) {
+    const email = `${label}-${stamp}@chatel.test`;
+    const created = await auth.api.createUser({
+      body: { email, password, name: label, role: ROLES.BUSINESS_OWNER },
+    });
+    userIds.push(created.user.id);
+    const signIn = await app.request("/api/auth/sign-in/email", {
+      method: "POST",
+      headers: { "content-type": "application/json", origin },
+      body: JSON.stringify({ email, password }),
+    });
+    assert.equal(signIn.status, 200);
+    return { id: created.user.id, cookie: sessionCookie(signIn) };
+  }
+
+  function send(
+    method: string,
+    path: string,
+    cookie: string,
+    body?: unknown,
+  ): Promise<Response> {
+    return app.request(path, {
+      method,
+      headers: { origin, cookie, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  }
+
+  async function data<T>(response: Response): Promise<T> {
+    return ((await response.json()) as { data: T }).data;
+  }
+
+  async function createCategory(
+    name: string,
+    id = storeId,
+    cookie = owner.cookie,
+  ) {
+    return send("POST", `/api/stores/${id}/product-categories`, cookie, {
+      name,
+    });
+  }
+
+  before(async () => {
+    Object.assign(owner, await account("cat-owner"));
+    Object.assign(other, await account("cat-other"));
+    await db
+      .insert(categories)
+      .values({ id: storeCategoryId, name: `Product categories ${stamp}` });
+    for (const [id, ownerUserId] of [
+      [storeId, owner.id],
+      [otherStoreId, other.id],
+    ] as const) {
+      await db.insert(stores).values({
+        id,
+        name: `Cat ${id.slice(0, 8)}`,
+        slug: `cat-${id.slice(0, 8)}`,
+        email: `cat-${id.slice(0, 8)}@chatel.test`,
+        categoryId: storeCategoryId,
+        ownerUserId,
+      });
+    }
+  });
+
+  after(async () => {
+    await db
+      .delete(products)
+      .where(inArray(products.storeId, [storeId, otherStoreId]));
+    await db
+      .delete(productCategories)
+      .where(inArray(productCategories.storeId, [storeId, otherStoreId]));
+    await db.delete(stores).where(inArray(stores.id, [storeId, otherStoreId]));
+    await db.delete(categories).where(eq(categories.id, storeCategoryId));
+    await db.delete(user).where(inArray(user.id, userIds));
+  });
+
+  it("creates a category and refuses the same name in another case or accent", async () => {
+    const created = await createCategory("  Café ");
+    assert.equal(created.status, 201);
+    assert.equal((await data<Category>(created)).name, "Café");
+
+    for (const name of ["café", "CAFE"]) {
+      const repeated = await createCategory(name);
+      assert.equal(repeated.status, 409, name);
+    }
+    assert.equal((await createCategory("")).status, 400);
+  });
+
+  it("lets only the store's owner list and create its categories", async () => {
+    assert.equal(
+      (await createCategory("Intrusa", storeId, other.cookie)).status,
+      403,
+    );
+    assert.equal(
+      (
+        await send(
+          "GET",
+          `/api/stores/${storeId}/product-categories`,
+          other.cookie,
+        )
+      ).status,
+      403,
+    );
+    // The same name is fine in another store.
+    assert.equal(
+      (await createCategory("Café", otherStoreId, other.cookie)).status,
+      201,
+    );
+  });
+
+  it("assigns a category to a product, and only one of the same store", async () => {
+    const drinks = await data<Category>(await createCategory("Bebidas"));
+    const foreign = await data<Category>(
+      await createCategory("Ajena", otherStoreId, other.cookie),
+    );
+
+    const created = await send(
+      "POST",
+      `/api/stores/${storeId}/products`,
+      owner.cookie,
+      {
+        name: "Jugo",
+        categoryId: drinks.id,
+      },
+    );
+    assert.equal(created.status, 201);
+    const product = await data<Product>(created);
+    assert.equal(product.categoryId, drinks.id);
+    assert.equal(product.categoryName, "Bebidas");
+
+    const refused = await send(
+      "PATCH",
+      `/api/products/${product.id}`,
+      owner.cookie,
+      {
+        categoryId: foreign.id,
+      },
+    );
+    assert.equal(refused.status, 400);
+    const body = (await refused.json()) as {
+      error: { details: { fieldErrors: Record<string, string[]> } };
+    };
+    assert.ok(body.error.details.fieldErrors.categoryId);
+
+    const cleared = await send(
+      "PATCH",
+      `/api/products/${product.id}`,
+      owner.cookie,
+      {
+        categoryId: null,
+      },
+    );
+    assert.equal((await data<Product>(cleared)).categoryName, null);
+  });
+
+  it("filters products by category and counts them per category", async () => {
+    const snacks = await data<Category>(await createCategory("Snacks"));
+    for (const name of ["Papas", "Maní"]) {
+      await send("POST", `/api/stores/${storeId}/products`, owner.cookie, {
+        name,
+        categoryId: snacks.id,
+      });
+    }
+    await send("POST", `/api/stores/${storeId}/products`, owner.cookie, {
+      name: "Sin categoría",
+    });
+
+    const page = await data<{ items: Product[]; total: number }>(
+      await send(
+        "GET",
+        `/api/stores/${storeId}/products?categoryId=${snacks.id}`,
+        owner.cookie,
+      ),
+    );
+    assert.equal(page.total, 2);
+    assert.ok(page.items.every((item) => item.categoryName === "Snacks"));
+
+    const list = await data<Category[]>(
+      await send(
+        "GET",
+        `/api/stores/${storeId}/product-categories`,
+        owner.cookie,
+      ),
+    );
+    assert.equal(
+      list.find((category) => category.id === snacks.id)?.productCount,
+      2,
+    );
+  });
+
+  it("renames a category, and deleting one leaves its products without it", async () => {
+    const tools = await data<Category>(await createCategory("Herramientas"));
+    const product = await data<Product>(
+      await send("POST", `/api/stores/${storeId}/products`, owner.cookie, {
+        name: "Martillo",
+        categoryId: tools.id,
+      }),
+    );
+
+    assert.equal(
+      (
+        await send(
+          "PATCH",
+          `/api/product-categories/${tools.id}`,
+          other.cookie,
+          {
+            name: "Robada",
+          },
+        )
+      ).status,
+      404,
+    );
+    assert.equal(
+      (
+        await send(
+          "PATCH",
+          `/api/product-categories/${tools.id}`,
+          owner.cookie,
+          {
+            name: "bebidas",
+          },
+        )
+      ).status,
+      409,
+      "name of another category",
+    );
+    const renamed = await send(
+      "PATCH",
+      `/api/product-categories/${tools.id}`,
+      owner.cookie,
+      {
+        name: "Ferretería",
+      },
+    );
+    assert.equal((await data<Category>(renamed)).name, "Ferretería");
+
+    assert.equal(
+      (
+        await send(
+          "DELETE",
+          `/api/product-categories/${tools.id}`,
+          owner.cookie,
+        )
+      ).status,
+      200,
+    );
+    const after = await data<Product>(
+      await send("GET", `/api/products/${product.id}`, owner.cookie),
+    );
+    assert.equal(after.categoryId, null);
+    // The name is free again.
+    assert.equal((await createCategory("Ferretería")).status, 201);
+  });
+  it("shows anyone only active products, and only categories that have some", async () => {
+    const shop = await data<Category>(await createCategory("Vitrina"));
+    const hidden = await data<Category>(
+      await createCategory("Solo borradores"),
+    );
+    await db.insert(products).values([
+      {
+        id: randomUUID(),
+        storeId,
+        name: "b visible",
+        price: 20,
+        currency: "NIO",
+        status: "ACTIVE",
+        categoryId: shop.id,
+      },
+      {
+        id: randomUUID(),
+        storeId,
+        name: "A visible",
+        price: 10,
+        currency: "USD",
+        status: "ACTIVE",
+        categoryId: shop.id,
+      },
+      {
+        id: randomUUID(),
+        storeId,
+        name: "Borrador",
+        status: "DRAFT",
+        categoryId: hidden.id,
+      },
+      {
+        id: randomUUID(),
+        storeId,
+        name: "Archivado",
+        price: 5,
+        currency: "NIO",
+        status: "ARCHIVED",
+        categoryId: shop.id,
+      },
+      {
+        id: randomUUID(),
+        storeId,
+        name: "Borrado",
+        price: 5,
+        currency: "NIO",
+        status: "ACTIVE",
+        categoryId: shop.id,
+        deletedAt: new Date(),
+      },
+    ]);
+
+    const categoriesResponse = await app.request(
+      `/api/stores/${storeId}/catalog/categories`,
+    );
+    assert.equal(categoriesResponse.status, 200);
+    const listed = await data<Category[]>(categoriesResponse);
+    assert.deepEqual(
+      listed.map((category) => [category.name, category.productCount]),
+      [["Vitrina", 2]],
+    );
+
+    const page = await data<{
+      items: { name: string; price: number | null; currency: string | null }[];
+      total: number;
+    }>(
+      await app.request(
+        `/api/stores/${storeId}/catalog/products?categoryId=${shop.id}`,
+      ),
+    );
+    assert.equal(page.total, 2);
+    assert.deepEqual(
+      page.items.map((item) => item.name),
+      ["A visible", "b visible"],
+      "by name, ignoring case",
+    );
+    assert.deepEqual(Object.keys(page.items[0] ?? {}).sort(), [
+      "categoryId",
+      "currency",
+      "id",
+      "imageUrl",
+      "name",
+      "price",
+    ]);
+
+    const all = await data<{ items: { name: string }[] }>(
+      await app.request(`/api/stores/${storeId}/catalog/products`),
+    );
+    assert.ok(
+      all.items.every(
+        (item) => !["Borrador", "Archivado", "Borrado"].includes(item.name),
+      ),
+    );
+    assert.equal(
+      (await app.request(`/api/stores/${randomUUID()}/catalog/products`))
+        .status,
+      404,
+    );
+  });
+});

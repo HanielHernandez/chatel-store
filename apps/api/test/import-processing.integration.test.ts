@@ -10,7 +10,7 @@ const { auth } = await import("../src/auth/auth.ts");
 const { ROLES } = await import("../src/auth/roles.ts");
 const { db, pool } = await import("../src/db/client.ts");
 const { user } = await import("../src/db/schema/auth.ts");
-const { categories, products, stores } = await import(
+const { categories, productCategories, products, stores } = await import(
   "../src/db/schema/catalog.ts"
 );
 const { importItems, importJobs } = await import("../src/db/schema/imports.ts");
@@ -191,6 +191,9 @@ describe("import job processing", {
     await db
       .delete(products)
       .where(inArray(products.storeId, [storeId, otherStoreId]));
+    await db
+      .delete(productCategories)
+      .where(inArray(productCategories.storeId, [storeId, otherStoreId]));
     await db.delete(stores).where(inArray(stores.id, [storeId, otherStoreId]));
     await db.delete(categories).where(eq(categories.id, categoryId));
     await db.delete(user).where(eq(user.id, userId));
@@ -226,6 +229,7 @@ describe("import job processing", {
             currency: "Moneda",
             sku: "Código",
             stock: null,
+            category: null,
           }),
         }),
     });
@@ -244,6 +248,7 @@ describe("import job processing", {
         currency: "Moneda",
         sku: "Código",
         stock: null,
+        category: null,
       },
     });
 
@@ -329,6 +334,36 @@ describe("import job processing", {
     assert.ok(
       items[2]?.errors?.some((error) => error.message === "Falta el nombre."),
     );
+  });
+
+  it("gives the image model the store's categories and uses the store's spelling", async () => {
+    await db.insert(productCategories).values([
+      { id: randomUUID(), storeId, name: "Bebidas" },
+      { id: randomUUID(), storeId: otherStoreId, name: "Ajena" },
+    ]);
+    const message = await createJob("image", png);
+    let categoriesSeen: string[] = [];
+    const handler = createImportJobHandler({
+      env,
+      storage,
+      extractImage: async (_env, _bytes, _mime, options) => {
+        categoriesSeen = options.categories;
+        return [
+          { name: "Coca-Cola", price: 35, category: "  bébidas " },
+          { name: "Tres leches", price: 90, category: "Postres" },
+          { name: "Sin sección", price: 10 },
+        ];
+      },
+    });
+    await handler(message, { attempt: 1 });
+
+    assert.deepEqual(categoriesSeen, ["Bebidas"], "only this store's");
+    const items = await itemsOf(message.jobId);
+    assert.deepEqual(
+      items.map((item) => item.data.category),
+      ["Bebidas", "Postres", undefined],
+    );
+    assert.ok(items.every((item) => item.valid));
   });
 
   it("retries a retryable failure with backoff, then fails on the last attempt", async () => {

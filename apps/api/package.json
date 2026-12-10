@@ -8,7 +8,7 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/http.test.ts test/roles.test.ts test/catalog-access.test.ts test/uploads.test.ts test/owner-invites.test.ts test/store-coordinates.test.ts test/auth.integration.test.ts test/catalog.integration.test.ts test/owner-onboarding.integration.test.ts test/password-reset.integration.test.ts test/opening-hours.test.ts test/product-import-schema.test.ts test/imports-data.integration.test.ts test/import-file-type.test.ts test/import-default-currency.test.ts test/imports.integration.test.ts test/ai-extract-products.test.ts test/sheet-import.test.ts test/import-processing.integration.test.ts test/import-review.integration.test.ts test/store-products.integration.test.ts",
+    "test": "tsx --test test/http.test.ts test/roles.test.ts test/catalog-access.test.ts test/uploads.test.ts test/owner-invites.test.ts test/store-coordinates.test.ts test/auth.integration.test.ts test/catalog.integration.test.ts test/owner-onboarding.integration.test.ts test/password-reset.integration.test.ts test/opening-hours.test.ts test/product-import-schema.test.ts test/imports-data.integration.test.ts test/import-file-type.test.ts test/import-default-currency.test.ts test/imports.integration.test.ts test/ai-extract-products.test.ts test/sheet-import.test.ts test/import-processing.integration.test.ts test/import-review.integration.test.ts test/store-products.integration.test.ts test/product-categories.integration.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx src/db/seed.ts",

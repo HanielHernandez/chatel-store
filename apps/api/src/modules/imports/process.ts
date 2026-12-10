@@ -17,6 +17,10 @@ import {
   importStorageFor,
   type PrivateFileStorage,
 } from "../../services/file-storage/private.js";
+import {
+  categoryKey,
+  listStoreCategories,
+} from "../product-categories/repository.js";
 import { detectImportFile, mimeForStoredFile } from "./file-type.js";
 import { type MatchableProduct, productMatcher, skuKey } from "./matching.js";
 import type {
@@ -57,6 +61,7 @@ export type ImportProcessorDeps = {
     env: AiEnv,
     bytes: Uint8Array,
     mime: string,
+    options: { categories: string[] },
   ) => Promise<unknown[]>;
   extractSheet?: (env: AiEnv, bytes: Uint8Array) => Promise<SheetExtraction>;
   retryDelay?: (attempt: number) => number;
@@ -99,19 +104,44 @@ function withDefaultCurrency(candidate: Candidate): Candidate {
 }
 
 /**
- * Validates candidates and matches them to the store's products. Invalid
- * items are kept, with their errors, for the owner to fix.
+ * Writes a category the store already has the way the store spells it, so
+ * "bebidas" from a file shows as the store's "Bebidas". Other names stay as
+ * extracted; confirming the import creates them.
+ */
+function withStoreCategory(
+  candidate: Candidate,
+  storeCategories: Map<string, string>,
+): Candidate {
+  const { category } = candidate.data;
+  if (typeof category !== "string" || category.trim() === "") {
+    return candidate;
+  }
+  const name = storeCategories.get(categoryKey(category)) ?? category.trim();
+  return { ...candidate, data: { ...candidate.data, category: name } };
+}
+
+/**
+ * Validates candidates and matches them to the store's products and
+ * categories. Invalid items are kept, with their errors, for the owner to
+ * fix.
  */
 export function buildItems(
   jobId: string,
   candidates: Candidate[],
   products: MatchableProduct[],
+  categories: string[] = [],
 ): NewImportItem[] {
   const match = productMatcher(products);
   const firstWithSku = new Map<string, number>();
+  const storeCategories = new Map(
+    categories.map((name) => [categoryKey(name), name]),
+  );
 
   return candidates.map((original, position) => {
-    const candidate = withDefaultCurrency(original);
+    const candidate = withStoreCategory(
+      withDefaultCurrency(original),
+      storeCategories,
+    );
     const checked = checkImportItem(candidate.data);
     const errors = describeItemErrors(
       candidate.data,
@@ -191,12 +221,15 @@ async function extract(
   job: ImportJobRow,
   message: ImportJobMessage,
   bytes: Uint8Array,
+  categories: string[],
   deps: Required<Omit<ImportProcessorDeps, "retryDelay" | "storage">>,
 ): Promise<Extraction> {
   if (job.kind === "image") {
     // Trust the bytes over the message: detect the type again.
     const mime = detectImportFile(bytes, job.storageKey)?.mime ?? message.mime;
-    const products = await deps.extractImage(deps.env, bytes, mime);
+    const products = await deps.extractImage(deps.env, bytes, mime, {
+      categories,
+    });
     return {
       candidates: products.map((product) => ({
         data: isRecord(product) ? product : {},
@@ -248,16 +281,22 @@ export function createImportJobHandler(
 
     try {
       const bytes = await deps.storageFor(job.kind).get(job.storageKey);
+      // The store's categories guide the image model and name matching.
+      const categories = (await listStoreCategories(job.storeId)).map(
+        (category) => category.name,
+      );
       const { candidates, columnMapping } = await extract(
         job,
         message,
         bytes,
+        categories,
         deps,
       );
       const items = buildItems(
         job.id,
         candidates,
         await listMatchableProducts(job.storeId),
+        categories,
       );
       await saveExtraction(job.id, items, columnMapping);
       return undefined;

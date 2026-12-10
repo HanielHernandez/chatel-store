@@ -4,9 +4,10 @@ import { Clock, Eye, MapPin, Pencil } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
-import { EmptyProducts } from "@/components/empty-products";
+import { StoreCatalog } from "@/components/store-catalog";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { avatarUrl } from "@/lib/avatar";
 import type { OpeningHours, StoreRecord, Weekday } from "@/lib/catalog";
 import {
@@ -332,9 +333,24 @@ export function StoreProfile({
         </div>
       </div>
       {children ?? (
-        <>
-          <section className="space-y-4 px-1">
-            <h3 className="font-serif text-2xl text-brand-ink">Información</h3>
+        <Tabs defaultValue="products" className="gap-6 px-1">
+          <TabsList
+            variant="line"
+            aria-label="Secciones de la tienda"
+            className="h-11 w-full justify-start gap-6 border-b border-brand-line"
+          >
+            <TabsTrigger value="products" className="flex-none px-1 text-base">
+              Productos
+            </TabsTrigger>
+            <TabsTrigger value="info" className="flex-none px-1 text-base">
+              Información
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="products">
+            <StoreCatalog storeId={store.id} />
+          </TabsContent>
+          <TabsContent value="info" className="space-y-4">
+            <h2 className="sr-only">Información</h2>
             {description ? (
               <p className="max-w-3xl text-sm text-brand-ink">{description}</p>
             ) : (
@@ -357,13 +373,8 @@ export function StoreProfile({
             {store.openingHours ? (
               <OpeningHoursList hours={store.openingHours} />
             ) : null}
-          </section>
-          {/* No product is published yet: imports only create drafts. */}
-          <section className="space-y-4 px-1">
-            <h3 className="font-serif text-2xl text-brand-ink">Productos</h3>
-            <EmptyProducts description="Esta tienda todavía no publicó productos. Volvé a visitarla pronto." />
-          </section>
-        </>
+          </TabsContent>
+        </Tabs>
       )}
     </article>
   );

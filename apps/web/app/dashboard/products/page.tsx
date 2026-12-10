@@ -1,4 +1,4 @@
-import { Plus, Upload } from "lucide-react";
+import { Plus, Tags, Upload } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ProductList } from "@/components/product-list";
@@ -15,6 +15,16 @@ export default function ProductsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-serif text-4xl">Productos</h1>
         <div className="flex flex-wrap gap-2">
+          <Link
+            href="/dashboard/products/categories"
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "h-11 rounded-full bg-white px-5",
+            )}
+          >
+            <Tags aria-hidden="true" />
+            Categorías
+          </Link>
           <Link
             href="/dashboard/products/import"
             className={cn(

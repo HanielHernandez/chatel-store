@@ -29,6 +29,8 @@ export const productFields = {
   sku: z.string().trim().min(1).max(100).nullable(),
   /** Whole units on hand; null when the store does not track stock. */
   stock: z.number().int().nonnegative().max(2_147_483_647).nullable(),
+  /** A product category's name, as an import gives it. */
+  category: z.string().trim().min(1).max(100).nullable(),
 } as const;
 
 /**
@@ -44,6 +46,11 @@ export const ProductImportSchema = z.object({
   currency: productFields.currency,
   sku: productFields.sku.optional().default(null),
   stock: productFields.stock.optional().default(null),
+  /**
+   * The store category the product belongs to, by name. Confirming the
+   * import creates the category when the store doesn't have it yet.
+   */
+  category: productFields.category.optional().default(null),
 });
 
 export type ProductImport = z.infer<typeof ProductImportSchema>;
@@ -65,11 +72,43 @@ export const listStoreProductsQuerySchema = z.object({
   pageSize: queryNumber(20, 100),
   status: z.enum(productStatuses).optional(),
   q: z.string().trim().max(100).optional(),
+  categoryId: z.uuid().optional(),
 });
 
 export type ListStoreProductsQuery = z.infer<
   typeof listStoreProductsQuerySchema
 >;
+
+/**
+ * A store's public catalog: its active products, by name, optionally of
+ * one category.
+ */
+export const listCatalogProductsQuerySchema = z.object({
+  page: queryNumber(1, 10_000),
+  pageSize: queryNumber(24, 100),
+  categoryId: z.uuid().optional(),
+});
+
+export type ListCatalogProductsQuery = z.infer<
+  typeof listCatalogProductsQuerySchema
+>;
+
+/** An active product as anyone visiting the store sees it. */
+export type CatalogProductResponse = {
+  id: string;
+  name: string;
+  price: number | null;
+  currency: Currency | null;
+  imageUrl: string | null;
+  categoryId: string | null;
+};
+
+/** A category of a store's public catalog, with its active products. */
+export type CatalogCategoryResponse = {
+  id: string;
+  name: string;
+  productCount: number;
+};
 
 /** A product as the API returns it to the store's owner. */
 export type ProductResponse = {
@@ -81,6 +120,9 @@ export type ProductResponse = {
   currency: Currency | null;
   sku: string | null;
   stock: number | null;
+  categoryId: string | null;
+  /** The category's name, for display; null when the product has none. */
+  categoryName: string | null;
   imageUrl: string | null;
   status: ProductStatus;
   createdAt: string;
@@ -110,6 +152,8 @@ const editableProductFields = {
   currency: productFields.currency.nullable(),
   sku: productFields.sku,
   stock: productFields.stock,
+  /** One of the store's product categories, or null for none. */
+  categoryId: z.uuid().nullable(),
   status: z.enum(productStatuses),
   /** Image URLs from the product image upload, main image first. */
   images: productImagesField,
@@ -122,6 +166,7 @@ export const createProductSchema = z.strictObject({
   currency: editableProductFields.currency.optional().default(null),
   sku: editableProductFields.sku.optional().default(null),
   stock: editableProductFields.stock.optional().default(null),
+  categoryId: editableProductFields.categoryId.optional().default(null),
   status: editableProductFields.status.optional().default("DRAFT"),
   images: editableProductFields.images.optional().default([]),
 });
@@ -137,6 +182,7 @@ export const updateProductSchema = z
     currency: editableProductFields.currency.optional(),
     sku: editableProductFields.sku.optional(),
     stock: editableProductFields.stock.optional(),
+    categoryId: editableProductFields.categoryId.optional(),
     status: editableProductFields.status.optional(),
     images: editableProductFields.images.optional(),
   })

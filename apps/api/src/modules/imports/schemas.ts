@@ -52,7 +52,23 @@ export type ImportItemResponse = {
   action: ImportItemAction;
   matchedProductId: string | null;
   /** The product an update would change, while it still exists. */
-  matchedProduct: { id: string; name: string; sku: string | null } | null;
+  matchedProduct: {
+    id: string;
+    name: string;
+    sku: string | null;
+    /** Its current category's name, or null. */
+    category: string | null;
+  } | null;
+  /**
+   * Whether the item's category is one the store has (`existing`) or one
+   * confirming will create (`new`); null when the item names none.
+   */
+  categoryStatus: "existing" | "new" | null;
+  /**
+   * For an update, when the item would replace the product's category with
+   * another: both names, so the owner sees the change before confirming.
+   */
+  categoryChange: { from: string; to: string } | null;
   /** Order in the file, from 0. */
   position: number;
   /** The spreadsheet row the item came from; null for images. */
@@ -81,6 +97,7 @@ const editableItemData = z.strictObject({
   currency: z.string().max(10).nullable().optional(),
   sku: z.string().max(100).nullable().optional(),
   stock: z.number().int().nullable().optional(),
+  category: z.string().max(100).nullable().optional(),
 });
 
 export const editImportItemSchema = z

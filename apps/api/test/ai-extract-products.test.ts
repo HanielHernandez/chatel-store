@@ -147,6 +147,33 @@ describe("extractProductsFromImage", () => {
     assert.ok(!schema.includes("minLength") && !schema.includes("minimum"));
   });
 
+  it("asks for a category and lists the store's categories as quoted data", async () => {
+    const plain = fakeClient(message());
+    await extractProductsFromImage(env, png, "image/png", {
+      client: plain.client,
+    });
+    const promptOf = (params: BetaMessageStreamParams | undefined) => {
+      const content = params?.messages[0]?.content;
+      const text = Array.isArray(content) ? content[1] : undefined;
+      return text?.type === "text" ? text.text : "";
+    };
+    const schema = JSON.stringify(
+      plain.calls[0]?.output_config?.format?.schema,
+    );
+    assert.ok(schema.includes('"category"'));
+    assert.match(promptOf(plain.calls[0]), /section heading/);
+    assert.doesNotMatch(promptOf(plain.calls[0]), /already has these/);
+
+    const withCategories = fakeClient(message());
+    await extractProductsFromImage(env, png, "image/png", {
+      client: withCategories.client,
+      categories: ["Bebidas", " Postres ", "Bebidas", ""],
+    });
+    const prompt = promptOf(withCategories.calls[0]);
+    assert.match(prompt, /already has these product categories/);
+    assert.ok(prompt.endsWith('["Bebidas","Postres"]'), prompt.slice(-60));
+  });
+
   it("returns the products exactly as the model reported them", async () => {
     const products = [
       { name: "Café molido 400 g", price: 180, currency: "NIO" },

@@ -9,6 +9,10 @@ import {
   importJobs,
 } from "../../db/schema/imports.js";
 import { ApiError } from "../../http/errors.js";
+import {
+  categoryKey,
+  findOrCreateCategories,
+} from "../product-categories/repository.js";
 import type { ProductImport } from "../products/schemas.js";
 import { canManageStore } from "../stores/access.js";
 import { findActiveStore } from "../stores/repository.js";
@@ -112,6 +116,10 @@ export async function editImportItem(
       if (value !== undefined) {
         data[key] = value;
       }
+    }
+    // A cleared category means none, not an empty name.
+    if (typeof data.category === "string") {
+      data.category = data.category.trim() === "" ? null : data.category.trim();
     }
 
     const action = input.action ?? item.action;
@@ -297,8 +305,11 @@ function isUniqueViolation(error: unknown): boolean {
 /**
  * Turns the chosen items of a job in review into products of its store, in
  * one transaction, and completes the job. Only name, description, price,
- * currency, SKU and stock are written, from data validated again here; whatever
- * else an item holds is ignored. Confirming is the owner's review, so every
+ * currency, SKU, stock and category are written, from data validated again
+ * here; whatever else an item holds is ignored. A category the store doesn't
+ * have yet is created, once per name, ignoring case and accents. An update
+ * that names a category replaces the product's; one that names none keeps
+ * it. Confirming is the owner's review, so every
  * product written, new or updated, becomes ACTIVE; a valid item always has
  * the price an active product needs. Repeating the call returns the first
  * result without writing anything.
@@ -380,6 +391,20 @@ export async function confirmImport(
         );
       }
 
+      const { ids: categoryIds, created: categoriesCreated } =
+        await findOrCreateCategories(
+          tx,
+          job.storeId,
+          writes.flatMap(({ product }) =>
+            product.category ? [product.category] : [],
+          ),
+        );
+      const categoryIdOf = (product: ProductImport): string | null =>
+        product.category
+          ? (categoryIds.get(categoryKey(product.category)) ?? null)
+          : null;
+      result.categoriesCreated = categoriesCreated;
+
       const creates = writes.filter((write) => write.targetId === null);
       for (
         let start = 0;
@@ -398,6 +423,7 @@ export async function confirmImport(
               currency: product.currency,
               sku: product.sku,
               stock: product.stock,
+              categoryId: categoryIdOf(product),
               status: "ACTIVE" as const,
             })),
         );
@@ -421,6 +447,9 @@ export async function confirmImport(
             }),
             ...(product.sku !== null && { sku: product.sku }),
             ...(product.stock !== null && { stock: product.stock }),
+            ...(product.category !== null && {
+              categoryId: categoryIdOf(product),
+            }),
           })
           .where(
             and(
