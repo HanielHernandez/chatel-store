@@ -6,16 +6,26 @@ import {
   LayoutDashboard,
   LogOut,
   type LucideIcon,
+  Menu,
   Package,
   ShoppingBag,
   Store,
   Users,
+  X,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { avatarUrl } from "@/lib/avatar";
 import {
   canUseDashboard,
@@ -75,6 +85,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const signOut = useSessionStore((state) => state.signOut);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const allowed =
     status === "authenticated" && user && canUseDashboard(user.role);
   const admin = user ? isAdminRole(user.role) : false;
@@ -141,21 +152,15 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     );
   }
 
-  return (
-    <div className="flex min-h-full flex-1 flex-col md:flex-row">
-      <aside className="flex shrink-0 flex-col bg-brand-ink text-white md:w-60">
-        <div className="px-5 py-5">
-          <Link
-            href={customer ? "/" : "/dashboard"}
-            className="font-serif text-3xl text-brand"
-          >
-            chatel.
-          </Link>
-          <p className="text-xs text-brand-peach">{areaLabel}</p>
-        </div>
+  const homeHref = customer ? "/" : "/dashboard";
+  const userName = user.name;
+
+  function sidebarBody(onNavigate?: () => void) {
+    return (
+      <>
         <nav
           aria-label={areaLabel}
-          className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col"
+          className="flex flex-1 flex-col gap-1 px-3 pb-3"
         >
           {items.map((item) => {
             const active = item.exact
@@ -169,6 +174,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
+                onClick={onNavigate}
                 className={cn(
                   buttonVariants({ variant: "ghost" }),
                   "h-10 justify-start gap-2 px-3",
@@ -185,14 +191,14 @@ export function DashboardShell({ children }: { children: ReactNode }) {
         </nav>
         <div className="mt-auto flex items-center gap-3 border-t border-white/10 px-4 py-4">
           <Image
-            src={avatarUrl(user.name)}
+            src={avatarUrl(userName)}
             alt=""
             width={36}
             height={36}
             className="size-9 rounded-full"
           />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{user.name}</p>
+            <p className="truncate text-sm font-medium">{userName}</p>
             <Button
               variant="ghost"
               size="sm"
@@ -212,6 +218,70 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             {error}
           </p>
         ) : null}
+      </>
+    );
+  }
+
+  const brand = (
+    <div>
+      <Link href={homeHref} className="font-serif text-3xl text-brand">
+        chatel.
+      </Link>
+      <p className="text-xs text-brand-peach">{areaLabel}</p>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-full flex-1 flex-col md:flex-row">
+      <header className="flex items-center gap-3 bg-brand-ink px-4 py-3 text-white md:hidden">
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+          <SheetTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Abrir menú"
+                className="size-10 text-white hover:bg-white/10 hover:text-white"
+              />
+            }
+          >
+            <Menu className="size-6" />
+          </SheetTrigger>
+          <SheetContent
+            side="left"
+            showCloseButton={false}
+            className="w-72 gap-0 border-white/10 bg-brand-ink text-white"
+          >
+            <div className="flex items-start justify-between px-5 py-5">
+              <div>
+                <SheetTitle className="font-serif text-3xl font-normal text-brand">
+                  chatel.
+                </SheetTitle>
+                <SheetDescription className="text-xs text-brand-peach">
+                  {areaLabel}
+                </SheetDescription>
+              </div>
+              <SheetClose
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Cerrar menú"
+                    className="size-10 text-white hover:bg-white/10 hover:text-white"
+                  />
+                }
+              >
+                <X className="size-6" />
+              </SheetClose>
+            </div>
+            {sidebarBody(() => setMenuOpen(false))}
+          </SheetContent>
+        </Sheet>
+        {brand}
+      </header>
+      <aside className="hidden w-60 shrink-0 flex-col bg-brand-ink text-white md:flex">
+        <div className="px-5 py-5">{brand}</div>
+        {sidebarBody()}
       </aside>
       <div className="flex-1 px-4 py-6 sm:px-8">{children}</div>
     </div>
