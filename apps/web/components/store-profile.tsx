@@ -1,7 +1,8 @@
 "use client";
 
-import { Clock, MapPin, Pencil } from "lucide-react";
+import { Clock, Eye, MapPin, Pencil } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -270,15 +271,29 @@ export function StoreProfile({
                   ) : null}
                 </div>
               </div>
-              {editable && !editing && onEditInfo ? (
-                <Button
-                  type="button"
-                  className="h-11 rounded-full px-5"
-                  onClick={onEditInfo}
-                >
-                  <Pencil />
-                  Editar
-                </Button>
+              {editable && !editing ? (
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    href={`/stores/${encodeURIComponent(store.slug)}`}
+                    className={buttonVariants({
+                      variant: "outline",
+                      className: "h-11 rounded-full px-5",
+                    })}
+                  >
+                    <Eye />
+                    Vista previa
+                  </Link>
+                  {onEditInfo ? (
+                    <Button
+                      type="button"
+                      className="h-11 rounded-full px-5"
+                      onClick={onEditInfo}
+                    >
+                      <Pencil />
+                      Editar
+                    </Button>
+                  ) : null}
+                </div>
               ) : null}
               {contact ? (
                 <a

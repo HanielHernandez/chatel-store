@@ -1,6 +1,6 @@
 "use client";
 
-import { ImagePlus } from "lucide-react";
+import { ImagePlus, Save, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { StoreLocationPicker } from "@/components/store-location-picker";
 import { StoreProfile } from "@/components/store-profile";
@@ -96,6 +96,39 @@ function Field({
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
       {children}
+    </div>
+  );
+}
+
+function FormActions({
+  pending,
+  onCancel,
+  className,
+}: {
+  pending: boolean;
+  onCancel: () => void;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex flex-wrap gap-2", className)}>
+      <Button
+        type="submit"
+        disabled={pending}
+        className="h-12 rounded-full px-6"
+      >
+        <Save aria-hidden="true" />
+        {pending ? "Guardando…" : "Guardar"}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={pending}
+        className="h-12 rounded-full px-6"
+        onClick={onCancel}
+      >
+        <X aria-hidden="true" />
+        Cancelar
+      </Button>
     </div>
   );
 }
@@ -331,6 +364,11 @@ function StoreCard({
     setEditing(true);
   }
 
+  function cancelEditing() {
+    setEditing(false);
+    setError(null);
+  }
+
   async function saveInfo() {
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
@@ -393,12 +431,26 @@ function StoreCard({
       >
         {editing ? (
           <form
-            className="grid gap-4 md:grid-cols-2"
+            className="grid gap-4 rounded-3xl border border-brand-line bg-white px-5 py-6 shadow-[0_12px_40px_rgba(38,58,53,0.08)] sm:px-7 md:grid-cols-2"
             onSubmit={(event) => {
               event.preventDefault();
               void saveInfo();
             }}
           >
+            <div className="flex flex-col gap-3 border-b border-brand-line pb-4 sm:flex-row sm:items-center sm:justify-between md:col-span-2">
+              <h2 className="font-serif text-2xl text-brand-ink">
+                Editar datos de la tienda
+              </h2>
+              <FormActions pending={pending} onCancel={cancelEditing} />
+            </div>
+            {error ? (
+              <p
+                role="alert"
+                className="text-sm text-destructive md:col-span-2"
+              >
+                {error}
+              </p>
+            ) : null}
             <Field id={`${store.id}-name`} label="Nombre">
               <Input
                 id={`${store.id}-name`}
@@ -516,34 +568,13 @@ function StoreCard({
               </Field>
             </div>
             {error ? (
-              <p
-                role="alert"
-                className="text-sm text-destructive md:col-span-2"
-              >
-                {error}
-              </p>
+              <p className="text-sm text-destructive md:col-span-2">{error}</p>
             ) : null}
-            <div className="flex gap-2 md:col-span-2">
-              <Button
-                type="submit"
-                disabled={pending}
-                className="h-12 rounded-full px-6"
-              >
-                {pending ? "Guardando…" : "Guardar"}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={pending}
-                className="h-12 rounded-full px-6"
-                onClick={() => {
-                  setEditing(false);
-                  setError(null);
-                }}
-              >
-                Cancelar
-              </Button>
-            </div>
+            <FormActions
+              pending={pending}
+              onCancel={cancelEditing}
+              className="md:col-span-2"
+            />
           </form>
         ) : null}
       </StoreProfile>
