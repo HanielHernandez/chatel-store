@@ -207,6 +207,37 @@ function ImageEditButton({
   );
 }
 
+/** The store's description, contact details and opening hours. */
+function StoreInfo({ store }: { store: StoreRecord }) {
+  const description = store.description?.trim() || "";
+  return (
+    <>
+      {description ? (
+        <p className="max-w-3xl text-sm text-brand-ink">{description}</p>
+      ) : (
+        <p className="text-sm text-muted-foreground">Sin descripción.</p>
+      )}
+      <dl className="grid gap-4 sm:grid-cols-2">
+        <Detail label="Dirección" value={store.address} />
+        <Detail
+          label="Ubicación"
+          value={
+            store.latitude != null && store.longitude != null
+              ? `${store.latitude}, ${store.longitude}`
+              : null
+          }
+        />
+        <Detail label="Teléfono" value={store.phone} />
+        <Detail label="WhatsApp" value={store.whatsapp} />
+        <Detail label="Correo" value={store.email} />
+      </dl>
+      {store.openingHours ? (
+        <OpeningHoursList hours={store.openingHours} />
+      ) : null}
+    </>
+  );
+}
+
 export function StoreProfile({
   store,
   editable = false,
@@ -332,50 +363,39 @@ export function StoreProfile({
           </div>
         </div>
       </div>
-      {children ?? (
-        <Tabs defaultValue="products" className="gap-6 px-1">
-          <TabsList
-            variant="line"
-            aria-label="Secciones de la tienda"
-            className="h-11 w-full justify-start gap-6 border-b border-brand-line"
-          >
-            <TabsTrigger value="products" className="flex-none px-1 text-base">
-              Productos
-            </TabsTrigger>
-            <TabsTrigger value="info" className="flex-none px-1 text-base">
-              Información
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="products">
-            <StoreCatalog storeId={store.id} />
-          </TabsContent>
-          <TabsContent value="info" className="space-y-4">
-            <h2 className="sr-only">Información</h2>
-            {description ? (
-              <p className="max-w-3xl text-sm text-brand-ink">{description}</p>
-            ) : (
-              <p className="text-sm text-muted-foreground">Sin descripción.</p>
-            )}
-            <dl className="grid gap-4 sm:grid-cols-2">
-              <Detail label="Dirección" value={store.address} />
-              <Detail
-                label="Ubicación"
-                value={
-                  store.latitude != null && store.longitude != null
-                    ? `${store.latitude}, ${store.longitude}`
-                    : null
-                }
-              />
-              <Detail label="Teléfono" value={store.phone} />
-              <Detail label="WhatsApp" value={store.whatsapp} />
-              <Detail label="Correo" value={store.email} />
-            </dl>
-            {store.openingHours ? (
-              <OpeningHoursList hours={store.openingHours} />
-            ) : null}
-          </TabsContent>
-        </Tabs>
-      )}
+      {children ??
+        (editable ? (
+          // The owner's dashboard: only the store's details, to edit them.
+          <section className="space-y-4 px-1">
+            <h2 className="font-serif text-2xl text-brand-ink">Información</h2>
+            <StoreInfo store={store} />
+          </section>
+        ) : (
+          <Tabs defaultValue="products" className="gap-6 px-1">
+            <TabsList
+              variant="line"
+              aria-label="Secciones de la tienda"
+              className="h-11 w-full justify-start gap-6 border-b border-brand-line"
+            >
+              <TabsTrigger
+                value="products"
+                className="flex-none px-1 text-base"
+              >
+                Productos
+              </TabsTrigger>
+              <TabsTrigger value="info" className="flex-none px-1 text-base">
+                Información
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="products">
+              <StoreCatalog storeId={store.id} />
+            </TabsContent>
+            <TabsContent value="info" className="space-y-4">
+              <h2 className="sr-only">Información</h2>
+              <StoreInfo store={store} />
+            </TabsContent>
+          </Tabs>
+        ))}
     </article>
   );
 }

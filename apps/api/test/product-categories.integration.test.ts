@@ -404,4 +404,65 @@ describe("product categories", {
       404,
     );
   });
+  it("sorts the public catalog by name, creation, update or price", async () => {
+    const sorted = await data<Category>(await createCategory("Orden"));
+    const at = (minutes: number) => new Date(Date.UTC(2026, 0, 1, 0, minutes));
+    await db.insert(products).values([
+      {
+        id: randomUUID(),
+        storeId,
+        name: "Caro",
+        price: 300,
+        currency: "NIO",
+        status: "ACTIVE",
+        categoryId: sorted.id,
+        createdAt: at(1),
+        updatedAt: at(9),
+      },
+      {
+        id: randomUUID(),
+        storeId,
+        name: "barato",
+        price: 5,
+        currency: "NIO",
+        status: "ACTIVE",
+        categoryId: sorted.id,
+        createdAt: at(3),
+        updatedAt: at(4),
+      },
+      {
+        id: randomUUID(),
+        storeId,
+        name: "Medio",
+        price: 50,
+        currency: "NIO",
+        status: "ACTIVE",
+        categoryId: sorted.id,
+        createdAt: at(2),
+        updatedAt: at(5),
+      },
+    ]);
+    const names = async (sort: string) =>
+      (
+        await data<{ items: { name: string }[] }>(
+          await app.request(
+            `/api/stores/${storeId}/catalog/products?categoryId=${sorted.id}&sort=${sort}`,
+          ),
+        )
+      ).items.map((item) => item.name);
+
+    assert.deepEqual(await names("name"), ["barato", "Caro", "Medio"]);
+    assert.deepEqual(await names("newest"), ["barato", "Medio", "Caro"]);
+    assert.deepEqual(await names("updated"), ["Caro", "Medio", "barato"]);
+    assert.deepEqual(await names("price_asc"), ["barato", "Medio", "Caro"]);
+    assert.deepEqual(await names("price_desc"), ["Caro", "Medio", "barato"]);
+    assert.equal(
+      (
+        await app.request(
+          `/api/stores/${storeId}/catalog/products?sort=cheapest`,
+        )
+      ).status,
+      400,
+    );
+  });
 });

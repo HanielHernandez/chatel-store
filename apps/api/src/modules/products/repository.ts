@@ -74,10 +74,43 @@ export async function listProductsByStore(
   return { items, total: totals[0]?.total ?? 0 };
 }
 
-/** A store's active products, by name, optionally of one category. */
+type CatalogSort = "name" | "newest" | "updated" | "price_asc" | "price_desc";
+
+/**
+ * The order of a sort, ending in the id so pages never repeat or skip a
+ * product. Products without a price go last in both price orders.
+ */
+function catalogOrder(sort: CatalogSort): SQL[] {
+  switch (sort) {
+    case "newest":
+      return [desc(products.createdAt), desc(products.id)];
+    case "updated":
+      return [desc(products.updatedAt), desc(products.id)];
+    case "price_asc":
+      return [
+        sql`${products.price} asc nulls last`,
+        sql`lower(${products.name})`,
+        asc(products.id),
+      ];
+    case "price_desc":
+      return [
+        sql`${products.price} desc nulls last`,
+        sql`lower(${products.name})`,
+        asc(products.id),
+      ];
+    default:
+      return [sql`lower(${products.name})`, asc(products.id)];
+  }
+}
+
+/**
+ * A store's active products, optionally of one category. Prices are
+ * compared as numbers, whatever their currency.
+ */
 export async function listCatalogProducts(
   storeId: string,
   categoryId: string | undefined,
+  sort: CatalogSort,
   page: number,
   pageSize: number,
 ): Promise<{ items: ProductRow[]; total: number }> {
@@ -95,7 +128,7 @@ export async function listCatalogProducts(
       .select()
       .from(products)
       .where(where)
-      .orderBy(sql`lower(${products.name})`, asc(products.id))
+      .orderBy(...catalogOrder(sort))
       .limit(pageSize)
       .offset((page - 1) * pageSize),
     db.select({ total: count() }).from(products).where(where),

@@ -213,6 +213,7 @@ export async function listCatalog(
   const { items, total } = await listCatalogProducts(
     store.id,
     query.categoryId,
+    query.sort,
     query.page,
     query.pageSize,
   );

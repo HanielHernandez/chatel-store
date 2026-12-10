@@ -83,10 +83,26 @@ export type ListStoreProductsQuery = z.infer<
  * A store's public catalog: its active products, by name, optionally of
  * one category.
  */
+export const catalogSorts = [
+  "name",
+  "newest",
+  "updated",
+  "price_asc",
+  "price_desc",
+] as const;
+
+export type CatalogSort = (typeof catalogSorts)[number];
+
 export const listCatalogProductsQuerySchema = z.object({
   page: queryNumber(1, 10_000),
   pageSize: queryNumber(24, 100),
   categoryId: z.uuid().optional(),
+  /**
+   * `name` (default, A to Z), `newest` (most recently created), `updated`
+   * (most recently changed), `price_asc` or `price_desc`. Products without
+   * a price go last in either price order.
+   */
+  sort: z.enum(catalogSorts).default("name"),
 });
 
 export type ListCatalogProductsQuery = z.infer<

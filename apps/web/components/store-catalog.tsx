@@ -1,12 +1,22 @@
 "use client";
 
 import { LoaderCircle, Package } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { EmptyProducts } from "@/components/empty-products";
 import { Button } from "@/components/ui/button";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   type CatalogCategory,
   type CatalogProduct,
+  type CatalogSort,
+  catalogSortLabels,
   formatProductPrice,
   listCatalogCategories,
   listCatalogProducts,
@@ -14,6 +24,25 @@ import {
 import { cn } from "@/lib/utils";
 
 const pageSize = 24;
+
+/** The URL's query parameters for the catalog filters. */
+const categoryParam = "category";
+const sortParam = "sort_order";
+
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The category id in the URL, or null when missing or malformed. */
+function readCategory(value: string | null): string | null {
+  return value && uuidPattern.test(value) ? value.toLowerCase() : null;
+}
+
+/** The sort in the URL, or the default when missing or unknown. */
+function readSort(value: string | null): CatalogSort {
+  return value && Object.hasOwn(catalogSortLabels, value)
+    ? (value as CatalogSort)
+    : "name";
+}
 
 /** One product card: thumbnail, name and price. */
 function ProductCard({ product }: { product: CatalogProduct }) {
@@ -51,7 +80,9 @@ function ProductCard({ product }: { product: CatalogProduct }) {
   );
 }
 
-/** "All" plus the store's categories; a column on wide screens, chips on phones. */
+const allValue = "all";
+
+/** "All" plus the store's categories; a select on phones, a column on wider screens. */
 function CategoryNav({
   categories,
   total,
@@ -71,22 +102,54 @@ function CategoryNav({
       count: category.productCount as number | null,
     })),
   ];
+  const label = (option: (typeof options)[number]) =>
+    option.count !== null ? `${option.name} (${option.count})` : option.name;
   return (
     <nav aria-label="Categorías de productos">
-      <ul className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 md:mx-0 md:flex-col md:gap-0.5 md:overflow-visible md:px-0">
+      <Select
+        value={selected ?? allValue}
+        onValueChange={(value) =>
+          onSelect(value === allValue || value === null ? null : value)
+        }
+      >
+        <SelectTrigger
+          aria-label="Categoría"
+          className="h-11 w-full rounded-full bg-white px-4 md:hidden"
+        >
+          <SelectValue>
+            {(value: string | null) => {
+              const option = options.find(
+                (item) => (item.id ?? allValue) === value,
+              );
+              return option ? label(option) : "Todos";
+            }}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {options.map((option) => (
+            <SelectItem
+              key={option.id ?? allValue}
+              value={option.id ?? allValue}
+            >
+              {label(option)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <ul className="hidden flex-col gap-0.5 md:flex">
         {options.map((option) => {
           const active = option.id === selected;
           return (
-            <li key={option.id ?? "all"} className="shrink-0">
+            <li key={option.id ?? allValue}>
               <button
                 type="button"
                 aria-current={active ? "true" : undefined}
                 onClick={() => onSelect(option.id)}
                 className={cn(
-                  "flex w-full items-center justify-between gap-3 rounded-full border px-4 py-2 text-left text-sm transition-colors md:rounded-xl md:border-transparent md:px-3",
+                  "flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors",
                   active
-                    ? "border-brand bg-brand text-white md:border-transparent"
-                    : "border-brand-line bg-white text-brand-ink hover:bg-brand-cream md:bg-transparent",
+                    ? "bg-brand text-white"
+                    : "text-brand-ink hover:bg-brand-cream",
                 )}
               >
                 <span className="truncate">{option.name}</span>
@@ -112,16 +175,58 @@ function CategoryNav({
 /**
  * A store's public catalog: its active products as cards, filtered by
  * category from a sidebar. More products load on demand, 24 at a time.
+ *
+ * The category and the order live in the URL (`?category=<id>&sort_order=
+ * price_asc`), so a filtered view can be shared, reloaded, or reached with
+ * the browser's back button.
  */
 export function StoreCatalog({ storeId }: { storeId: string }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const categoryId = readCategory(searchParams.get(categoryParam));
+  const sort = readSort(searchParams.get(sortParam));
+
   const [categories, setCategories] = useState<CatalogCategory[]>([]);
   const [allTotal, setAllTotal] = useState<number | null>(null);
-  const [categoryId, setCategoryId] = useState<string | null>(null);
   const [items, setItems] = useState<CatalogProduct[] | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // A new category or order, from a click or the back button, starts again
+  // from the first page.
+  const filterKey = `${categoryId ?? ""}|${sort}`;
+  const [loadedKey, setLoadedKey] = useState(filterKey);
+  if (loadedKey !== filterKey) {
+    setLoadedKey(filterKey);
+    setItems(null);
+    setPage(1);
+  }
+
+  /** Puts the filters in the URL, leaving out the defaults. */
+  function updateFilters(next: {
+    categoryId?: string | null;
+    sort?: CatalogSort;
+  }) {
+    const params = new URLSearchParams(searchParams.toString());
+    const nextCategory =
+      next.categoryId === undefined ? categoryId : next.categoryId;
+    const nextSort = next.sort ?? sort;
+    if (nextCategory) {
+      params.set(categoryParam, nextCategory);
+    } else {
+      params.delete(categoryParam);
+    }
+    if (nextSort !== "name") {
+      params.set(sortParam, nextSort);
+    } else {
+      params.delete(sortParam);
+    }
+    const query = params.toString();
+    router.push(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  }
 
   useEffect(() => {
     let active = true;
@@ -147,6 +252,7 @@ export function StoreCatalog({ storeId }: { storeId: string }) {
       page,
       pageSize,
       categoryId: categoryId ?? undefined,
+      sort,
     })
       .then((result) => {
         if (!active) {
@@ -173,7 +279,7 @@ export function StoreCatalog({ storeId }: { storeId: string }) {
     return () => {
       active = false;
     };
-  }, [storeId, categoryId, page]);
+  }, [storeId, categoryId, sort, page]);
 
   // A store with no active products at all: nothing to browse.
   if (allTotal === 0 && categoryId === null) {
@@ -194,30 +300,54 @@ export function StoreCatalog({ storeId }: { storeId: string }) {
           total={allTotal}
           selected={categoryId}
           onSelect={(next) => {
-            if (next === categoryId) {
-              return;
+            if (next !== categoryId) {
+              updateFilters({ categoryId: next });
             }
-            // A new category starts again from the first page.
-            setCategoryId(next);
-            setItems(null);
-            setPage(1);
           }}
         />
       </aside>
 
       <section aria-labelledby="catalog-heading" className="space-y-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <h2
-            id="catalog-heading"
-            className="font-serif text-2xl text-brand-ink"
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-baseline gap-3">
+            <h2
+              id="catalog-heading"
+              className="font-serif text-2xl text-brand-ink"
+            >
+              {selectedName}
+            </h2>
+            {items !== null ? (
+              <span className="text-sm text-muted-foreground">
+                {total === 1 ? "1 producto" : `${total} productos`}
+              </span>
+            ) : null}
+          </div>
+          <Select
+            value={sort}
+            onValueChange={(value) => {
+              if (value && value !== sort) {
+                updateFilters({ sort: value as CatalogSort });
+              }
+            }}
           >
-            {selectedName}
-          </h2>
-          {items !== null ? (
-            <span className="text-sm text-muted-foreground">
-              {total === 1 ? "1 producto" : `${total} productos`}
-            </span>
-          ) : null}
+            <SelectTrigger
+              aria-label="Ordenar productos"
+              className="h-10 w-full rounded-full bg-white px-4 sm:w-60"
+            >
+              <SelectValue>
+                {(value: CatalogSort) => `Ordenar: ${catalogSortLabels[value]}`}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(catalogSortLabels) as CatalogSort[]).map(
+                (value) => (
+                  <SelectItem key={value} value={value}>
+                    {catalogSortLabels[value]}
+                  </SelectItem>
+                ),
+              )}
+            </SelectContent>
+          </Select>
         </div>
 
         {error ? (

@@ -75,15 +75,38 @@ export type CatalogCategory = {
   productCount: number;
 };
 
-/** A store's active products, by name; no sign-in needed. */
+export type CatalogSort =
+  | "name"
+  | "newest"
+  | "updated"
+  | "price_asc"
+  | "price_desc";
+
+export const catalogSortLabels: Record<CatalogSort, string> = {
+  name: "Nombre (A-Z)",
+  newest: "Más nuevos",
+  updated: "Actualizados recientemente",
+  price_asc: "Menor precio",
+  price_desc: "Mayor precio",
+};
+
+/** A store's active products, by name unless `sort` says; no sign-in needed. */
 export function listCatalogProducts(
   storeId: string,
-  query: { page: number; pageSize: number; categoryId?: string },
+  query: {
+    page: number;
+    pageSize: number;
+    categoryId?: string;
+    sort?: CatalogSort;
+  },
 ) {
   const params = new URLSearchParams({
     page: String(query.page),
     pageSize: String(query.pageSize),
   });
+  if (query.sort) {
+    params.set("sort", query.sort);
+  }
   if (query.categoryId) {
     params.set("categoryId", query.categoryId);
   }
