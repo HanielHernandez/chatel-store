@@ -1,0 +1,155 @@
+import { apiRequest } from "@/lib/api";
+
+export type CategoryRecord = {
+  id: string;
+  name: string;
+  sortOrder: number;
+};
+
+export type DayHours = {
+  open: string;
+  close: string;
+};
+
+export type OpeningHours = {
+  monday?: DayHours | null;
+  tuesday?: DayHours | null;
+  wednesday?: DayHours | null;
+  thursday?: DayHours | null;
+  friday?: DayHours | null;
+  saturday?: DayHours | null;
+  sunday?: DayHours | null;
+};
+
+export type StoreStatus = "DRAFT" | "ACTIVE" | "SUSPENDED" | "CLOSED";
+
+export type StoreRecord = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  logoUrl: string | null;
+  coverImageUrl: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  email: string;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  openingHours: OpeningHours | null;
+  status: StoreStatus;
+  categoryId: string;
+  category: {
+    id: string;
+    name: string;
+  };
+  ownerUserId: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+};
+
+export type PageResult<T> = {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+
+export type StoreListQuery = {
+  page: number;
+  pageSize: number;
+  sort: "order" | "name" | "createdAt" | "updatedAt";
+  order: "asc" | "desc";
+};
+
+export type CreateStoreInput = {
+  name: string;
+  slug?: string;
+  description?: string | null;
+  logoUrl?: string;
+  coverImageUrl?: string;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  openingHours?: OpeningHours | null;
+  status?: StoreStatus;
+  categoryId: string;
+  phone?: string | null;
+  whatsapp?: string | null;
+  email: string;
+  sortOrder?: number;
+};
+
+export function listMyStores() {
+  return apiRequest<StoreRecord[]>("/api/stores/mine");
+}
+
+export function getStore(id: string) {
+  return apiRequest<StoreRecord>(`/api/stores/${id}`);
+}
+
+export function listStores(query: StoreListQuery) {
+  const params = new URLSearchParams({
+    page: String(query.page),
+    pageSize: String(query.pageSize),
+    sort: query.sort,
+    order: query.order,
+  });
+
+  return apiRequest<PageResult<StoreRecord>>(`/api/stores?${params}`);
+}
+
+export async function listCategories(): Promise<CategoryRecord[]> {
+  const items: CategoryRecord[] = [];
+  let page = 1;
+  let total = 0;
+
+  do {
+    const result = await apiRequest<PageResult<CategoryRecord>>(
+      `/api/categories?page=${page}&pageSize=100&sort=name&order=asc`,
+    );
+    total = result.total;
+    items.push(...result.items);
+    page += 1;
+  } while (items.length < total && page <= 10);
+
+  return items;
+}
+
+export function createCategory(name: string) {
+  return apiRequest<CategoryRecord>("/api/categories", {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function createStore(input: CreateStoreInput) {
+  return apiRequest<StoreRecord>("/api/stores", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export type UpdateStoreInput = {
+  name?: string;
+  description?: string | null;
+  logoUrl?: string | null;
+  coverImageUrl?: string | null;
+  address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  openingHours?: OpeningHours | null;
+  categoryId?: string;
+  phone?: string | null;
+  whatsapp?: string | null;
+  email?: string;
+};
+
+export function updateStore(id: string, input: UpdateStoreInput) {
+  return apiRequest<StoreRecord>(`/api/stores/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}

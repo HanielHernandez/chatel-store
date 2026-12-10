@@ -1,5 +1,98 @@
 const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
+export class ApiRequestError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = "ApiRequestError";
+    this.status = status;
+  }
+}
+
+function readErrorMessage(payload: unknown): string {
+  if (!payload || typeof payload !== "object" || !("error" in payload)) {
+    return "No se pudo completar la solicitud.";
+  }
+
+  const error = (payload as { error?: { code?: unknown } }).error;
+  const code = error && typeof error.code === "string" ? error.code : "";
+
+  if (code === "UNAUTHORIZED") {
+    return "Tenés que iniciar sesión.";
+  }
+  if (code === "FORBIDDEN") {
+    return "No tenés permiso para esta acción.";
+  }
+  if (code === "CONFLICT") {
+    return "Ya existe un registro con esos datos.";
+  }
+  if (code === "EMAIL_NOT_CONFIGURED") {
+    return "El envío de correo no está configurado.";
+  }
+  if (code === "EMAIL_FAILED") {
+    return "No se pudo enviar la contraseña de la cuenta.";
+  }
+  if (code === "VALIDATION_ERROR") {
+    return "Revisá los datos. Hay campos inválidos.";
+  }
+  if (code === "NOT_FOUND") {
+    return "No se encontró el recurso.";
+  }
+  if (code === "FILE_TOO_LARGE") {
+    return "La imagen puede pesar hasta 5 MB.";
+  }
+  if (code === "UNSUPPORTED_IMAGE") {
+    return "La imagen debe ser JPG, PNG o WebP.";
+  }
+  if (code === "STORAGE_NOT_CONFIGURED") {
+    return "El almacenamiento de imágenes no está configurado.";
+  }
+  if (code === "STORAGE_FAILED") {
+    return "No se pudo guardar la imagen.";
+  }
+  if (code === "INVITE_INVALID") {
+    return "El enlace de invitación no es válido.";
+  }
+  if (code === "INVITE_EXPIRED") {
+    return "La invitación venció. Pedí un enlace nuevo.";
+  }
+
+  return "No se pudo completar la solicitud.";
+}
+
+export async function apiRequest<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
+  const headers = new Headers(init?.headers);
+  if (
+    init?.body &&
+    !(init.body instanceof FormData) &&
+    !headers.has("content-type")
+  ) {
+    headers.set("content-type", "application/json");
+  }
+
+  const response = await fetch(`${apiUrl}${path}`, {
+    ...init,
+    credentials: "include",
+    cache: "no-store",
+    headers,
+  });
+  const payload: unknown = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new ApiRequestError(response.status, readErrorMessage(payload));
+  }
+
+  if (!payload || typeof payload !== "object" || !("data" in payload)) {
+    throw new Error("Respuesta inesperada del servidor.");
+  }
+
+  return (payload as { data: T }).data;
+}
+
 export type SessionUser = {
   id: string;
   name: string;

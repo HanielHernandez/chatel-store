@@ -52,3 +52,12 @@ export function canManageAccount(
 
   return actorRoles.includes(ROLES.SUPER_ADMIN);
 }
+
+export function isAdminRole(role: string | null | undefined): boolean {
+  const roles = parseRoles(role);
+  return roles.includes(ROLES.SUPER_ADMIN) || roles.includes(ROLES.ADMIN);
+}
+
+export function isBusinessOwnerRole(role: string | null | undefined): boolean {
+  return parseRoles(role).includes(ROLES.BUSINESS_OWNER);
+}

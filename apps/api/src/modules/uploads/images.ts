@@ -1,0 +1,56 @@
+export const maxImageBytes = 5 * 1024 * 1024;
+
+export const imageKinds = ["logo", "cover"] as const;
+
+export type ImageKind = (typeof imageKinds)[number];
+
+export type InspectedImage = {
+  contentType: "image/jpeg" | "image/png" | "image/webp";
+  extension: "jpg" | "png" | "webp";
+};
+
+export function inspectImage(bytes: Uint8Array): InspectedImage | null {
+  if (
+    bytes.length >= 3 &&
+    bytes[0] === 0xff &&
+    bytes[1] === 0xd8 &&
+    bytes[2] === 0xff
+  ) {
+    return { contentType: "image/jpeg", extension: "jpg" };
+  }
+
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return { contentType: "image/png", extension: "png" };
+  }
+
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return { contentType: "image/webp", extension: "webp" };
+  }
+
+  return null;
+}
+
+export function imageObjectKey(
+  kind: ImageKind,
+  extension: InspectedImage["extension"],
+  id: string,
+): string {
+  const folder = kind === "logo" ? "logos" : "covers";
+  return `stores/${folder}/${id}.${extension}`;
+}

@@ -8,13 +8,14 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/http.test.ts test/roles.test.ts test/auth.integration.test.ts",
+    "test": "tsx --test test/http.test.ts test/roles.test.ts test/catalog-access.test.ts test/uploads.test.ts test/owner-invites.test.ts test/store-coordinates.test.ts test/auth.integration.test.ts test/catalog.integration.test.ts test/owner-onboarding.integration.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx src/db/seed.ts",
     "auth:generate": "auth generate --config src/auth/auth.ts --output src/db/schema/auth.ts --yes"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1177.0",
     "@better-auth/drizzle-adapter": "1.7.28",
     "@hono/node-server": "2.1.11",
     "@hono/zod-validator": "0.9.1",
@@ -22,6 +23,7 @@
     "drizzle-orm": "0.45.4",
     "hono": "4.13.22",
     "pg": "8.23.1",
+    "resend": "6.39.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

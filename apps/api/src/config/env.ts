@@ -1,16 +1,51 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 
 const packageRoot = fileURLToPath(new URL("../..", import.meta.url));
-const envFile = resolve(packageRoot, ".env");
 
-if (existsSync(envFile)) {
-  process.loadEnvFile(envFile);
+function loadEnvFile(filename: string, override: boolean) {
+  const path = resolve(packageRoot, filename);
+  if (!existsSync(path)) {
+    return;
+  }
+
+  for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) {
+      continue;
+    }
+
+    const separator = trimmed.indexOf("=");
+    if (separator === -1) {
+      continue;
+    }
+
+    const key = trimmed.slice(0, separator).trim();
+    let value = trimmed.slice(separator + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+
+    if (override || process.env[key] === undefined) {
+      process.env[key] = value;
+    }
+  }
 }
 
+loadEnvFile(".env", false);
+loadEnvFile(".env.local", true);
+
 const localAuthSecret = "dev-only-chatel-auth-secret-change-me";
+
+const optionalText = z.preprocess(
+  (value) => (value === "" ? undefined : value),
+  z.string().min(1).optional(),
+);
 
 const envSchema = z.object({
   NODE_ENV: z
@@ -26,6 +61,22 @@ const envSchema = z.object({
   SUPER_ADMIN_EMAIL: z.email().default("admin@chatel.local"),
   SUPER_ADMIN_NAME: z.string().min(1).default("Chatel Super Admin"),
   SUPER_ADMIN_PASSWORD: z.string().min(8).default("chatel-local-admin"),
+  RESEND_API_KEY: optionalText,
+  RESEND_FROM_EMAIL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.email().optional(),
+  ),
+  R2_ACCESS_KEY_ID: optionalText,
+  R2_SECRET_ACCESS_KEY: optionalText,
+  R2_ENDPOINT: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.url().optional(),
+  ),
+  R2_BUCKET: optionalText,
+  R2_PUBLIC_URL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.url().optional(),
+  ),
 });
 
 export type Env = z.infer<typeof envSchema>;

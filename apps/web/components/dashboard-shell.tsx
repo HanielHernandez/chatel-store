@@ -1,10 +1,12 @@
 "use client";
 
 import {
+  CircleUser,
   ImageIcon,
   LayoutDashboard,
   LogOut,
   type LucideIcon,
+  Package,
   ShoppingBag,
   Store,
   Users,
@@ -15,21 +17,44 @@ import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { avatarUrl } from "@/lib/avatar";
-import { isAdminRole } from "@/lib/roles";
+import { canUseDashboard, isAdminRole } from "@/lib/roles";
 import { useSessionStore } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-const items: {
+type NavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
   exact?: boolean;
-}[] = [
+  activePaths?: string[];
+};
+
+const adminItems: NavItem[] = [
   { href: "/dashboard", label: "Resumen", icon: LayoutDashboard, exact: true },
-  { href: "/dashboard/stores", label: "Agregar tienda", icon: Store },
+  {
+    href: "/dashboard/stores",
+    label: "Tiendas",
+    icon: Store,
+    activePaths: ["/dashboard/stores", "/stores/new"],
+  },
   { href: "/dashboard/banners", label: "Banners", icon: ImageIcon },
   { href: "/dashboard/users", label: "Usuarios", icon: Users },
   { href: "/dashboard/orders", label: "Pedidos", icon: ShoppingBag },
+];
+
+const ownerItems: NavItem[] = [
+  { href: "/dashboard", label: "Resumen", icon: LayoutDashboard, exact: true },
+  { href: "/dashboard/store", label: "Mi tienda", icon: Store, exact: true },
+  { href: "/dashboard/orders", label: "Pedidos", icon: ShoppingBag },
+  { href: "/dashboard/products", label: "Productos", icon: Package },
+  { href: "/dashboard/profile", label: "Mi perfil", icon: CircleUser },
+];
+
+const adminOnlyPaths = [
+  "/dashboard/stores",
+  "/dashboard/banners",
+  "/dashboard/users",
+  "/stores/new",
 ];
 
 export function DashboardShell({ children }: { children: ReactNode }) {
@@ -41,7 +66,10 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const signOut = useSessionStore((state) => state.signOut);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const allowed = status === "authenticated" && user && isAdminRole(user.role);
+  const allowed =
+    status === "authenticated" && user && canUseDashboard(user.role);
+  const admin = user ? isAdminRole(user.role) : false;
+  const items = admin ? adminItems : ownerItems;
 
   useEffect(() => {
     if (status === "unknown") {
@@ -52,10 +80,18 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       router.replace("/login");
       return;
     }
-    if (user && !isAdminRole(user.role)) {
+    if (user && !canUseDashboard(user.role)) {
       router.replace("/");
+      return;
     }
-  }, [loadSession, router, status, user]);
+    if (
+      user &&
+      !isAdminRole(user.role) &&
+      adminOnlyPaths.some((path) => pathname.startsWith(path))
+    ) {
+      router.replace("/dashboard");
+    }
+  }, [loadSession, pathname, router, status, user]);
 
   async function logout() {
     setPending(true);
@@ -92,16 +128,20 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           <Link href="/dashboard" className="font-serif text-3xl text-brand">
             chatel.
           </Link>
-          <p className="text-xs text-brand-peach">Administración</p>
+          <p className="text-xs text-brand-peach">
+            {admin ? "Administración" : "Tu tienda"}
+          </p>
         </div>
         <nav
-          aria-label="Administración"
+          aria-label={admin ? "Administración" : "Tu tienda"}
           className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col"
         >
           {items.map((item) => {
             const active = item.exact
               ? pathname === item.href
-              : pathname.startsWith(item.href);
+              : (item.activePaths ?? [item.href]).some((path) =>
+                  pathname.startsWith(path),
+                );
             const Icon = item.icon;
             return (
               <Link

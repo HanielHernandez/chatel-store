@@ -1,0 +1,246 @@
+import type { AnyColumn, SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { db } from "../../db/client.js";
+import { user } from "../../db/schema/auth.js";
+import type { OpeningHours, StoreStatus } from "../../db/schema/catalog.js";
+import { categories, stores } from "../../db/schema/catalog.js";
+import type { ListQuery } from "../../http/list-query.js";
+import type { ListStoresQuery } from "./schemas.js";
+
+const sortColumns = {
+  order: stores.sortOrder,
+  name: stores.name,
+  createdAt: stores.createdAt,
+  updatedAt: stores.updatedAt,
+} as const;
+
+function ordered(column: AnyColumn, direction: ListQuery["order"]): SQL {
+  return direction === "asc" ? asc(column) : desc(column);
+}
+
+export type StoreRow = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  logoUrl: string | null;
+  coverImageUrl: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  email: string;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  openingHours: OpeningHours | null;
+  status: StoreStatus;
+  categoryId: string;
+  categoryName: string;
+  ownerUserId: string;
+  sortOrder: number;
+  createdAt: Date;
+  updatedAt: Date;
+  deletedAt: Date | null;
+};
+
+const selection = {
+  id: stores.id,
+  name: stores.name,
+  slug: stores.slug,
+  description: stores.description,
+  logoUrl: stores.logoUrl,
+  coverImageUrl: stores.coverImageUrl,
+  phone: stores.phone,
+  whatsapp: stores.whatsapp,
+  email: stores.email,
+  address: stores.address,
+  latitude: stores.latitude,
+  longitude: stores.longitude,
+  openingHours: stores.openingHours,
+  status: stores.status,
+  categoryId: stores.categoryId,
+  categoryName: categories.name,
+  ownerUserId: stores.ownerUserId,
+  sortOrder: stores.sortOrder,
+  createdAt: stores.createdAt,
+  updatedAt: stores.updatedAt,
+  deletedAt: stores.deletedAt,
+};
+
+function storeFilters(categoryId?: string) {
+  const filters = [isNull(stores.deletedAt)];
+
+  if (categoryId) {
+    filters.push(eq(stores.categoryId, categoryId));
+  }
+
+  return and(...filters);
+}
+
+export async function listStores(query: ListStoresQuery): Promise<{
+  items: StoreRow[];
+  total: number;
+}> {
+  const where = storeFilters(query.categoryId);
+  const [rows, totals] = await Promise.all([
+    db
+      .select(selection)
+      .from(stores)
+      .innerJoin(categories, eq(stores.categoryId, categories.id))
+      .where(where)
+      .orderBy(ordered(sortColumns[query.sort], query.order), asc(stores.id))
+      .limit(query.pageSize)
+      .offset((query.page - 1) * query.pageSize),
+    db.select({ value: count() }).from(stores).where(where),
+  ]);
+
+  return {
+    items: rows,
+    total: Number(totals[0]?.value ?? 0),
+  };
+}
+
+export async function listStoresByOwner(
+  ownerUserId: string,
+): Promise<StoreRow[]> {
+  return db
+    .select(selection)
+    .from(stores)
+    .innerJoin(categories, eq(stores.categoryId, categories.id))
+    .where(and(eq(stores.ownerUserId, ownerUserId), isNull(stores.deletedAt)))
+    .orderBy(asc(stores.name), asc(stores.id));
+}
+
+export async function findActiveStore(id: string): Promise<StoreRow | null> {
+  const [row] = await db
+    .select(selection)
+    .from(stores)
+    .innerJoin(categories, eq(stores.categoryId, categories.id))
+    .where(and(eq(stores.id, id), isNull(stores.deletedAt)))
+    .limit(1);
+
+  return row ?? null;
+}
+
+export async function findUserAccount(
+  id: string,
+): Promise<{ id: string; email: string } | null> {
+  const [row] = await db
+    .select({ id: user.id, email: user.email })
+    .from(user)
+    .where(eq(user.id, id))
+    .limit(1);
+
+  return row ?? null;
+}
+
+export async function findUserByEmail(
+  email: string,
+): Promise<{ id: string } | null> {
+  const [row] = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(sql`lower(${user.email}) = lower(${email})`)
+    .limit(1);
+
+  return row ?? null;
+}
+
+export async function deleteUser(id: string): Promise<void> {
+  await db.delete(user).where(eq(user.id, id));
+}
+
+export async function slugExists(
+  slug: string,
+  excludeId?: string,
+): Promise<boolean> {
+  const filters = [sql`lower(${stores.slug}) = lower(${slug})`];
+  if (excludeId) {
+    filters.push(sql`${stores.id} <> ${excludeId}`);
+  }
+
+  const [row] = await db
+    .select({ id: stores.id })
+    .from(stores)
+    .where(and(...filters))
+    .limit(1);
+
+  return Boolean(row);
+}
+
+export async function userExists(id: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.id, id))
+    .limit(1);
+
+  return Boolean(row);
+}
+
+export async function insertStore(values: {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  logoUrl: string | null;
+  coverImageUrl: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  email: string;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  openingHours: OpeningHours | null;
+  status: StoreStatus;
+  categoryId: string;
+  ownerUserId: string;
+  sortOrder: number;
+}): Promise<void> {
+  await db.insert(stores).values(values);
+}
+
+export async function updateStore(
+  id: string,
+  values: Partial<{
+    name: string;
+    slug: string;
+    description: string | null;
+    logoUrl: string | null;
+    coverImageUrl: string | null;
+    phone: string | null;
+    whatsapp: string | null;
+    email: string;
+    address: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    openingHours: OpeningHours | null;
+    status: StoreStatus;
+    categoryId: string;
+    ownerUserId: string;
+    sortOrder: number;
+    updatedAt: Date;
+  }>,
+): Promise<boolean> {
+  const rows = await db
+    .update(stores)
+    .set(values)
+    .where(and(eq(stores.id, id), isNull(stores.deletedAt)))
+    .returning({ id: stores.id });
+
+  return rows.length > 0;
+}
+
+export async function deleteStore(id: string): Promise<void> {
+  await db.delete(stores).where(eq(stores.id, id));
+}
+
+export async function softDeleteStore(id: string): Promise<Date | null> {
+  const now = new Date();
+  const [row] = await db
+    .update(stores)
+    .set({ deletedAt: now, updatedAt: now })
+    .where(and(eq(stores.id, id), isNull(stores.deletedAt)))
+    .returning({ deletedAt: stores.deletedAt });
+
+  return row?.deletedAt ?? null;
+}

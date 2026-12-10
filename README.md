@@ -54,12 +54,18 @@ Run one app with `pnpm dev:web` or `pnpm dev:api`.
 
 Copy an example file only when you need to override a default. Do not commit real secrets.
 
-- `apps/web/.env.example` — copy to `apps/web/.env.local`. Next.js loads that file automatically. No variables are required yet.
-- `apps/api/.env.example` — copy to `apps/api/.env` to override defaults. `PORT` defaults to `3001`. `DATABASE_URL` defaults to the local Docker database, `postgresql://chatel:chatel@localhost:5433/chatel`. `BETTER_AUTH_SECRET` has a local default that must be replaced in production. The seeded super admin is `admin@chatel.local` with password `chatel-local-admin`.
+- `apps/web/.env.example` — copy to `apps/web/.env.local`. Next.js loads that file automatically. `NEXT_PUBLIC_API_URL` defaults to `http://localhost:3001`. `NEXT_PUBLIC_MAP_TILE_URL` defaults to OpenStreetMap tiles for the store location map.
+- `apps/api/.env.example` — copy to `apps/api/.env` or `apps/api/.env.local`. Values in `.env.local` override `.env`. `PORT` defaults to `3001`. `DATABASE_URL` defaults to the local Docker database, `postgresql://chatel:chatel@localhost:5433/chatel`. `BETTER_AUTH_SECRET` has a local default that must be replaced in production. The seeded super admin is `admin@chatel.local` with password `chatel-local-admin`. `RESEND_API_KEY` and `RESEND_FROM_EMAIL` are required when a new store email does not already belong to an account; the API emails that account a random password. Store logo and banner uploads use `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_BUCKET`, and `R2_PUBLIC_URL`.
 
 Authentication lives on the API at `/api/auth/*`. Public sign-up is disabled. A super admin is created by the database seed. A super admin can create admins, customers, and business owners. An admin can create customers and business owners. Nobody can create another super admin through the API.
 
-Successful JSON responses use `{ "data": ... }`. Errors use `{ "error": { "code", "message" } }`. Better Auth keeps its own response shape on `/api/auth/*`.
+`GET /api/categories` and `GET /api/stores` are public. Both accept `page`, `pageSize` (maximum 100), `sort` (`order`, `name`, `createdAt`, or `updatedAt`), and `order` (`asc` or `desc`). Stores also accept `categoryId`. A list response is `{ "data": { "items", "page", "pageSize", "total" } }`. `sort=order` sorts by each record's `sortOrder`.
+
+`POST /api/uploads` accepts a logo or banner image for an admin, super admin, or business owner. The file must be a JPEG, PNG, or WebP of at most 5 MB. The API stores it with the S3 client in the configured R2 bucket and returns the public URL.
+
+An admin invites a store owner with `POST /api/owner-invites`. The email contains a link to `/onboarding?token=...`. The token is signed with the invited email address and expires after 24 hours. The invited person creates a `BUSINESS_OWNER` account, then finishes the store in the same wizard through `POST /api/stores/onboarding`. After the store is saved, the owner is sent to the dashboard, where they see that store, its orders, a blank products page, and their profile. `GET /api/stores/mine` returns only the signed-in user's stores. The location step can save `latitude` and `longitude` from the map. Both may be omitted. An update that does not send coordinates leaves the saved point unchanged. Updating or deleting a store requires an admin, a super admin, or that owner user. Delete sets `deletedAt`, and those records leave the public lists. A category that still has stores cannot be deleted. New stores default to status `DRAFT`. Creating, updating, and deleting a category requires an admin or super admin.
+
+Successful JSON responses use `{ "data": ... }`. Errors use `{ "error": { "code", "message" } }`. Better Auth keeps its own response shape on `/api/auth/*`. The API allows the web origin to call `/api/*` with credentials.
 
 ## Repository
 

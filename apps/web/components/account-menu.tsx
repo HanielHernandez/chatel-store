@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, ShoppingCart } from "lucide-react";
+import { LayoutDashboard, LogOut, ShoppingCart } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { avatarUrl } from "@/lib/avatar";
+import { canUseDashboard } from "@/lib/roles";
 import { useSessionStore } from "@/lib/session";
 
 export function AccountMenu() {
@@ -76,6 +77,12 @@ export function AccountMenu() {
           />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
+          {canUseDashboard(user.role) ? (
+            <DropdownMenuItem render={<Link href="/dashboard" />}>
+              <LayoutDashboard />
+              Panel
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem>
             <ShoppingCart />
             Mi carrito

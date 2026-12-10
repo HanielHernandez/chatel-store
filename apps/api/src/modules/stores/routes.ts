@@ -1,0 +1,82 @@
+import { Hono } from "hono";
+import { authenticate } from "../../auth/session.js";
+import { idParamSchema } from "../../http/list-query.js";
+import { ok } from "../../http/respond.js";
+import { validate } from "../../http/validate.js";
+import {
+  createStoreSchema,
+  listStoresQuerySchema,
+  ownerStoreSchema,
+  updateStoreSchema,
+} from "./schemas.js";
+import {
+  createOwnerStore,
+  createStore,
+  editStore,
+  getOwnedStores,
+  getStore,
+  getStores,
+  removeStore,
+} from "./service.js";
+
+export const storeRoutes = new Hono();
+
+storeRoutes.get("/", validate("query", listStoresQuerySchema), async (c) => {
+  return ok(c, await getStores(c.req.valid("query")));
+});
+
+storeRoutes.get("/mine", authenticate, async (c) => {
+  return ok(c, await getOwnedStores(c.get("actor")));
+});
+
+storeRoutes.get("/:id", validate("param", idParamSchema), async (c) => {
+  return ok(c, await getStore(c.req.valid("param").id));
+});
+
+storeRoutes.post(
+  "/",
+  authenticate,
+  validate("json", createStoreSchema),
+  async (c) => {
+    return ok(c, await createStore(c.get("actor"), c.req.valid("json")), 201);
+  },
+);
+
+storeRoutes.post(
+  "/onboarding",
+  authenticate,
+  validate("json", ownerStoreSchema),
+  async (c) => {
+    return ok(
+      c,
+      await createOwnerStore(c.get("actor"), c.req.valid("json")),
+      201,
+    );
+  },
+);
+
+storeRoutes.patch(
+  "/:id",
+  authenticate,
+  validate("param", idParamSchema),
+  validate("json", updateStoreSchema),
+  async (c) => {
+    return ok(
+      c,
+      await editStore(
+        c.get("actor"),
+        c.req.valid("param").id,
+        c.req.valid("json"),
+      ),
+    );
+  },
+);
+
+storeRoutes.delete(
+  "/:id",
+  authenticate,
+  validate("param", idParamSchema),
+  async (c) => {
+    return ok(c, await removeStore(c.get("actor"), c.req.valid("param").id));
+  },
+);

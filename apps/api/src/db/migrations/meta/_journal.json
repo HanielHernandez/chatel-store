@@ -8,6 +8,20 @@
       "when": 1795644995473,
       "tag": "0000_serious_justin_hammer",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795708129064,
+      "tag": "0001_stores_and_categories",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795800000000,
+      "tag": "0002_store_profile_fields",
+      "breakpoints": true
     }
   ]
 }

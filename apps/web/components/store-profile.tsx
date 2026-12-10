@@ -1,0 +1,341 @@
+"use client";
+
+import { Clock, MapPin, Pencil } from "lucide-react";
+import Image from "next/image";
+import { type ReactNode, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { avatarUrl } from "@/lib/avatar";
+import type { OpeningHours, StoreRecord } from "@/lib/catalog";
+import { cn } from "@/lib/utils";
+
+const statusLabels: Record<string, string> = {
+  DRAFT: "Borrador",
+  ACTIVE: "Activa",
+  SUSPENDED: "Suspendida",
+  CLOSED: "Cerrada",
+};
+
+const dayLabels = [
+  ["monday", "Lunes"],
+  ["tuesday", "Martes"],
+  ["wednesday", "Miércoles"],
+  ["thursday", "Jueves"],
+  ["friday", "Viernes"],
+  ["saturday", "Sábado"],
+  ["sunday", "Domingo"],
+] as const;
+
+type DayKey = (typeof dayLabels)[number][0];
+
+function formatClock(value: string) {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!match) {
+    return value;
+  }
+  const date = new Date(
+    Date.UTC(2026, 0, 1, Number(match[1]), Number(match[2])),
+  );
+  return new Intl.DateTimeFormat("es-NI", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+function todayHours(hours: OpeningHours | null) {
+  if (!hours) {
+    return null;
+  }
+  const weekday = new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    timeZone: "America/Managua",
+  })
+    .format(new Date())
+    .toLowerCase() as DayKey;
+  const current = hours[weekday];
+  if (!current) {
+    return "Cerrado hoy";
+  }
+  return `Abierto hoy · ${formatClock(current.open)} – ${formatClock(current.close)}`;
+}
+
+function contactHref(store: StoreRecord) {
+  const whatsapp = store.whatsapp?.replace(/\D/g, "");
+  if (whatsapp) {
+    return `https://wa.me/${whatsapp}`;
+  }
+  if (store.phone?.trim()) {
+    return `tel:${store.phone.replace(/\s/g, "")}`;
+  }
+  if (store.email.trim()) {
+    return `mailto:${store.email}`;
+  }
+  return null;
+}
+
+function Detail({ label, value }: { label: string; value: string | null }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-sm text-brand-ink">{value?.trim() || "Sin dato"}</dd>
+    </div>
+  );
+}
+
+function StoreBanner({
+  name,
+  coverImageUrl,
+}: {
+  name: string;
+  coverImageUrl: string | null;
+}) {
+  if (coverImageUrl) {
+    return (
+      // biome-ignore lint/performance/noImgElement: the banner is an external upload URL
+      <img
+        src={coverImageUrl}
+        alt={`Banner de ${name}`}
+        className="h-56 w-full object-cover sm:h-72"
+      />
+    );
+  }
+
+  return (
+    <div
+      aria-label={`Banner de ${name}`}
+      className="relative h-56 w-full overflow-hidden bg-linear-to-br from-brand-peach via-brand to-[#e08a45] sm:h-72"
+      role="img"
+    >
+      <svg
+        aria-hidden="true"
+        className="absolute inset-0 h-full w-full text-white/25"
+        viewBox="0 0 800 280"
+        preserveAspectRatio="none"
+      >
+        <path
+          d="M0 190 C 140 140, 220 250, 360 200 S 560 120, 800 180"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="3"
+        />
+        <path
+          d="M40 70 C 180 20, 260 120, 420 70 S 640 10, 800 80"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="3"
+        />
+        <circle cx="680" cy="70" r="46" fill="currentColor" opacity="0.35" />
+      </svg>
+    </div>
+  );
+}
+
+function StoreLogo({
+  name,
+  logoUrl,
+}: {
+  name: string;
+  logoUrl: string | null;
+}) {
+  const className =
+    "size-24 rounded-full border-4 border-white object-cover shadow-md sm:size-28";
+
+  if (logoUrl) {
+    return (
+      // biome-ignore lint/performance/noImgElement: the logo is an external upload URL
+      <img src={logoUrl} alt={`Logo de ${name}`} className={className} />
+    );
+  }
+
+  return (
+    <Image
+      src={avatarUrl(name)}
+      alt={`Logo de ${name}`}
+      width={112}
+      height={112}
+      className={className}
+    />
+  );
+}
+
+function ImageEditButton({
+  label,
+  className,
+  onClick,
+}: {
+  label: string;
+  className?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onClick={onClick}
+      className={cn(
+        "absolute inset-0 flex items-center justify-center bg-black/45 text-white opacity-100 transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100",
+        className,
+      )}
+    >
+      <Pencil aria-hidden="true" className="size-5" />
+    </button>
+  );
+}
+
+export function StoreProfile({
+  store,
+  editable = false,
+  editing = false,
+  onEditBanner,
+  onEditLogo,
+  onEditInfo,
+  children,
+}: {
+  store: StoreRecord;
+  editable?: boolean;
+  editing?: boolean;
+  onEditBanner?: () => void;
+  onEditLogo?: () => void;
+  onEditInfo?: () => void;
+  children?: ReactNode;
+}) {
+  const [hoursToday, setHoursToday] = useState<string | null>(null);
+  const contact = editable ? null : contactHref(store);
+  const description = store.description?.trim() || "";
+
+  useEffect(() => {
+    setHoursToday(todayHours(store.openingHours));
+  }, [store.openingHours]);
+
+  return (
+    <article className="space-y-8">
+      <div>
+        <div className="group relative overflow-hidden rounded-3xl">
+          <StoreBanner name={store.name} coverImageUrl={store.coverImageUrl} />
+          {editable && onEditBanner ? (
+            <ImageEditButton
+              label={`Editar banner de ${store.name}`}
+              onClick={onEditBanner}
+            />
+          ) : null}
+        </div>
+        <div className="relative z-10 -mt-16 px-3 sm:-mt-20 sm:px-8">
+          <div className="rounded-3xl border border-brand-line bg-white px-5 py-5 shadow-[0_12px_40px_rgba(38,58,53,0.08)] sm:px-7">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+              <div className="group relative -mt-14 size-24 shrink-0 sm:-mt-16 sm:size-28">
+                <StoreLogo name={store.name} logoUrl={store.logoUrl} />
+                {editable && onEditLogo ? (
+                  <ImageEditButton
+                    label={`Editar logo de ${store.name}`}
+                    className="rounded-full"
+                    onClick={onEditLogo}
+                  />
+                ) : null}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="font-serif text-3xl tracking-tight text-brand-ink sm:text-4xl">
+                    {store.name}
+                  </h1>
+                  {editable ? (
+                    <Badge variant="secondary">
+                      {statusLabels[store.status] ?? store.status}
+                    </Badge>
+                  ) : null}
+                </div>
+                {description ? (
+                  <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
+                    {description}
+                  </p>
+                ) : null}
+                <div className="mt-3 flex flex-col gap-1.5 text-sm text-brand-ink">
+                  {store.address?.trim() ? (
+                    <p className="flex items-center gap-2">
+                      <MapPin
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-brand"
+                      />
+                      {store.address}
+                    </p>
+                  ) : null}
+                  {hoursToday ? (
+                    <p className="flex items-center gap-2">
+                      <Clock
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-brand"
+                      />
+                      {hoursToday}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+              {editable && !editing && onEditInfo ? (
+                <Button
+                  type="button"
+                  className="h-11 rounded-full px-5"
+                  onClick={onEditInfo}
+                >
+                  <Pencil />
+                  Editar
+                </Button>
+              ) : null}
+              {contact ? (
+                <a
+                  href={contact}
+                  className={buttonVariants({
+                    className: "h-11 rounded-full px-5",
+                  })}
+                >
+                  Contactar tienda
+                </a>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </div>
+      {children ?? (
+        <section className="space-y-4 px-1">
+          <h3 className="font-serif text-2xl text-brand-ink">Información</h3>
+          {description ? (
+            <p className="max-w-3xl text-sm text-brand-ink">{description}</p>
+          ) : (
+            <p className="text-sm text-muted-foreground">Sin descripción.</p>
+          )}
+          <dl className="grid gap-4 sm:grid-cols-2">
+            <Detail label="Dirección" value={store.address} />
+            <Detail
+              label="Ubicación"
+              value={
+                store.latitude != null && store.longitude != null
+                  ? `${store.latitude}, ${store.longitude}`
+                  : null
+              }
+            />
+            <Detail label="Teléfono" value={store.phone} />
+            <Detail label="WhatsApp" value={store.whatsapp} />
+            <Detail label="Correo" value={store.email} />
+          </dl>
+          {store.openingHours ? (
+            <dl className="grid gap-2 sm:grid-cols-2">
+              {dayLabels.map(([day, label]) => {
+                const dayHours = store.openingHours?.[day];
+                return (
+                  <Detail
+                    key={day}
+                    label={label}
+                    value={
+                      dayHours
+                        ? `${formatClock(dayHours.open)} – ${formatClock(dayHours.close)}`
+                        : "Cerrado"
+                    }
+                  />
+                );
+              })}
+            </dl>
+          ) : null}
+        </section>
+      )}
+    </article>
+  );
+}
