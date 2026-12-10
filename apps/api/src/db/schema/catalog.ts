@@ -129,3 +129,70 @@ export const stores = pgTable(
     ),
   ],
 );
+
+export const productStatuses = ["DRAFT", "ACTIVE", "ARCHIVED"] as const;
+
+export type ProductStatus = (typeof productStatuses)[number];
+
+export const currencies = ["NIO", "USD"] as const;
+
+export type Currency = (typeof currencies)[number];
+
+/**
+ * A store's catalog product. A draft may lack a price while the owner
+ * completes it; an active product must have one. A price always has a
+ * currency.
+ */
+export const products = pgTable(
+  "product",
+  {
+    id: text("id").primaryKey(),
+    storeId: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    name: varchar("name", { length: 200 }).notNull(),
+    description: text("description"),
+    price: numeric("price", { precision: 12, scale: 2, mode: "number" }),
+    currency: varchar("currency", { length: 3 }).$type<Currency>(),
+    sku: varchar("sku", { length: 100 }),
+    imageUrl: text("image_url"),
+    status: varchar("status", { length: 20 })
+      .$type<ProductStatus>()
+      .notNull()
+      .default("DRAFT"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("product_store_id_idx").on(table.storeId),
+    uniqueIndex("product_store_sku_active_idx")
+      .on(table.storeId, sql`lower(${table.sku})`)
+      .where(sql`${table.sku} is not null and ${table.deletedAt} is null`),
+    check(
+      "product_status_check",
+      sql`${table.status} in ('DRAFT', 'ACTIVE', 'ARCHIVED')`,
+    ),
+    check(
+      "product_currency_check",
+      sql`${table.currency} is null or ${table.currency} in ('NIO', 'USD')`,
+    ),
+    check(
+      "product_price_nonnegative",
+      sql`${table.price} is null or ${table.price} >= 0`,
+    ),
+    check(
+      "product_price_has_currency",
+      sql`${table.price} is null or ${table.currency} is not null`,
+    ),
+    check(
+      "product_active_has_price",
+      sql`${table.status} <> 'ACTIVE' or ${table.price} is not null`,
+    ),
+  ],
+);

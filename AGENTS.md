@@ -258,7 +258,13 @@ Done:
 - Public customer sign-up at `/register`. The role is always `CUSTOMER`, and the client cannot set it. A customer's dashboard is only "Mis pedidos" (`/dashboard/orders`). It shows an empty history until orders exist in the API.
 - Password reset by email: Better Auth's reset endpoints, a Resend email, and the web pages `/forgot-password` and `/reset-password`
 - Store and category tables, with public paginated lists and create, update, and soft-delete endpoints. Category changes require an admin or super admin. An admin invites a store owner by email. The link carries a signed token for that email that expires after 24 hours. The invitee creates a `BUSINESS_OWNER` account and then saves the store as a draft. Updating or deleting a store requires an admin, a super admin, or that owner.
+- Product and import tables (migration `0004_products_and_imports`), with no endpoints yet:
+  - `product`: one store's catalog item. Price and currency are optional on a draft, but a price needs a currency (`NIO` or `USD`) and an active product needs a price. The SKU is unique per store, ignoring case and deleted products.
+  - `import_jobs`: one uploaded file (`kind` is `image` or `sheet`), linked to its user and its store. Status lifecycle: `queued` → `processing` → `review` → `completed`, or `processing` → `failed`, and a failed job can be queued again. These statuses replace the suggested `pending`/`needs_review` set above.
+  - `import_items`: extracted candidates. `data` holds the extracted values, `valid` and `errors` record whether they pass `ProductImportSchema`, `action` is `create`, `update` or `skip`, and `matched_product_id` names the product an update would change.
+  - Product validation lives in `apps/api/src/modules/products/schemas.ts`. `ProductImportSchema` requires a nonnegative price with at most two decimals and an explicit currency, with no default. `checkImportItem` in `modules/imports/validation.ts` gives the `valid` and `errors` values for an item.
 
-Not started: the catalog upload workflow.
+Not started: the import endpoints, file storage for imports, extraction, and the review UI.
 
-Next: the first upload workflow.
+Next: the spreadsheet import endpoints.
+

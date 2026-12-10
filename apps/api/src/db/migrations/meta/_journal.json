@@ -29,6 +29,13 @@
       "when": 1796920170699,
       "tag": "0003_opening_hours_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796921739222,
+      "tag": "0004_products_and_imports",
+      "breakpoints": true
     }
   ]
 }
