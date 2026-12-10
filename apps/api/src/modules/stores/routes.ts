@@ -4,6 +4,11 @@ import { idParamSchema } from "../../http/list-query.js";
 import { ok } from "../../http/respond.js";
 import { validate } from "../../http/validate.js";
 import {
+  createProductSchema,
+  listStoreProductsQuerySchema,
+} from "../products/schemas.js";
+import { createProduct, listStoreProducts } from "../products/service.js";
+import {
   createStoreSchema,
   listStoresQuerySchema,
   ownerStoreSchema,
@@ -42,6 +47,41 @@ storeRoutes.get(
 storeRoutes.get("/:id", validate("param", idParamSchema), async (c) => {
   return ok(c, await getStore(c.req.valid("param").id));
 });
+
+storeRoutes.get(
+  "/:id/products",
+  authenticate,
+  validate("param", idParamSchema),
+  validate("query", listStoreProductsQuerySchema),
+  async (c) => {
+    return ok(
+      c,
+      await listStoreProducts(
+        c.get("actor"),
+        c.req.valid("param").id,
+        c.req.valid("query"),
+      ),
+    );
+  },
+);
+
+storeRoutes.post(
+  "/:id/products",
+  authenticate,
+  validate("param", idParamSchema),
+  validate("json", createProductSchema),
+  async (c) => {
+    return ok(
+      c,
+      await createProduct(
+        c.get("actor"),
+        c.req.valid("param").id,
+        c.req.valid("json"),
+      ),
+      201,
+    );
+  },
+);
 
 storeRoutes.post(
   "/",

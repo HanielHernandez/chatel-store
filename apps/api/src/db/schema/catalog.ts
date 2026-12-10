@@ -155,6 +155,8 @@ export const products = pgTable(
     price: numeric("price", { precision: 12, scale: 2, mode: "number" }),
     currency: varchar("currency", { length: 3 }).$type<Currency>(),
     sku: varchar("sku", { length: 100 }),
+    /** Units available; null when the store does not track stock. */
+    stock: integer("stock"),
     imageUrl: text("image_url"),
     status: varchar("status", { length: 20 })
       .$type<ProductStatus>()
@@ -194,5 +196,39 @@ export const products = pgTable(
       "product_active_has_price",
       sql`${table.status} <> 'ACTIVE' or ${table.price} is not null`,
     ),
+    check(
+      "product_stock_nonnegative",
+      sql`${table.stock} is null or ${table.stock} >= 0`,
+    ),
+  ],
+);
+
+/** The most images one product can have. */
+export const maxProductImages = 8;
+
+/**
+ * A product's images, in display order. Position 0 is the main image, the
+ * product's thumbnail; `product.image_url` holds a copy of its URL so lists
+ * need no join. The files live in public storage: only their URLs are here.
+ */
+export const productImages = pgTable(
+  "product_image",
+  {
+    id: text("id").primaryKey(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    position: integer("position").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("product_image_product_position_idx").on(
+      table.productId,
+      table.position,
+    ),
+    check("product_image_position_nonnegative", sql`${table.position} >= 0`),
   ],
 );

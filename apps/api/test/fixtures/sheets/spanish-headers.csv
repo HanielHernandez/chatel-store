@@ -1,0 +1,8 @@
+Código,Producto,Descripción,Precio,Moneda,Existencia
+CAF-400,  Café molido 400 g ,Tueste medio,180,NIO,25
+CAF-1K,Café en grano 1 kg,,420,córdobas,10
+
+TAZ-01,Taza de cerámica,Blanca,"5.50",USD,8
+PAN-01,Pan dulce,Por unidad,15,C$,100
+SUP-01,Rosquillas,Bolsa de 12,95,NIO,40
+SEXTA-FILA,Producto de la sexta fila,No se envía a Claude,60,NIO,3

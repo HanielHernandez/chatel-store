@@ -2,12 +2,48 @@ const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
 export class ApiRequestError extends Error {
   readonly status: number;
+  /** The API's error code, such as "RATE_LIMITED", when it sent one. */
+  readonly code: string | null;
+  /** The API's own message. Some endpoints write it for the user in Spanish. */
+  readonly serverMessage: string | null;
+  readonly details: unknown;
 
-  constructor(status: number, message: string) {
+  constructor(
+    status: number,
+    message: string,
+    options: {
+      code?: string | null;
+      serverMessage?: string | null;
+      details?: unknown;
+    } = {},
+  ) {
     super(message);
     this.name = "ApiRequestError";
     this.status = status;
+    this.code = options.code ?? null;
+    this.serverMessage = options.serverMessage ?? null;
+    this.details = options.details;
   }
+}
+
+function readErrorBody(payload: unknown): {
+  code: string | null;
+  serverMessage: string | null;
+  details: unknown;
+} {
+  const error =
+    payload && typeof payload === "object" && "error" in payload
+      ? (
+          payload as {
+            error?: { code?: unknown; message?: unknown; details?: unknown };
+          }
+        ).error
+      : undefined;
+  return {
+    code: typeof error?.code === "string" ? error.code : null,
+    serverMessage: typeof error?.message === "string" ? error.message : null,
+    details: error?.details,
+  };
 }
 
 function readErrorMessage(payload: unknown): string {
@@ -83,7 +119,11 @@ export async function apiRequest<T>(
   const payload: unknown = await response.json().catch(() => null);
 
   if (!response.ok) {
-    throw new ApiRequestError(response.status, readErrorMessage(payload));
+    throw new ApiRequestError(
+      response.status,
+      readErrorMessage(payload),
+      readErrorBody(payload),
+    );
   }
 
   if (!payload || typeof payload !== "object" || !("data" in payload)) {

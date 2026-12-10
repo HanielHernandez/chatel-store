@@ -18,10 +18,14 @@ export const importJobKinds = ["image", "sheet"] as const;
 export type ImportJobKind = (typeof importJobKinds)[number];
 
 /**
- * queued -> processing -> review -> completed; processing -> failed.
- * A failed job can be queued again.
+ * uploading -> uploaded (an image the browser sent straight to storage, once
+ * the API has checked it; a spreadsheet starts at uploaded) -> queued when
+ * the owner asks to process it -> processing -> review -> completed, or
+ * processing -> failed. A failed job can be queued again.
  */
 export const importJobStatuses = [
+  "uploading",
+  "uploaded",
   "queued",
   "processing",
   "review",
@@ -35,10 +39,29 @@ export const importItemActions = ["create", "update", "skip"] as const;
 
 export type ImportItemAction = (typeof importItemActions)[number];
 
+/** What confirming an import did, kept so a repeated confirm returns it. */
+export type ImportConfirmResult = {
+  created: number;
+  updated: number;
+  skipped: number;
+  invalid: number;
+};
+
+/**
+ * How a spreadsheet's columns were read: its headers, and for each product
+ * field the header it came from, or null.
+ */
+export type ImportColumnMapping = {
+  headers: string[];
+  fields: Record<string, string | null>;
+};
+
 /** One validation problem on an import item, from ProductImportSchema. */
 export type ImportItemError = {
   path: string;
   message: string;
+  /** Set on errors the API recomputes, such as a SKU repeated in the import. */
+  code?: "DUPLICATE_SKU";
 };
 
 /**
@@ -65,6 +88,10 @@ export const importJobs = pgTable(
       .default("queued"),
     totalItems: integer("total_items").default(0).notNull(),
     error: text("error"),
+    /** Set when the job is confirmed; a repeated confirm returns it. */
+    confirmResult: jsonb("confirm_result").$type<ImportConfirmResult | null>(),
+    /** For a sheet, the column mapping used; shown to the owner. */
+    columnMapping: jsonb("column_mapping").$type<ImportColumnMapping | null>(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -79,7 +106,7 @@ export const importJobs = pgTable(
     check("import_jobs_kind_check", sql`${table.kind} in ('image', 'sheet')`),
     check(
       "import_jobs_status_check",
-      sql`${table.status} in ('queued', 'processing', 'review', 'completed', 'failed')`,
+      sql`${table.status} in ('uploading', 'uploaded', 'queued', 'processing', 'review', 'completed', 'failed')`,
     ),
     check("import_jobs_total_items_check", sql`${table.totalItems} >= 0`),
   ],
@@ -109,12 +136,16 @@ export const importItems = pgTable(
     matchedProductId: text("matched_product_id").references(() => products.id, {
       onDelete: "set null",
     }),
+    /** Order within the job, from 0: the order the products appear in the file. */
+    position: integer("position").notNull().default(0),
+    /** The spreadsheet row the item came from; null for images. */
+    sourceRow: integer("source_row"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
   },
   (table) => [
-    index("import_items_job_id_idx").on(table.jobId),
+    index("import_items_job_position_idx").on(table.jobId, table.position),
     check(
       "import_items_action_check",
       sql`${table.action} in ('create', 'update', 'skip')`,

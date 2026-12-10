@@ -8,6 +8,7 @@ export const errorHandler: ErrorHandler = (error, c) => {
     return c.json(
       errorBody(error.code, error.message, error.details),
       error.status,
+      error.headers,
     );
   }
 

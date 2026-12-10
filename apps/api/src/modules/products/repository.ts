@@ -1,0 +1,194 @@
+import { randomUUID } from "node:crypto";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  ilike,
+  isNull,
+  ne,
+  or,
+  type SQL,
+  sql,
+} from "drizzle-orm";
+import { db } from "../../db/client.js";
+import {
+  type ProductStatus,
+  productImages,
+  products,
+} from "../../db/schema/catalog.js";
+
+export type ProductRow = typeof products.$inferSelect;
+type ProductValues = Omit<
+  typeof products.$inferInsert,
+  "id" | "storeId" | "imageUrl" | "createdAt" | "updatedAt" | "deletedAt"
+>;
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Escapes LIKE wildcards so a search for "50%" matches the text "50%". */
+function likePattern(text: string): string {
+  return `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+}
+
+/** A store's products that are not deleted, of any status unless one is given. */
+export async function listProductsByStore(
+  storeId: string,
+  filter: { status?: ProductStatus; q?: string },
+  page: number,
+  pageSize: number,
+): Promise<{ items: ProductRow[]; total: number }> {
+  const conditions: SQL[] = [
+    eq(products.storeId, storeId),
+    isNull(products.deletedAt),
+  ];
+  if (filter.status) {
+    conditions.push(eq(products.status, filter.status));
+  }
+  if (filter.q) {
+    const pattern = likePattern(filter.q);
+    const search = or(
+      ilike(products.name, pattern),
+      ilike(products.sku, pattern),
+    );
+    if (search) {
+      conditions.push(search);
+    }
+  }
+  const where = and(...conditions);
+
+  const [items, totals] = await Promise.all([
+    db
+      .select()
+      .from(products)
+      .where(where)
+      .orderBy(desc(products.updatedAt), desc(products.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+    db.select({ total: count() }).from(products).where(where),
+  ]);
+  return { items, total: totals[0]?.total ?? 0 };
+}
+
+/** A product that is not deleted. */
+export async function findProduct(id: string): Promise<ProductRow | null> {
+  const [row] = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.id, id), isNull(products.deletedAt)))
+    .limit(1);
+  return row ?? null;
+}
+
+/** A product's image URLs, main image first. */
+export async function listProductImages(productId: string): Promise<string[]> {
+  const rows = await db
+    .select({ url: productImages.url })
+    .from(productImages)
+    .where(eq(productImages.productId, productId))
+    .orderBy(asc(productImages.position));
+  return rows.map((row) => row.url);
+}
+
+/** Whether another live product of the store uses this SKU, ignoring case. */
+export async function skuTaken(
+  storeId: string,
+  sku: string,
+  exceptProductId?: string,
+): Promise<boolean> {
+  const conditions: SQL[] = [
+    eq(products.storeId, storeId),
+    isNull(products.deletedAt),
+    sql`lower(${products.sku}) = lower(${sku})`,
+  ];
+  if (exceptProductId) {
+    conditions.push(ne(products.id, exceptProductId));
+  }
+  const [row] = await db
+    .select({ id: products.id })
+    .from(products)
+    .where(and(...conditions))
+    .limit(1);
+  return row !== undefined;
+}
+
+async function replaceImages(
+  tx: Transaction,
+  productId: string,
+  urls: string[],
+): Promise<void> {
+  await tx.delete(productImages).where(eq(productImages.productId, productId));
+  if (urls.length > 0) {
+    await tx.insert(productImages).values(
+      urls.map((url, position) => ({
+        id: randomUUID(),
+        productId,
+        url,
+        position,
+      })),
+    );
+  }
+}
+
+/** Creates a product and its images in one transaction. */
+export async function insertProduct(
+  storeId: string,
+  values: ProductValues,
+  images: string[],
+): Promise<ProductRow> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(products)
+      .values({
+        ...values,
+        id: randomUUID(),
+        storeId,
+        imageUrl: images[0] ?? null,
+      })
+      .returning();
+    if (!row) {
+      throw new Error("Product insert returned no row.");
+    }
+    await replaceImages(tx, row.id, images);
+    return row;
+  });
+}
+
+/**
+ * Changes a product, and when `images` is given, replaces its images and
+ * the main image copy. Returns null if the product was deleted meanwhile.
+ */
+export async function updateProductRow(
+  id: string,
+  values: Partial<ProductValues>,
+  images: string[] | undefined,
+): Promise<ProductRow | null> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(products)
+      .set({
+        ...values,
+        ...(images !== undefined && { imageUrl: images[0] ?? null }),
+        updatedAt: new Date(),
+      })
+      .where(and(eq(products.id, id), isNull(products.deletedAt)))
+      .returning();
+    if (!row) {
+      return null;
+    }
+    if (images !== undefined) {
+      await replaceImages(tx, id, images);
+    }
+    return row;
+  });
+}
+
+/** Marks a product deleted; it leaves every list and frees its SKU. */
+export async function softDeleteProduct(id: string): Promise<boolean> {
+  const rows = await db
+    .update(products)
+    .set({ deletedAt: new Date() })
+    .where(and(eq(products.id, id), isNull(products.deletedAt)))
+    .returning({ id: products.id });
+  return rows.length > 0;
+}

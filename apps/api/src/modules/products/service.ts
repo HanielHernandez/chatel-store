@@ -1,0 +1,239 @@
+import type { AuthUser } from "../../auth/session.js";
+import { env } from "../../config/env.js";
+import { isUniqueViolation } from "../../db/postgres.js";
+import { ApiError } from "../../http/errors.js";
+import type { Page } from "../../http/list-query.js";
+import { canManageStore } from "../stores/access.js";
+import { findActiveStore } from "../stores/repository.js";
+import { productImagePrefix } from "../uploads/images.js";
+import {
+  findProduct,
+  insertProduct,
+  listProductImages,
+  listProductsByStore,
+  type ProductRow,
+  skuTaken,
+  softDeleteProduct,
+  updateProductRow,
+} from "./repository.js";
+import type {
+  CreateProductInput,
+  ListStoreProductsQuery,
+  ProductDetailResponse,
+  ProductResponse,
+  UpdateProductInput,
+} from "./schemas.js";
+
+function toProductResponse(row: ProductRow): ProductResponse {
+  return {
+    id: row.id,
+    storeId: row.storeId,
+    name: row.name,
+    description: row.description,
+    price: row.price,
+    currency: row.currency,
+    sku: row.sku,
+    stock: row.stock,
+    imageUrl: row.imageUrl,
+    status: row.status,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function toDetail(row: ProductRow, images: string[]): ProductDetailResponse {
+  return { ...toProductResponse(row), images };
+}
+
+/** The store, if the actor may manage it. */
+async function managedStore(actor: AuthUser, storeId: string) {
+  const store = await findActiveStore(storeId);
+  if (!store) {
+    throw new ApiError(404, "NOT_FOUND", "Store was not found.");
+  }
+  if (!canManageStore(actor, store.ownerUserId)) {
+    throw new ApiError(
+      403,
+      "FORBIDDEN",
+      "You cannot manage this store's products.",
+    );
+  }
+  return store;
+}
+
+/**
+ * A product of a store the actor manages. Someone else's product answers
+ * like a missing one, so product ids leak nothing.
+ */
+async function managedProduct(
+  actor: AuthUser,
+  productId: string,
+): Promise<ProductRow> {
+  const product = await findProduct(productId);
+  const store = product ? await findActiveStore(product.storeId) : null;
+  if (!product || !store || !canManageStore(actor, store.ownerUserId)) {
+    throw new ApiError(404, "NOT_FOUND", "Product was not found.");
+  }
+  return product;
+}
+
+type FieldErrors = Record<string, string[]>;
+
+function invalid(fieldErrors: FieldErrors): never {
+  throw new ApiError(
+    400,
+    "VALIDATION_ERROR",
+    "Revisá los datos del producto.",
+    { formErrors: [], fieldErrors },
+  );
+}
+
+/**
+ * The rules that join fields, judged on the values the product will have:
+ * a price needs a currency, and an active product needs a price.
+ */
+function checkProductRules(product: {
+  price: number | null;
+  currency: string | null;
+  status: string;
+}): void {
+  const errors: FieldErrors = {};
+  if (product.price !== null && product.currency === null) {
+    errors.currency = ["Elegí la moneda del precio."];
+  }
+  if (product.status === "ACTIVE" && product.price === null) {
+    errors.price = ["Un producto activo necesita un precio."];
+  }
+  if (Object.keys(errors).length > 0) {
+    invalid(errors);
+  }
+}
+
+/**
+ * Product images must come from our product image upload: other URLs could
+ * show anything on the store's page, or track its visitors.
+ */
+function checkImageUrls(urls: string[]): void {
+  const base = env.R2_PUBLIC_URL?.replace(/\/$/, "");
+  if (!base) {
+    return;
+  }
+  const prefix = `${base}/${productImagePrefix}`;
+  if (urls.some((url) => !url.startsWith(prefix))) {
+    invalid({
+      images: ["Subí las imágenes desde el formulario del producto."],
+    });
+  }
+}
+
+function skuConflict(): ApiError {
+  return new ApiError(409, "SKU_TAKEN", "Otro producto ya usa este código.", {
+    formErrors: [],
+    fieldErrors: { sku: ["Otro producto ya usa este código."] },
+  });
+}
+
+/**
+ * Every product of a store, drafts and archived ones included, for its
+ * owner or an admin. Customers will get their own list of active products.
+ */
+export async function listStoreProducts(
+  actor: AuthUser,
+  storeId: string,
+  query: ListStoreProductsQuery,
+): Promise<Page<ProductResponse>> {
+  const store = await managedStore(actor, storeId);
+  const { items, total } = await listProductsByStore(
+    store.id,
+    { status: query.status, q: query.q || undefined },
+    query.page,
+    query.pageSize,
+  );
+  return {
+    items: items.map(toProductResponse),
+    page: query.page,
+    pageSize: query.pageSize,
+    total,
+  };
+}
+
+export async function createProduct(
+  actor: AuthUser,
+  storeId: string,
+  input: CreateProductInput,
+): Promise<ProductDetailResponse> {
+  const store = await managedStore(actor, storeId);
+  checkProductRules(input);
+  checkImageUrls(input.images);
+  if (input.sku && (await skuTaken(store.id, input.sku))) {
+    throw skuConflict();
+  }
+
+  const { images, ...values } = input;
+  try {
+    const row = await insertProduct(store.id, values, images);
+    return toDetail(row, images);
+  } catch (error) {
+    // Another product took the SKU between the check and the insert.
+    if (isUniqueViolation(error)) {
+      throw skuConflict();
+    }
+    throw error;
+  }
+}
+
+export async function getProduct(
+  actor: AuthUser,
+  productId: string,
+): Promise<ProductDetailResponse> {
+  const product = await managedProduct(actor, productId);
+  return toDetail(product, await listProductImages(product.id));
+}
+
+export async function updateProduct(
+  actor: AuthUser,
+  productId: string,
+  input: UpdateProductInput,
+): Promise<ProductDetailResponse> {
+  const current = await managedProduct(actor, productId);
+  const { images, ...values } = input;
+
+  checkProductRules({
+    price: values.price !== undefined ? values.price : current.price,
+    currency:
+      values.currency !== undefined ? values.currency : current.currency,
+    status: values.status ?? current.status,
+  });
+  if (images) {
+    checkImageUrls(images);
+  }
+  if (values.sku && (await skuTaken(current.storeId, values.sku, current.id))) {
+    throw skuConflict();
+  }
+
+  let row: ProductRow | null;
+  try {
+    row = await updateProductRow(current.id, values, images);
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw skuConflict();
+    }
+    throw error;
+  }
+  if (!row) {
+    throw new ApiError(404, "NOT_FOUND", "Product was not found.");
+  }
+  return toDetail(row, images ?? (await listProductImages(row.id)));
+}
+
+/** Soft-deletes a product. Its images stay in storage. */
+export async function deleteProduct(
+  actor: AuthUser,
+  productId: string,
+): Promise<{ id: string }> {
+  const product = await managedProduct(actor, productId);
+  if (!(await softDeleteProduct(product.id))) {
+    throw new ApiError(404, "NOT_FOUND", "Product was not found.");
+  }
+  return { id: product.id };
+}

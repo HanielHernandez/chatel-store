@@ -11,3 +11,6 @@ coverage
 !.env.example
 .DS_Store
 Thumbs.db
+
+# Local private uploads (FILE_STORAGE=local)
+apps/api/uploads/

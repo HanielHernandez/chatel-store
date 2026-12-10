@@ -259,12 +259,43 @@ Done:
 - Password reset by email: Better Auth's reset endpoints, a Resend email, and the web pages `/forgot-password` and `/reset-password`
 - Store and category tables, with public paginated lists and create, update, and soft-delete endpoints. Category changes require an admin or super admin. An admin invites a store owner by email. The link carries a signed token for that email that expires after 24 hours. The invitee creates a `BUSINESS_OWNER` account and then saves the store as a draft. Updating or deleting a store requires an admin, a super admin, or that owner.
 - Product and import tables (migration `0004_products_and_imports`), with no endpoints yet:
-  - `product`: one store's catalog item. Price and currency are optional on a draft, but a price needs a currency (`NIO` or `USD`) and an active product needs a price. The SKU is unique per store, ignoring case and deleted products.
+  - `product`: one store's catalog item. Price and currency are optional on a draft, but a price needs a currency (`NIO` or `USD`) and an active product needs a price. The SKU is unique per store, ignoring case and deleted products. `stock` is an optional whole number, never negative (migration `0007_product_stock`).
   - `import_jobs`: one uploaded file (`kind` is `image` or `sheet`), linked to its user and its store. Status lifecycle: `queued` → `processing` → `review` → `completed`, or `processing` → `failed`, and a failed job can be queued again. These statuses replace the suggested `pending`/`needs_review` set above.
   - `import_items`: extracted candidates. `data` holds the extracted values, `valid` and `errors` record whether they pass `ProductImportSchema`, `action` is `create`, `update` or `skip`, and `matched_product_id` names the product an update would change.
   - Product validation lives in `apps/api/src/modules/products/schemas.ts`. `ProductImportSchema` requires a nonnegative price with at most two decimals and an explicit currency, with no default. `checkImportItem` in `modules/imports/validation.ts` gives the `valid` and `errors` values for an item.
 
-Not started: the import endpoints, file storage for imports, extraction, and the review UI.
+- Import upload and read endpoints under `/api/imports` (see the README):
+  - Spreadsheets go to private storage behind `PrivateFileStorage` (`services/file-storage/private.ts`): local disk in development, a private R2 bucket in production.
+  - Images are uploaded by the browser straight to the private R2 bucket with a signed URL (`POST /api/imports/image-uploads`), then checked by `POST /api/imports/:id/upload-complete`. R2 is required for images even locally.
+  - Uploading does not process: a job waits as `uploaded` until `POST /api/imports/:id/process` (statuses `uploading` and `uploaded`, migration `0009`). The same endpoint requeues a failed job.
+  - Jobs go to `ImportQueue` (`modules/imports/queue.ts`), which runs a handler in the same process. The `queued` row is the durable record.
+  - The limit of 20 imports per user per 24 hours is counted in Postgres under a per-user advisory lock. The API runs on Node, so there is no KV store or Cloudflare queue.
 
-Next: the spreadsheet import endpoints.
+- Image extraction client in `apps/api/src/lib/ai/` (not yet called by the queue). `extractProductsFromImage` sends one image to `claude-sonnet-5-5` with a structured-output schema `{ products: [...] }` built from `ProductImport`'s fields and returns the products unvalidated. It throws `AiExtractionError`, whose `retryable` is true for 429, 5xx, overload, and connection failures. The API key is `ANTHROPIC_API_KEY`.
+- Spreadsheet reading in `apps/api/src/lib/import/`, also not yet called by the queue:
+  - `extractProductsFromSheet` reads the first sheet of an xlsx, xls or csv file with SheetJS. It skips empty rows and rejects files with more than 5,000 data rows.
+  - It sends only the headers and the first 5 rows to `claude-haiku-5-5`, with a forced `column_mapping` tool call, to learn which column holds which field.
+  - It then reads every row in code, normalizing prices, currencies and stock. It returns the mapping, plus the rows with any problems found in each.
+  - SheetJS is installed from `https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz`, not npm: the npm `xlsx` package is outdated and has known vulnerabilities. Upgrade it by changing that URL.
+
+- Import processing (`modules/imports/process.ts`, registered in `src/index.ts`, see the README):
+  - Extracts, validates and matches every item, and saves the items in one transaction, so a job ends in `review` or `failed`.
+  - Default currency (a product decision that overrides "never invent currencies" for this one field): when the file states no currency, `buildItems` fills in `NIO`. A stated `NIO` or `USD` is kept, and a currency the file names that we don't accept (for example EUR) keeps its error. `ProductImportSchema` itself still has no default; the owner reviews every item before confirming.
+  - Retries recoverable failures up to 3 attempts with backoff, and queues unfinished jobs again at startup.
+  - Migration `0005_import_item_position` added `position` and `source_row` to `import_items`.
+
+- Review endpoints (`modules/imports/review.ts`): edit an item, and confirm a job into products. Both lock the job row. Confirm runs in one transaction, makes every product it creates or updates `ACTIVE` (the confirm is the owner's review; a valid item always has a price), and saves its counts in `import_jobs.confirm_result` (migration `0006`) so a repeated confirm returns them.
+
+- Seller import screens in `apps/web`:
+  - `/dashboard/products/import`: upload a spreadsheet or several images (one job per image), and see recent imports, each with a "Procesar" button while it is uploaded. Under the drop zone, a "Procesar" button stays disabled until the selected files finish uploading, then processes them all; with a single file it then opens that import's page.
+  - `/dashboard/products/import/[jobId]`: waits for the job, polling every 3 seconds while it is queued or processing, then shows the review table or the confirmation summary.
+  - In the review table, edits save when a cell loses focus. Rows with errors are shown in red with their messages. It shows the spreadsheet column mapping (stored in `import_jobs.column_mapping`, migration `0008`) and a badge for the product an item matches.
+
+- Dashboard product list: `GET /api/stores/:id/products` (`modules/products/service.ts`, owner or admin only, every status, `status` filter, `q` search by name or SKU, paginated) and `/dashboard/products` (`components/product-list.tsx`).
+
+- Product editing: `POST /api/stores/:id/products`, and `GET`/`PATCH`/`DELETE /api/products/:id` (`modules/products/`, see the README). Products have up to 8 images in `product_image` (migration `0010`), main image first, copied to `product.image_url`. Image URLs must come from the product image upload (`POST /api/uploads`, `kind=product`).
+  - In the web app, `components/product-form.tsx` is one form for `/dashboard/products/new` and `/dashboard/products/[productId]/edit`. It adds images with `ImageDropzone`, which now has a `multiple` mode, and lets the owner pick the main image, reorder and remove images.
+  - Each row of the product list has a menu: edit, activate, move to draft, archive, delete (with a confirmation).
+
+Next: not decided.
 

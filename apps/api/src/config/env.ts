@@ -77,6 +77,19 @@ const envSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.url().optional(),
   ),
+  // Private files such as import uploads. "local" writes under UPLOADS_DIR;
+  // "r2" uses R2_PRIVATE_BUCKET with the R2 credentials above.
+  FILE_STORAGE: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.enum(["local", "r2"]).default("local"),
+  ),
+  UPLOADS_DIR: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).default(resolve(packageRoot, "uploads")),
+  ),
+  R2_PRIVATE_BUCKET: optionalText,
+  // Catalog image extraction. Without it, image imports cannot be processed.
+  ANTHROPIC_API_KEY: optionalText,
 });
 
 export type Env = z.infer<typeof envSchema>;

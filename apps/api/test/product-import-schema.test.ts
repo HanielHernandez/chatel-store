@@ -15,7 +15,23 @@ describe("ProductImportSchema", () => {
       ...complete,
       description: null,
       sku: null,
+      stock: null,
     });
+  });
+
+  it("accepts stock as a whole, nonnegative number", () => {
+    assert.equal(
+      ProductImportSchema.parse({ ...complete, stock: 12 }).stock,
+      12,
+    );
+    assert.equal(ProductImportSchema.parse({ ...complete, stock: 0 }).stock, 0);
+    for (const stock of [-1, 1.5, "12"]) {
+      assert.equal(
+        ProductImportSchema.safeParse({ ...complete, stock }).success,
+        false,
+        String(stock),
+      );
+    }
   });
 
   it("trims text and keeps a description and SKU", () => {

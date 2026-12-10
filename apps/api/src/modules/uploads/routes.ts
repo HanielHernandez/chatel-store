@@ -12,7 +12,11 @@ function imageKind(value: unknown): ImageKind {
     return value as ImageKind;
   }
 
-  throw new ApiError(400, "VALIDATION_ERROR", "Elegí logo o portada.");
+  throw new ApiError(
+    400,
+    "VALIDATION_ERROR",
+    "Elegí logo, portada o producto.",
+  );
 }
 
 uploadRoutes.post("/", authenticate, async (c) => {

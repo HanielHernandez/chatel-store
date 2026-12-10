@@ -55,7 +55,7 @@ Run one app with `pnpm dev:web` or `pnpm dev:api`.
 Copy an example file only when you need to override a default. Do not commit real secrets.
 
 - `apps/web/.env.example` — copy to `apps/web/.env.local`. Next.js loads that file automatically. `NEXT_PUBLIC_API_URL` defaults to `http://localhost:3001`. `NEXT_PUBLIC_MAP_TILE_URL` defaults to OpenStreetMap tiles for the store location map.
-- `apps/api/.env.example` — copy to `apps/api/.env` or `apps/api/.env.local`. Values in `.env.local` override `.env`. `PORT` defaults to `3001`. `DATABASE_URL` defaults to the local Docker database, `postgresql://chatel:chatel@localhost:5433/chatel`. `BETTER_AUTH_SECRET` has a local default that must be replaced in production. The seeded super admin is `admin@chatel.local` with password `chatel-local-admin`. `RESEND_API_KEY` and `RESEND_FROM_EMAIL` are required when a new store email does not already belong to an account; the API emails that account a random password. Store logo and banner uploads use `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_BUCKET`, and `R2_PUBLIC_URL`.
+- `apps/api/.env.example` — copy to `apps/api/.env` or `apps/api/.env.local`. Values in `.env.local` override `.env`. `PORT` defaults to `3001`. `DATABASE_URL` defaults to the local Docker database, `postgresql://chatel:chatel@localhost:5433/chatel`. `BETTER_AUTH_SECRET` has a local default that must be replaced in production. The seeded super admin is `admin@chatel.local` with password `chatel-local-admin`. `RESEND_API_KEY` and `RESEND_FROM_EMAIL` are required when a new store email does not already belong to an account; the API emails that account a random password. Store logo and banner uploads use `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_BUCKET`, and `R2_PUBLIC_URL`. Imported spreadsheets use `FILE_STORAGE`: `local` (the default) writes under `UPLOADS_DIR` (default `apps/api/uploads/`, ignored by Git), and `r2` uses `R2_PRIVATE_BUCKET`, a bucket that must not be public, with the R2 credentials above. Imported images always go to R2, also in local development, because the browser uploads them there directly: to `R2_PRIVATE_BUCKET` when it is set, otherwise to `R2_BUCKET` under `imports/`. Without either, image imports answer `503 STORAGE_NOT_CONFIGURED`. The bucket needs a CORS rule allowing `PUT` with the `content-type` header from the web origin (for example `http://localhost:3000` and the production site). `ANTHROPIC_API_KEY` is the Claude API key used to read products from catalog images; set it in `apps/api/.env.local` locally and in the host's secret settings in production, never in a committed file. Without it, image extraction fails with `NOT_CONFIGURED`.
 
 Authentication lives on the API at `/api/auth/*`. Anyone can create an account at `/register` (`POST /api/auth/sign-up/email` with `{ name, email, password }`). A public sign-up always gets the `CUSTOMER` role. If the body includes `role`, the API rejects the request with `400 FIELD_NOT_ALLOWED`. A customer's dashboard shows only `/dashboard/orders` ("Mis pedidos"). Orders don't exist in the API yet, so that page shows an empty history. A super admin is created by the database seed. A super admin can create admins, customers, and business owners. An admin can create customers and business owners. Nobody can create another super admin through the API.
 
@@ -72,7 +72,57 @@ A store's `openingHours` is a list of day groups that share the same hours, or `
 
 The API returns days in order, Monday to Sunday. Migration `0003_opening_hours_groups` converted the old per-day format.
 
-`POST /api/uploads` accepts a logo or banner image for an admin, super admin, or business owner. The file must be a JPEG, PNG, or WebP of at most 5 MB. The API stores it with the S3 client in the configured R2 bucket and returns the public URL.
+Product imports need a signed-in user:
+
+Uploading and processing are separate steps: nothing is read until the user asks with `POST /api/imports/:id/process`. Job statuses: `uploading` → `uploaded` → `queued` → `processing` → `review` → `completed`, or `failed` (migration `0009`).
+
+- `POST /api/imports` uploads a spreadsheet: multipart form data with `file` and `storeId`.
+  - The user must be able to manage that store: its owner or an admin.
+  - Allowed files are XLSX, XLS or CSV, up to 10 MB. The API detects the type from the file's bytes, and the file name's extension must match it. An image answers `400 IMAGE_UPLOAD_REQUIRED`.
+  - The file is stored privately under `imports/{userId}/{jobId}/{cleaned-name}.{ext}` and the job is created as `uploaded`. The response is `202 { "data": { "jobId" } }`.
+- Images go straight from the browser to the private R2 bucket:
+  1. `POST /api/imports/image-uploads` with `{ storeId, filename, contentType, size }` checks the store, the declared type (JPG, PNG, WebP or GIF, matching the extension) and the size (7 MB), creates the job as `uploading`, and returns `201 { jobId, uploadUrl, method: "PUT", headers, expiresAt }`. The URL is signed for that key and content type and expires in 10 minutes.
+  2. The browser `PUT`s the file to `uploadUrl` with `headers`.
+  3. `POST /api/imports/:id/upload-complete` reads what arrived: a missing file answers `409 UPLOAD_MISSING`; a file over 7 MB, or whose bytes are not an image, is deleted with its job (`413` or `400`). Otherwise the job becomes `uploaded`. Repeating the call returns the job.
+- `POST /api/imports/:id/process` queues an `uploaded` or `failed` job and returns it as `queued` (`202`). Repeating it while queued or processing changes nothing; other statuses answer `409 IMPORT_NOT_PROCESSABLE`.
+- Each user can create 20 imports in any 24 hours, counted when the job is created. Past that, the API answers `429 RATE_LIMITED` with a `Retry-After` header.
+- `GET /api/imports/:id` returns the job and its items. Only the user who created the job can read it; anyone else gets `404`.
+  - For a spreadsheet, the job has `columnMapping`: the headers, and the header each field was read from. Once confirmed, it has `confirmResult`.
+  - Each item has `matchedProduct` (`id`, `name`, `sku`) while the product it matches still exists.
+- `GET /api/imports` lists the user's own jobs, newest first, and accepts `page` and `pageSize`.
+- `PATCH /api/imports/:id/items/:itemId` edits an item of a job in `review`. It returns the item, checked again (`valid`, `errors`).
+  - The body can have `data` (any of `name`, `description`, `price`, `currency`, `sku`, `stock`; the keys sent replace the stored ones), `action` (`create`, `update` or `skip`), and `matchedProductId`.
+  - A SKU repeated in the import is flagged on every item after the first. The flags are recomputed across the whole import after each edit.
+  - Any other field is a `400`.
+  - An `update` must name a product of the job's store, otherwise it answers `400 MATCH_REQUIRED`.
+- `GET /api/stores/:id/products` lists a store's products for its owner (or an admin): every status (`DRAFT`, `ACTIVE`, `ARCHIVED`), without deleted ones, most recently changed first. It accepts `page`, `pageSize` (maximum 100), `status` to pick one status, and `q` to search the name or SKU. Another user gets `403`, and an unknown store `404`.
+- `POST /api/stores/:id/products` creates a product: `name`, and optionally `description`, `price`, `currency` (`NIO` or `USD`), `sku`, `stock`, `status` (default `DRAFT`) and `images`. Unknown fields answer `400`.
+- `GET`, `PATCH` and `DELETE /api/products/:id` read, edit and delete one product, for its store's owner or an admin; anyone else gets `404`. `PATCH` takes any of the create fields, and the ones sent replace the saved ones. `DELETE` is a soft delete: the product leaves every list and its SKU is free again.
+  - A draft may have no price. A price needs a currency, and an `ACTIVE` product needs a price. These are checked on the values the product will have, and refused with `400 VALIDATION_ERROR` and Spanish `fieldErrors`.
+  - A SKU another live product of the store uses, ignoring case, answers `409 SKU_TAKEN`.
+  - `images` is the whole ordered list of image URLs, up to 8, without repeats; the first is the main image. When `R2_PUBLIC_URL` is set, each URL must be under `{R2_PUBLIC_URL}/products/`, where `POST /api/uploads` with `kind=product` stores them. They live in `product_image` (migration `0010`), and `product.image_url` keeps a copy of the main image for lists. A product response includes `images`.
+- `POST /api/imports/:id/confirm` takes `{ "itemIds"?: string[] }`. Without `itemIds`, it confirms every item not marked `skip`.
+  - In one transaction:
+    - Items that pass `ProductImportSchema` become products of the job's store: `create` items as new products, `update` items as changes to their matched product. Every product written becomes `ACTIVE`: confirming is the owner's review, and a valid item always has a price.
+    - Only name, description, price, currency, SKU and stock are written, plus the `ACTIVE` status. An update keeps the product's description, SKU and stock when the item has none.
+    - The job becomes `completed`.
+  - It returns `{ created, updated, skipped, invalid }`.
+  - A SKU another product already uses, or an update whose product was deleted, answers `409 IMPORT_CONFLICTS` with the items, and nothing is written.
+  - Confirming again returns the first result and writes nothing.
+
+Imports are processed in the API process (`src/modules/imports/process.ts`), registered on the in-process queue in `src/index.ts`:
+
+1. The job moves from `queued` to `processing`.
+2. Its file is read from private storage. An image goes to Claude; a spreadsheet is read in code, with Claude only mapping its columns.
+3. Every product found becomes an `import_items` row, in file order (`position`, plus `source_row` for spreadsheets).
+   - Rows that fail `ProductImportSchema` are kept with `valid = false` and their `errors`, so the owner can fix them.
+   - An item whose SKU matches one of the store's products (ignoring case) gets `action = 'update'` and `matched_product_id`. An item without a SKU matches by name, ignoring case, accents and spacing, but only when exactly one product has that name.
+   - A SKU repeated in the file makes the later item invalid.
+4. The items are saved in chunks of 100 in one transaction, and the job moves to `review` with `total_items`.
+
+A failure the API may recover from (rate limit, overload, server error, storage or database trouble) puts the job back to `queued`. It is retried after about 30 seconds, then 60, for up to 3 attempts. Any other failure, or the third attempt, sets the job to `failed` with a message for the owner in `error`. When the API starts, jobs left `queued` or `processing` are queued again. Processing a job again replaces its items, so it never duplicates them.
+
+`POST /api/uploads` accepts a logo, banner or product image (`kind`: `logo`, `cover` or `product`) for an admin, super admin, or business owner. The file must be a JPEG, PNG, or WebP of at most 5 MB. The API stores it with the S3 client in the configured R2 bucket and returns the public URL.
 
 An admin invites a store owner with `POST /api/owner-invites`. The email contains a link to `/onboarding?token=...`. The token is signed with the invited email address and expires after 24 hours. The invited person creates a `BUSINESS_OWNER` account, then finishes the store in the same wizard through `POST /api/stores/onboarding`. After the store is saved, the owner is sent to the dashboard, where they see that store, its orders, a blank products page, and their profile. `GET /api/stores/mine` returns only the signed-in user's stores. The location step can save `latitude` and `longitude` from the map. Both may be omitted. An update that does not send coordinates leaves the saved point unchanged. Updating or deleting a store requires an admin, a super admin, or that owner user. Delete sets `deletedAt`, and those records leave the public lists. A category that still has stores cannot be deleted. New stores default to status `DRAFT`. Creating, updating, and deleting a category requires an admin or super admin.
 

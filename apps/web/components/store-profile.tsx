@@ -4,6 +4,7 @@ import { Clock, Eye, MapPin, Pencil } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
+import { EmptyProducts } from "@/components/empty-products";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { avatarUrl } from "@/lib/avatar";
@@ -331,31 +332,38 @@ export function StoreProfile({
         </div>
       </div>
       {children ?? (
-        <section className="space-y-4 px-1">
-          <h3 className="font-serif text-2xl text-brand-ink">Información</h3>
-          {description ? (
-            <p className="max-w-3xl text-sm text-brand-ink">{description}</p>
-          ) : (
-            <p className="text-sm text-muted-foreground">Sin descripción.</p>
-          )}
-          <dl className="grid gap-4 sm:grid-cols-2">
-            <Detail label="Dirección" value={store.address} />
-            <Detail
-              label="Ubicación"
-              value={
-                store.latitude != null && store.longitude != null
-                  ? `${store.latitude}, ${store.longitude}`
-                  : null
-              }
-            />
-            <Detail label="Teléfono" value={store.phone} />
-            <Detail label="WhatsApp" value={store.whatsapp} />
-            <Detail label="Correo" value={store.email} />
-          </dl>
-          {store.openingHours ? (
-            <OpeningHoursList hours={store.openingHours} />
-          ) : null}
-        </section>
+        <>
+          <section className="space-y-4 px-1">
+            <h3 className="font-serif text-2xl text-brand-ink">Información</h3>
+            {description ? (
+              <p className="max-w-3xl text-sm text-brand-ink">{description}</p>
+            ) : (
+              <p className="text-sm text-muted-foreground">Sin descripción.</p>
+            )}
+            <dl className="grid gap-4 sm:grid-cols-2">
+              <Detail label="Dirección" value={store.address} />
+              <Detail
+                label="Ubicación"
+                value={
+                  store.latitude != null && store.longitude != null
+                    ? `${store.latitude}, ${store.longitude}`
+                    : null
+                }
+              />
+              <Detail label="Teléfono" value={store.phone} />
+              <Detail label="WhatsApp" value={store.whatsapp} />
+              <Detail label="Correo" value={store.email} />
+            </dl>
+            {store.openingHours ? (
+              <OpeningHoursList hours={store.openingHours} />
+            ) : null}
+          </section>
+          {/* No product is published yet: imports only create drafts. */}
+          <section className="space-y-4 px-1">
+            <h3 className="font-serif text-2xl text-brand-ink">Productos</h3>
+            <EmptyProducts description="Esta tienda todavía no publicó productos. Volvé a visitarla pronto." />
+          </section>
+        </>
       )}
     </article>
   );

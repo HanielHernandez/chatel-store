@@ -1,6 +1,6 @@
 export const maxImageBytes = 5 * 1024 * 1024;
 
-export const imageKinds = ["logo", "cover"] as const;
+export const imageKinds = ["logo", "cover", "product"] as const;
 
 export type ImageKind = (typeof imageKinds)[number];
 
@@ -51,6 +51,12 @@ export function imageObjectKey(
   extension: InspectedImage["extension"],
   id: string,
 ): string {
+  if (kind === "product") {
+    return `${productImagePrefix}${id}.${extension}`;
+  }
   const folder = kind === "logo" ? "logos" : "covers";
   return `stores/${folder}/${id}.${extension}`;
 }
+
+/** Where product images are stored; a product only accepts URLs under it. */
+export const productImagePrefix = "products/";
