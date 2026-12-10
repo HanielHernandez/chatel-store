@@ -1,19 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CustomerOrders } from "@/components/customer-orders";
 import { DashboardPlaceholder } from "@/components/dashboard-placeholder";
 import { listMyStores, type StoreRecord } from "@/lib/catalog";
-import { isAdminRole } from "@/lib/roles";
+import { isAdminRole, isCustomerOnly } from "@/lib/roles";
 import { useSessionStore } from "@/lib/session";
 
 export function StoreOrders() {
   const user = useSessionStore((state) => state.user);
   const admin = user ? isAdminRole(user.role) : false;
+  const customer = user ? isCustomerOnly(user.role) : false;
   const [stores, setStores] = useState<StoreRecord[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user || admin) {
+    if (!user || admin || customer) {
       return;
     }
 
@@ -38,7 +40,11 @@ export function StoreOrders() {
     return () => {
       active = false;
     };
-  }, [admin, user]);
+  }, [admin, customer, user]);
+
+  if (customer) {
+    return <CustomerOrders />;
+  }
 
   if (admin) {
     return (

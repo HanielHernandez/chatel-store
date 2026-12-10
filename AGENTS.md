@@ -255,6 +255,8 @@ Done:
 - Local PostgreSQL 19 through Docker Compose (`pnpm db:up`)
 - Drizzle ORM, with Better Auth tables migrated from `apps/api/src/db/migrations`
 - Better Auth on the Hono API, with email and password sign-in and roles `SUPER_ADMIN`, `ADMIN`, `CUSTOMER`, and `BUSINESS_OWNER`
+- Public customer sign-up at `/register`. The role is always `CUSTOMER`, and the client cannot set it. A customer's dashboard is only "Mis pedidos" (`/dashboard/orders`). It shows an empty history until orders exist in the API.
+- Password reset by email: Better Auth's reset endpoints, a Resend email, and the web pages `/forgot-password` and `/reset-password`
 - Store and category tables, with public paginated lists and create, update, and soft-delete endpoints. Category changes require an admin or super admin. An admin invites a store owner by email. The link carries a signed token for that email that expires after 24 hours. The invitee creates a `BUSINESS_OWNER` account and then saves the store as a draft. Updating or deleting a store requires an admin, a super admin, or that owner.
 
 Not started: the catalog upload workflow.

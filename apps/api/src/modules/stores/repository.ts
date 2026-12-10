@@ -121,6 +121,24 @@ export async function findActiveStore(id: string): Promise<StoreRow | null> {
   return row ?? null;
 }
 
+export async function findActiveStoreBySlug(
+  slug: string,
+): Promise<StoreRow | null> {
+  const [row] = await db
+    .select(selection)
+    .from(stores)
+    .innerJoin(categories, eq(stores.categoryId, categories.id))
+    .where(
+      and(
+        sql`lower(${stores.slug}) = lower(${slug})`,
+        isNull(stores.deletedAt),
+      ),
+    )
+    .limit(1);
+
+  return row ?? null;
+}
+
 export async function findUserAccount(
   id: string,
 ): Promise<{ id: string; email: string } | null> {

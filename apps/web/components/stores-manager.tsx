@@ -156,7 +156,7 @@ export function StoresManager() {
                   <TableRow key={store.id}>
                     <TableCell className="whitespace-normal">
                       <Link
-                        href={`/stores/${store.id}`}
+                        href={`/stores/${store.slug}`}
                         className="font-medium hover:text-brand"
                       >
                         {store.name}

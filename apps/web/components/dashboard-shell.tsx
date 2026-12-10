@@ -17,7 +17,12 @@ import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { avatarUrl } from "@/lib/avatar";
-import { canUseDashboard, isAdminRole } from "@/lib/roles";
+import {
+  canUseDashboard,
+  customerOrdersPath,
+  isAdminRole,
+  isCustomerOnly,
+} from "@/lib/roles";
 import { useSessionStore } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -50,6 +55,10 @@ const ownerItems: NavItem[] = [
   { href: "/dashboard/profile", label: "Mi perfil", icon: CircleUser },
 ];
 
+const customerItems: NavItem[] = [
+  { href: customerOrdersPath, label: "Mis pedidos", icon: ShoppingBag },
+];
+
 const adminOnlyPaths = [
   "/dashboard/stores",
   "/dashboard/banners",
@@ -69,7 +78,14 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const allowed =
     status === "authenticated" && user && canUseDashboard(user.role);
   const admin = user ? isAdminRole(user.role) : false;
-  const items = admin ? adminItems : ownerItems;
+  const customer = user ? isCustomerOnly(user.role) : false;
+  const onCustomerPage = pathname.startsWith(customerOrdersPath);
+  const items = admin ? adminItems : customer ? customerItems : ownerItems;
+  const areaLabel = admin
+    ? "Administración"
+    : customer
+      ? "Tu cuenta"
+      : "Tu tienda";
 
   useEffect(() => {
     if (status === "unknown") {
@@ -84,6 +100,10 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       router.replace("/");
       return;
     }
+    if (user && isCustomerOnly(user.role) && !onCustomerPage) {
+      router.replace(customerOrdersPath);
+      return;
+    }
     if (
       user &&
       !isAdminRole(user.role) &&
@@ -91,7 +111,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     ) {
       router.replace("/dashboard");
     }
-  }, [loadSession, pathname, router, status, user]);
+  }, [loadSession, onCustomerPage, pathname, router, status, user]);
 
   async function logout() {
     setPending(true);
@@ -110,7 +130,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     }
   }
 
-  if (!allowed || !user) {
+  if (!allowed || !user || (customer && !onCustomerPage)) {
     return (
       <>
         <main className="flex flex-1 items-center justify-center text-sm text-muted-foreground">
@@ -125,15 +145,16 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     <div className="flex min-h-full flex-1 flex-col md:flex-row">
       <aside className="flex shrink-0 flex-col bg-brand-ink text-white md:w-60">
         <div className="px-5 py-5">
-          <Link href="/dashboard" className="font-serif text-3xl text-brand">
+          <Link
+            href={customer ? "/" : "/dashboard"}
+            className="font-serif text-3xl text-brand"
+          >
             chatel.
           </Link>
-          <p className="text-xs text-brand-peach">
-            {admin ? "Administración" : "Tu tienda"}
-          </p>
+          <p className="text-xs text-brand-peach">{areaLabel}</p>
         </div>
         <nav
-          aria-label={admin ? "Administración" : "Tu tienda"}
+          aria-label={areaLabel}
           className="flex gap-1 overflow-x-auto px-3 pb-3 md:flex-1 md:flex-col"
         >
           {items.map((item) => {

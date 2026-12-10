@@ -4,6 +4,7 @@ import { admin } from "better-auth/plugins";
 import { env } from "../config/env.js";
 import { db } from "../db/client.js";
 import * as schema from "../db/schema/auth.js";
+import { sendPasswordResetEmail } from "../services/email/password-reset.js";
 import { guardRoleAssignment } from "./guard.js";
 import {
   ac,
@@ -32,7 +33,14 @@ export const auth = betterAuth({
   },
   emailAndPassword: {
     enabled: true,
-    disableSignUp: true,
+    // Public sign-up creates customers only: the admin plugin marks `role` as
+    // a server-only field and assigns `defaultRole` (CUSTOMER) below.
+    disableSignUp: false,
+    resetPasswordTokenExpiresIn: 60 * 60,
+    revokeSessionsOnPasswordReset: true,
+    sendResetPassword: async ({ user, url }) => {
+      await sendPasswordResetEmail({ to: user.email, link: url });
+    },
   },
   plugins: [
     admin({

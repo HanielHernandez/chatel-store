@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 
 process.env.NODE_ENV = "test";
 
@@ -84,21 +84,52 @@ describe("authentication", {
     await db.delete(user).where(inArray(user.email, createdEmails));
   });
 
-  it("disables public sign-up and enforces who can create each role", async () => {
-    const signUp = await app.request("/api/auth/sign-up/email", {
+  async function publicSignUp(body: Record<string, unknown>) {
+    return app.request("/api/auth/sign-up/email", {
       method: "POST",
       headers: {
         "content-type": "application/json",
         origin,
       },
-      body: JSON.stringify({
-        email: `public-${stamp}@chatel.test`,
-        password,
-        name: "Public",
-      }),
+      body: JSON.stringify(body),
     });
-    assert.equal(signUp.status, 400);
+  }
 
+  async function storedRole(email: string): Promise<string | null> {
+    const [row] = await db
+      .select({ role: user.role })
+      .from(user)
+      .where(eq(user.email, email));
+    return row?.role ?? null;
+  }
+
+  it("lets anyone sign up as a customer and signs them in", async () => {
+    const email = `public-${stamp}@chatel.test`;
+    createdEmails.push(email);
+
+    const signUp = await publicSignUp({ email, password, name: "Public" });
+    assert.equal(signUp.status, 200);
+    assert.ok(sessionCookie(signUp).length > 0);
+    assert.equal(await storedRole(email), ROLES.CUSTOMER);
+  });
+
+  it("never lets public sign-up choose a role", async () => {
+    for (const role of [ROLES.SUPER_ADMIN, ROLES.ADMIN, ROLES.BUSINESS_OWNER]) {
+      const email = `escalate-${role.toLowerCase()}-${stamp}@chatel.test`;
+      createdEmails.push(email);
+
+      const signUp = await publicSignUp({
+        email,
+        password,
+        name: "Escalate",
+        role,
+      });
+      assert.equal(signUp.status, 400);
+      assert.equal(await storedRole(email), null);
+    }
+  });
+
+  it("enforces who can create each role", async () => {
     createdEmails.push(superAdminEmail);
     await auth.api.createUser({
       body: {

@@ -45,6 +45,10 @@ function coordinatesTogether(value: {
   return (value.latitude == null) === (value.longitude == null);
 }
 
+export const slugParamSchema = z.object({
+  slug,
+});
+
 export const listStoresQuerySchema = listQuerySchema.extend({
   categoryId: z.uuid().optional(),
 });

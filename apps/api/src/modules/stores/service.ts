@@ -18,6 +18,7 @@ import {
   deleteStore,
   deleteUser,
   findActiveStore,
+  findActiveStoreBySlug,
   findUserAccount,
   findUserByEmail,
   insertStore,
@@ -117,6 +118,16 @@ export async function getStores(
 
 export async function getStore(id: string): Promise<StoreResponse> {
   return toStore(await requireStore(id));
+}
+
+export async function getStoreBySlug(slug: string): Promise<StoreResponse> {
+  const store = await findActiveStoreBySlug(slug);
+
+  if (!store) {
+    throw new ApiError(404, "NOT_FOUND", "Store was not found.");
+  }
+
+  return toStore(store);
 }
 
 async function availableSlug(source: string, excludeId?: string) {

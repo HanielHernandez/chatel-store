@@ -7,6 +7,7 @@ import {
   createStoreSchema,
   listStoresQuerySchema,
   ownerStoreSchema,
+  slugParamSchema,
   updateStoreSchema,
 } from "./schemas.js";
 import {
@@ -15,6 +16,7 @@ import {
   editStore,
   getOwnedStores,
   getStore,
+  getStoreBySlug,
   getStores,
   removeStore,
 } from "./service.js";
@@ -28,6 +30,14 @@ storeRoutes.get("/", validate("query", listStoresQuerySchema), async (c) => {
 storeRoutes.get("/mine", authenticate, async (c) => {
   return ok(c, await getOwnedStores(c.get("actor")));
 });
+
+storeRoutes.get(
+  "/slug/:slug",
+  validate("param", slugParamSchema),
+  async (c) => {
+    return ok(c, await getStoreBySlug(c.req.valid("param").slug));
+  },
+);
 
 storeRoutes.get("/:id", validate("param", idParamSchema), async (c) => {
   return ok(c, await getStore(c.req.valid("param").id));

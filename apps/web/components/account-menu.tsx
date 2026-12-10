@@ -1,6 +1,11 @@
 "use client";
 
-import { LayoutDashboard, LogOut, ShoppingCart } from "lucide-react";
+import {
+  LayoutDashboard,
+  LogOut,
+  ShoppingBag,
+  ShoppingCart,
+} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -12,7 +17,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { avatarUrl } from "@/lib/avatar";
-import { canUseDashboard } from "@/lib/roles";
+import {
+  canUseDashboard,
+  customerOrdersPath,
+  isCustomerOnly,
+} from "@/lib/roles";
 import { useSessionStore } from "@/lib/session";
 
 export function AccountMenu() {
@@ -77,7 +86,12 @@ export function AccountMenu() {
           />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
-          {canUseDashboard(user.role) ? (
+          {isCustomerOnly(user.role) ? (
+            <DropdownMenuItem render={<Link href={customerOrdersPath} />}>
+              <ShoppingBag />
+              Mis pedidos
+            </DropdownMenuItem>
+          ) : canUseDashboard(user.role) ? (
             <DropdownMenuItem render={<Link href="/dashboard" />}>
               <LayoutDashboard />
               Panel

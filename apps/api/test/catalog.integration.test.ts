@@ -334,6 +334,14 @@ describe("stores and categories", {
     assert.equal(list.data.total, 1);
     assert.equal(list.data.items[0]?.id, store.id);
 
+    const bySlug = await send(`/api/stores/slug/${store.slug}`, "GET");
+    assert.equal(bySlug.status, 200);
+    const bySlugBody = (await bySlug.json()) as { data: StoreBody };
+    assert.equal(bySlugBody.data.id, store.id);
+
+    const missingSlug = await send("/api/stores/slug/no-existe", "GET");
+    assert.equal(missingSlug.status, 404);
+
     const blocked = await send(
       `/api/stores/${store.id}`,
       "PATCH",

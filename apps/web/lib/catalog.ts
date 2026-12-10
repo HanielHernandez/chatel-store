@@ -86,8 +86,10 @@ export function listMyStores() {
   return apiRequest<StoreRecord[]>("/api/stores/mine");
 }
 
-export function getStore(id: string) {
-  return apiRequest<StoreRecord>(`/api/stores/${id}`);
+export function getStoreBySlug(slug: string) {
+  return apiRequest<StoreRecord>(
+    `/api/stores/slug/${encodeURIComponent(slug)}`,
+  );
 }
 
 export function listStores(query: StoreListQuery) {

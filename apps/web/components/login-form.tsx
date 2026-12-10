@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -51,7 +52,15 @@ export function LoginForm() {
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="password">Contraseña</Label>
+        <div className="flex items-center justify-between">
+          <Label htmlFor="password">Contraseña</Label>
+          <Link
+            href="/forgot-password"
+            className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          >
+            ¿Olvidaste tu contraseña?
+          </Link>
+        </div>
         <Input
           id="password"
           name="password"
@@ -74,6 +83,15 @@ export function LoginForm() {
       >
         {pending ? "Entrando…" : "Entrar"}
       </Button>
+      <p className="text-center text-sm text-muted-foreground">
+        ¿No tenés cuenta?{" "}
+        <Link
+          href="/register"
+          className="text-foreground underline underline-offset-4"
+        >
+          Creá una
+        </Link>
+      </p>
     </form>
   );
 }

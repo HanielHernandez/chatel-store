@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 export default function StorePage({
   params,
 }: {
-  params: Promise<{ id: string }>;
+  params: Promise<{ slug: string }>;
 }) {
   return (
     <>
@@ -28,7 +28,7 @@ export default function StorePage({
   );
 }
 
-async function StoreRoute({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  return <PublicStore id={id} />;
+async function StoreRoute({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  return <PublicStore slug={slug} />;
 }

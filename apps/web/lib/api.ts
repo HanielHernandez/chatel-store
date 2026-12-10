@@ -152,6 +152,54 @@ export async function signIn(
   return user;
 }
 
+function readAuthErrorCode(payload: unknown): string | null {
+  if (payload && typeof payload === "object" && "code" in payload) {
+    const { code } = payload as { code: unknown };
+    return typeof code === "string" ? code : null;
+  }
+  return null;
+}
+
+/** Creates a customer account. The API decides the role; the client cannot. */
+export async function signUp(input: {
+  name: string;
+  email: string;
+  password: string;
+}): Promise<SessionUser> {
+  const response = await fetch(`${apiUrl}/api/auth/sign-up/email`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  const payload: unknown = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const code = readAuthErrorCode(payload);
+    if (code?.startsWith("USER_ALREADY_EXISTS")) {
+      throw new Error(
+        "Ya hay una cuenta con ese correo. Ingresá o recuperá tu contraseña.",
+      );
+    }
+    if (code === "INVALID_EMAIL") {
+      throw new Error("El correo no es válido.");
+    }
+    if (code === "PASSWORD_TOO_SHORT") {
+      throw new Error("La contraseña debe tener al menos 8 caracteres.");
+    }
+    if (code === "PASSWORD_TOO_LONG") {
+      throw new Error("La contraseña es demasiado larga.");
+    }
+    throw new Error("No se pudo crear la cuenta.");
+  }
+
+  const user = readUser(payload);
+  if (!user) {
+    throw new Error("No se pudo crear la cuenta.");
+  }
+  return user;
+}
+
 export async function getSessionUser(): Promise<SessionUser | null> {
   try {
     const response = await fetch(`${apiUrl}/api/auth/get-session`, {
@@ -165,6 +213,51 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   } catch {
     return null;
   }
+}
+
+export async function requestPasswordReset(email: string): Promise<void> {
+  const response = await fetch(`${apiUrl}/api/auth/request-password-reset`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      email,
+      redirectTo: `${window.location.origin}/reset-password`,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error("No se pudo enviar el enlace. Intentá de nuevo.");
+  }
+}
+
+export async function resetPassword(
+  token: string,
+  newPassword: string,
+): Promise<void> {
+  const response = await fetch(`${apiUrl}/api/auth/reset-password`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token, newPassword }),
+  });
+
+  if (response.ok) {
+    return;
+  }
+
+  const code = readAuthErrorCode(await response.json().catch(() => null));
+
+  if (code === "INVALID_TOKEN") {
+    throw new Error("El enlace no es válido o ya venció. Pedí uno nuevo.");
+  }
+  if (code === "PASSWORD_TOO_SHORT") {
+    throw new Error("La contraseña debe tener al menos 8 caracteres.");
+  }
+  if (code === "PASSWORD_TOO_LONG") {
+    throw new Error("La contraseña es demasiado larga.");
+  }
+  throw new Error("No se pudo cambiar la contraseña.");
 }
 
 export async function signOut(): Promise<void> {

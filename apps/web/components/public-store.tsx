@@ -2,16 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { StoreProfile } from "@/components/store-profile";
-import { getStore, type StoreRecord } from "@/lib/catalog";
+import { getStoreBySlug, type StoreRecord } from "@/lib/catalog";
 
-export function PublicStore({ id }: { id: string }) {
+export function PublicStore({ slug }: { slug: string }) {
   const [store, setStore] = useState<StoreRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
 
-    getStore(id)
+    getStoreBySlug(slug)
       .then((next) => {
         if (active) {
           setStore(next);
@@ -32,7 +32,7 @@ export function PublicStore({ id }: { id: string }) {
     return () => {
       active = false;
     };
-  }, [id]);
+  }, [slug]);
 
   if (error) {
     return (
