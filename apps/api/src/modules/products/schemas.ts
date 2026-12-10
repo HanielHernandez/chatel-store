@@ -6,6 +6,7 @@ import {
   type ProductStatus,
   productStatuses,
 } from "../../db/schema/catalog.js";
+import { productSearchSorts } from "../../services/search/products.js";
 
 /** The largest price numeric(12, 2) can hold. */
 const maxPrice = 9_999_999_999.99;
@@ -83,32 +84,43 @@ export type ListStoreProductsQuery = z.infer<
  * A store's public catalog: its active products, by name, optionally of
  * one category.
  */
-export const catalogSorts = [
-  "name",
-  "newest",
-  "updated",
-  "price_asc",
-  "price_desc",
-] as const;
-
-export type CatalogSort = (typeof catalogSorts)[number];
-
 export const listCatalogProductsQuerySchema = z.object({
   page: queryNumber(1, 10_000),
   pageSize: queryNumber(24, 100),
   categoryId: z.uuid().optional(),
+  /** Words to search for in names, categories, SKUs and descriptions. */
+  q: z.string().trim().max(200).optional(),
   /**
-   * `name` (default, A to Z), `newest` (most recently created), `updated`
-   * (most recently changed), `price_asc` or `price_desc`. Products without
-   * a price go last in either price order.
+   * `relevance` (the default with `q`), `name` (the default without),
+   * `newest`, `updated`, `price_asc` or `price_desc`.
    */
-  sort: z.enum(catalogSorts).default("name"),
+  sort: z.enum(productSearchSorts).optional(),
 });
 
 export type ListCatalogProductsQuery = z.infer<
   typeof listCatalogProductsQuerySchema
 >;
 
+/**
+ * Every store's public products. `category` is the category's name, so the
+ * same name in two stores is one filter.
+ */
+export const searchProductsQuerySchema = z.object({
+  page: queryNumber(1, 10_000),
+  pageSize: queryNumber(24, 100),
+  q: z.string().trim().max(200).optional(),
+  category: z.string().trim().min(1).max(200).optional(),
+  sort: z.enum(productSearchSorts).optional(),
+});
+
+export type SearchProductsQuery = z.infer<typeof searchProductsQuerySchema>;
+
+/** Up to 10 matches for the navbar, before the visitor opens the results. */
+export const suggestProductsQuerySchema = z.object({
+  q: z.string().trim().min(1).max(200),
+});
+
+export type SuggestProductsQuery = z.infer<typeof suggestProductsQuerySchema>;
 /** An active product as anyone visiting the store sees it. */
 export type CatalogProductResponse = {
   id: string;
@@ -117,6 +129,63 @@ export type CatalogProductResponse = {
   currency: Currency | null;
   imageUrl: string | null;
   categoryId: string | null;
+};
+
+/** A page of the public catalog, with counts for the category filter. */
+export type CatalogPageResponse = {
+  items: CatalogProductResponse[];
+  page: number;
+  pageSize: number;
+  /** Matches with the category filter applied. */
+  total: number;
+  /** Matches across every category, and per category id, for the same `q`. */
+  facets: { total: number; categories: Record<string, number> };
+};
+
+/** One public product in a marketplace search, with the store that sells it. */
+export type SearchProductResponse = {
+  id: string;
+  name: string;
+  price: number | null;
+  currency: Currency | null;
+  imageUrl: string | null;
+  categoryName: string | null;
+  storeName: string;
+  storeSlug: string;
+};
+
+/** A page of products from every store, with counts per category name. */
+export type SearchPageResponse = {
+  items: SearchProductResponse[];
+  page: number;
+  pageSize: number;
+  total: number;
+  facets: { total: number; categories: Record<string, number> };
+};
+
+/**
+ * One active product as anyone sees it on its page, with the store's public
+ * contact details so the visitor can order.
+ */
+export type PublicProductResponse = {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number | null;
+  currency: Currency | null;
+  /** Image URLs, main image first. */
+  images: string[];
+  category: { id: string; name: string } | null;
+  store: {
+    id: string;
+    name: string;
+    slug: string;
+    description: string | null;
+    logoUrl: string | null;
+    whatsapp: string | null;
+    phone: string | null;
+    email: string;
+  };
 };
 
 /** A category of a store's public catalog, with its active products. */
@@ -207,3 +276,9 @@ export const updateProductSchema = z
   });
 
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
+
+/** How a currency is named in messages to sellers and customers. */
+export const currencyNames: Record<Currency, string> = {
+  NIO: "córdobas (C$)",
+  USD: "dólares (US$)",
+};

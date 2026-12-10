@@ -1,9 +1,23 @@
 import type { AnyColumn, SQL } from "drizzle-orm";
-import { and, asc, count, desc, eq, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  isNotNull,
+  isNull,
+  ne,
+  sql,
+} from "drizzle-orm";
 import { db } from "../../db/client.js";
 import { user } from "../../db/schema/auth.js";
-import type { OpeningHours, StoreStatus } from "../../db/schema/catalog.js";
-import { categories, stores } from "../../db/schema/catalog.js";
+import type {
+  Currency,
+  OpeningHours,
+  StoreStatus,
+} from "../../db/schema/catalog.js";
+import { categories, products, stores } from "../../db/schema/catalog.js";
 import type { ListQuery } from "../../http/list-query.js";
 import type { ListStoresQuery } from "./schemas.js";
 
@@ -32,6 +46,7 @@ export type StoreRow = {
   latitude: number | null;
   longitude: number | null;
   openingHours: OpeningHours | null;
+  currency: Currency;
   status: StoreStatus;
   categoryId: string;
   categoryName: string;
@@ -56,6 +71,7 @@ const selection = {
   latitude: stores.latitude,
   longitude: stores.longitude,
   openingHours: stores.openingHours,
+  currency: stores.currency,
   status: stores.status,
   categoryId: stores.categoryId,
   categoryName: categories.name,
@@ -209,12 +225,36 @@ export async function insertStore(values: {
   latitude: number | null;
   longitude: number | null;
   openingHours: OpeningHours | null;
+  currency: Currency;
   status: StoreStatus;
   categoryId: string;
   ownerUserId: string;
   sortOrder: number;
 }): Promise<void> {
   await db.insert(stores).values(values);
+}
+
+/**
+ * Whether the store has a live product priced in another currency than
+ * `currency`: changing the store's currency would leave it inconsistent.
+ */
+export async function hasPricesInOtherCurrency(
+  storeId: string,
+  currency: Currency,
+): Promise<boolean> {
+  const [row] = await db
+    .select({ id: products.id })
+    .from(products)
+    .where(
+      and(
+        eq(products.storeId, storeId),
+        isNull(products.deletedAt),
+        isNotNull(products.currency),
+        ne(products.currency, currency),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 export async function updateStore(
@@ -232,6 +272,7 @@ export async function updateStore(
     latitude: number | null;
     longitude: number | null;
     openingHours: OpeningHours | null;
+    currency: Currency;
     status: StoreStatus;
     categoryId: string;
     ownerUserId: string;

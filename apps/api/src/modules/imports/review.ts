@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import type { AuthUser } from "../../auth/session.js";
 import { db } from "../../db/client.js";
-import { products } from "../../db/schema/catalog.js";
+import { type Currency, products } from "../../db/schema/catalog.js";
 import {
   type ImportConfirmResult,
   importItems,
@@ -102,6 +102,7 @@ export async function editImportItem(
   return db.transaction(async (tx) => {
     const job = await lockOwnJob(tx, actor, jobId);
     requireReview(job);
+    const storeCurrency = await storeCurrencyOf(job.storeId);
 
     const [item] = await tx
       .select()
@@ -155,7 +156,7 @@ export async function editImportItem(
       );
     }
 
-    const checked = checkImportItem(data);
+    const checked = checkImportItem(data, storeCurrency);
     const errors = describeItemErrors(data, checked.errors);
 
     await tx
@@ -170,13 +171,18 @@ export async function editImportItem(
       .where(eq(importItems.id, item.id));
 
     // The edit can create or clear a repeated SKU on other items too.
-    const refreshed = await refreshRepeatedSkus(tx, job.id);
+    const refreshed = await refreshRepeatedSkus(tx, job.id, storeCurrency);
     const updated = refreshed.find((row) => row.id === item.id);
     if (!updated) {
       throw notFound();
     }
     return updated;
   });
+}
+
+/** The store's currency; NIO if the store is gone (the import then fails its checks anyway). */
+async function storeCurrencyOf(storeId: string): Promise<Currency> {
+  return (await findActiveStore(storeId))?.currency ?? "NIO";
 }
 
 /**
@@ -188,6 +194,7 @@ export async function editImportItem(
 async function refreshRepeatedSkus(
   tx: Transaction,
   jobId: string,
+  storeCurrency: Currency,
 ): Promise<ImportItemRow[]> {
   const items = await tx
     .select()
@@ -209,7 +216,8 @@ async function refreshRepeatedSkus(
 
     const errors =
       first === undefined ? kept : [...kept, repeatedSkuError(first)];
-    const valid = checkImportItem(item.data).valid && first === undefined;
+    const valid =
+      checkImportItem(item.data, storeCurrency).valid && first === undefined;
     const nextErrors = errors.length > 0 ? errors : null;
 
     if (
@@ -369,7 +377,7 @@ export async function confirmImport(
           continue;
         }
         // Check the stored data again rather than trust the `valid` flag.
-        const checked = checkImportItem(item.data);
+        const checked = checkImportItem(item.data, store.currency);
         if (!checked.valid) {
           result.invalid += 1;
           continue;

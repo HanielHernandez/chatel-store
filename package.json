@@ -16,6 +16,7 @@
     "db:generate": "pnpm --filter api db:generate",
     "db:migrate": "pnpm --filter api db:migrate",
     "db:seed": "pnpm --filter api db:seed",
+    "search:reindex": "pnpm --filter api search:reindex",
     "lint": "biome check",
     "format": "biome format --write",
     "typecheck": "pnpm --filter \"./apps/*\" typecheck",

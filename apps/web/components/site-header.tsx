@@ -1,17 +1,9 @@
-import { MapPin, Search, ShoppingCart } from "lucide-react";
 import Link from "next/link";
+import { Suspense } from "react";
 import { AccountMenu } from "@/components/account-menu";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { CartButton } from "@/components/cart-button";
+import { SiteSearch } from "@/components/site-search";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-
-const cartCount = 2;
 
 export function SiteHeader() {
   return (
@@ -21,57 +13,35 @@ export function SiteHeader() {
         comisión por pedido.
       </p>
       <div className="border-b border-brand-line bg-white">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 md:flex-row md:items-center">
+        <div className="mx-auto grid max-w-[1400px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 px-4 py-3 md:grid-cols-[auto_minmax(0,1fr)_auto]">
           <Link
             href="/"
             className="font-serif text-3xl tracking-tight text-brand"
           >
             chatel.
           </Link>
-          <search className="relative min-w-0 flex-1">
-            <form action="/" className="relative">
-              <Label htmlFor="search" className="sr-only">
-                Buscar
-              </Label>
-              <Search
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-              />
-              <Input
-                id="search"
-                name="q"
-                type="search"
-                placeholder="Buscá productos, tiendas o categorías"
-                className="h-11 rounded-full border-brand-line bg-brand-cream pr-4 pl-10"
-              />
-            </form>
-          </search>
-          <nav className="flex items-center gap-2 text-sm">
+          <nav className="col-start-2 row-start-1 flex items-center gap-2 text-sm md:col-start-3">
+            {/* Location is hidden for now. Restore the MapPin import with it.
             <span className="inline-flex items-center gap-1.5 px-2">
               <MapPin aria-hidden="true" className="size-4 text-brand" />
               Managua
             </span>
+            */}
             <AccountMenu />
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    size="icon-lg"
-                    aria-label={`Carrito, ${cartCount} productos`}
-                    className="relative rounded-full"
-                  />
-                }
-              >
-                <ShoppingCart />
-                <Badge className="absolute -top-1.5 -right-1.5 h-5 min-w-5 border-2 border-white px-1">
-                  {cartCount}
-                </Badge>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">
-                Carrito · {cartCount}
-              </TooltipContent>
-            </Tooltip>
+            <CartButton />
           </nav>
+          <Suspense
+            fallback={
+              <Input
+                disabled
+                aria-label="Buscar"
+                placeholder="Buscá productos, tiendas o categorías"
+                className="col-span-2 h-11 rounded-full border-brand-line bg-brand-cream md:col-span-1 md:col-start-2"
+              />
+            }
+          >
+            <SiteSearch className="col-span-2 md:col-span-1 md:col-start-2 md:row-start-1" />
+          </Suspense>
         </div>
       </div>
     </header>

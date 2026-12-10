@@ -228,7 +228,7 @@ describe("store product endpoints", {
       name: "Café 400 g",
       description: "Molido",
       price: 185.5,
-      currency: "USD",
+      currency: "NIO",
       sku: "CAF-400",
       stock: 4,
       status: "ACTIVE",
@@ -256,9 +256,23 @@ describe("store product endpoints", {
     assert.equal(activeNoPrice.status, 400);
     assert.ok(activeNoPrice.body.error?.details?.fieldErrors?.price);
 
-    const priceNoCurrency = await createProduct({ name: "X", price: 10 });
-    assert.equal(priceNoCurrency.status, 400);
-    assert.ok(priceNoCurrency.body.error?.details?.fieldErrors?.currency);
+    // A store sells in one currency: a price takes it, another is refused.
+    const priceNoCurrency = await createProduct({
+      name: "Sin moneda",
+      price: 10,
+    });
+    assert.equal(priceNoCurrency.status, 201);
+    assert.equal(priceNoCurrency.body.data.currency, "NIO");
+
+    const otherCurrency = await createProduct({
+      name: "X",
+      price: 10,
+      currency: "USD",
+    });
+    assert.equal(otherCurrency.status, 400);
+    assert.deepEqual(otherCurrency.body.error?.details?.fieldErrors?.currency, [
+      "Esta tienda vende en córdobas (C$).",
+    ]);
 
     if (env.R2_PUBLIC_URL) {
       const foreign = await createProduct({

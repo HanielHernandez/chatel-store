@@ -4,7 +4,7 @@ import { Clock, Eye, MapPin, Pencil } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
-import { StoreCatalog } from "@/components/store-catalog";
+import { StoreCatalog, StoreCatalogSearch } from "@/components/store-catalog";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -256,6 +256,7 @@ export function StoreProfile({
   children?: ReactNode;
 }) {
   const [hoursToday, setHoursToday] = useState<string | null>(null);
+  const [tab, setTab] = useState("products");
   const contact = editable ? null : contactHref(store);
   const description = store.description?.trim() || "";
 
@@ -371,26 +372,37 @@ export function StoreProfile({
             <StoreInfo store={store} />
           </section>
         ) : (
-          <Tabs defaultValue="products" className="gap-6 px-1">
-            <TabsList
-              variant="line"
-              aria-label="Secciones de la tienda"
-              className="h-11 w-full justify-start gap-6 border-b border-brand-line"
-            >
-              <TabsTrigger
-                value="products"
-                className="flex-none px-1 text-base"
+          <Tabs
+            value={tab}
+            onValueChange={(value) => setTab(String(value))}
+            className="gap-8"
+          >
+            <div className="flex items-center gap-4  border-brand-line">
+              <TabsList
+                variant="line"
+                aria-label="Secciones de la tienda"
+                className="h-11 shrink-0 gap-4"
               >
-                Productos
-              </TabsTrigger>
-              <TabsTrigger value="info" className="flex-none px-1 text-base">
-                Información
-              </TabsTrigger>
-            </TabsList>
+                <TabsTrigger value="products" className="px-1 text-base">
+                  Productos
+                </TabsTrigger>
+                <TabsTrigger value="info" className="px-1 text-base">
+                  Información
+                </TabsTrigger>{" "}
+              </TabsList>
+              {/* Searching from the information tab shows the results. */}
+              <StoreCatalogSearch
+                className="ml-auto min-w-0 flex-1 mb-4 sm:w-72 sm:flex-none"
+                onSearch={() => setTab("products")}
+              />
+            </div>
             <TabsContent value="products">
               <StoreCatalog storeId={store.id} />
             </TabsContent>
-            <TabsContent value="info" className="space-y-4">
+            <TabsContent
+              value="info"
+              className="flex flex-col gap-5 rounded-3xl border border-brand-line bg-white p-5 shadow-[0_12px_40px_rgba(38,58,53,0.06)] sm:p-8"
+            >
               <h2 className="sr-only">Información</h2>
               <StoreInfo store={store} />
             </TabsContent>

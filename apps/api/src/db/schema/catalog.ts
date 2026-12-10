@@ -91,6 +91,11 @@ export const stores = pgTable(
       mode: "number",
     }),
     openingHours: jsonb("opening_hours").$type<OpeningHours | null>(),
+    /** Every price in the store is in this currency, and so is every order. */
+    currency: varchar("currency", { length: 3 })
+      .$type<Currency>()
+      .notNull()
+      .default("NIO"),
     status: varchar("status", { length: 30 })
       .$type<StoreStatus>()
       .notNull()

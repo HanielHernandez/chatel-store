@@ -1,5 +1,8 @@
+import type { Currency } from "../../db/schema/catalog.js";
 import type { ImportItemError } from "../../db/schema/imports.js";
+
 import {
+  currencyNames,
   type ProductImport,
   ProductImportSchema,
 } from "../products/schemas.js";
@@ -9,13 +12,30 @@ export type CheckedImportItem =
   | { valid: false; product: null; errors: ImportItemError[] };
 
 /**
- * Checks extracted values against ProductImportSchema and returns what the
+ * Checks extracted values against ProductImportSchema, and that the price is
+ * in the store's currency, and returns what the
  * `valid` and `errors` columns of an import item should hold.
  */
-export function checkImportItem(data: unknown): CheckedImportItem {
+export function checkImportItem(
+  data: unknown,
+  storeCurrency: Currency,
+): CheckedImportItem {
   const parsed = ProductImportSchema.safeParse(data);
 
   if (parsed.success) {
+    // A store sells in one currency.
+    if (parsed.data.currency !== storeCurrency) {
+      return {
+        valid: false,
+        product: null,
+        errors: [
+          {
+            path: "currency",
+            message: `Esta tienda vende en ${currencyNames[storeCurrency]}.`,
+          },
+        ],
+      };
+    }
     return { valid: true, product: parsed.data, errors: null };
   }
 

@@ -85,6 +85,34 @@
       "when": 1796935967663,
       "tag": "0011_product_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796938547132,
+      "tag": "0012_search_outbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796938548779,
+      "tag": "0013_search_outbox_triggers",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796940819577,
+      "tag": "0014_store_currency",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796941056083,
+      "tag": "0015_orders",
+      "breakpoints": true
     }
   ]
 }

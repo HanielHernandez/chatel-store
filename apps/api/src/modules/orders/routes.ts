@@ -1,0 +1,88 @@
+import { Hono } from "hono";
+import { authenticate } from "../../auth/session.js";
+import { idParamSchema } from "../../http/list-query.js";
+import { ok } from "../../http/respond.js";
+import { validate } from "../../http/validate.js";
+import {
+  createOrderSchema,
+  idempotencyHeaderSchema,
+  listOrdersQuerySchema,
+  updateOrderStatusSchema,
+} from "./schemas.js";
+import {
+  getOrder,
+  listMyOrders,
+  listStoreOrders,
+  placeOrder,
+  updateOrderStatus,
+} from "./service.js";
+
+/** Orders. A store's orders are `GET /api/orders/stores/:id`. */
+export const orderRoutes = new Hono();
+
+orderRoutes.post(
+  "/",
+  authenticate,
+  validate("header", idempotencyHeaderSchema),
+  validate("json", createOrderSchema),
+  async (c) => {
+    const { order, created } = await placeOrder(
+      c.get("actor"),
+      c.req.valid("json"),
+      c.req.valid("header")["idempotency-key"],
+    );
+    return ok(c, order, created ? 201 : 200);
+  },
+);
+
+orderRoutes.get(
+  "/",
+  authenticate,
+  validate("query", listOrdersQuerySchema),
+  async (c) => {
+    return ok(c, await listMyOrders(c.get("actor"), c.req.valid("query")));
+  },
+);
+
+orderRoutes.get(
+  "/stores/:id",
+  authenticate,
+  validate("param", idParamSchema),
+  validate("query", listOrdersQuerySchema),
+  async (c) => {
+    return ok(
+      c,
+      await listStoreOrders(
+        c.get("actor"),
+        c.req.valid("param").id,
+        c.req.valid("query"),
+      ),
+    );
+  },
+);
+
+orderRoutes.get(
+  "/:id",
+  authenticate,
+  validate("param", idParamSchema),
+  async (c) => {
+    return ok(c, await getOrder(c.get("actor"), c.req.valid("param").id));
+  },
+);
+
+orderRoutes.patch(
+  "/:id/status",
+  authenticate,
+  validate("param", idParamSchema),
+  validate("json", updateOrderStatusSchema),
+  async (c) => {
+    return ok(
+      c,
+      await updateOrderStatus(
+        c.get("actor"),
+        c.req.valid("param").id,
+        c.req.valid("json"),
+      ),
+    );
+  },
+);

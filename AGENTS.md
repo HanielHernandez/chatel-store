@@ -302,5 +302,11 @@ Done:
   - Confirming creates missing categories in the same transaction and, for an update that names a category, overwrites the product's category (a product decision; an item naming none keeps it). The review table marks new categories and shows category changes on updates.
   - In the web app: a category picker in the product form (it can create one), a category filter and label in the product list, and `/dashboard/products/categories` to create, rename and delete them.
 
+- Public store page and search: `/stores/<slug>` has Productos and Información tabs (the dashboard store page shows only the information, to edit). Productos has a search box, a category sidebar (a select on phones) and a sort, all kept in the URL (`q`, `category`, `sort_order`).
+  - Products are searched with Meilisearch (`services/search/`, local server in Docker Compose, `meilisearch` client pinned to 0.63.0). Postgres stays the source of truth. Triggers write every product, category and store change to `search_outbox` (migrations `0012`, `0013`), and a sync loop in the API process copies them to the index.
+  - The index holds only public products: active, undeleted, of a store that is not deleted. The API answers searches with category counts; browsers never reach Meilisearch. `pnpm search:reindex` rebuilds the index.
+
+- Product page `/products/<id>` (server-rendered, with title, description and Open Graph image): image gallery, name, price, category, description and the store. Catalog cards link to it. Ordering has no checkout yet: the order button opens WhatsApp with a prefilled message (8-digit numbers get the 505 prefix), else calls the store, else emails it. Data comes from the public `GET /api/catalog/products/:id`.
+
 Next: not decided.
 

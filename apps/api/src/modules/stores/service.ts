@@ -20,6 +20,7 @@ import {
   findActiveStoreBySlug,
   findUserAccount,
   findUserByEmail,
+  hasPricesInOtherCurrency,
   insertStore,
   listStores,
   listStoresByOwner,
@@ -57,6 +58,7 @@ function toStore(row: StoreRow): StoreResponse {
     latitude: row.latitude,
     longitude: row.longitude,
     openingHours: row.openingHours,
+    currency: row.currency,
     status: row.status,
     categoryId: row.categoryId,
     category: {
@@ -197,6 +199,7 @@ export async function createStore(
       latitude: input.latitude ?? null,
       longitude: input.longitude ?? null,
       openingHours: input.openingHours ?? null,
+      currency: input.currency ?? "NIO",
       status: input.status ?? "DRAFT",
       categoryId: input.categoryId,
       ownerUserId: owner.id,
@@ -262,6 +265,7 @@ export async function createOwnerStore(
       latitude: input.latitude ?? null,
       longitude: input.longitude ?? null,
       openingHours: null,
+      currency: input.currency ?? "NIO",
       status: "DRAFT",
       categoryId: input.categoryId,
       ownerUserId: actor.id,
@@ -305,6 +309,25 @@ export async function editStore(
 
   if (input.categoryId) {
     await requireCategory(input.categoryId);
+  }
+
+  if (
+    input.currency !== undefined &&
+    input.currency !== current.currency &&
+    (await hasPricesInOtherCurrency(id, input.currency))
+  ) {
+    throw new ApiError(
+      409,
+      "CURRENCY_LOCKED",
+      "La tienda tiene productos con precio en otra moneda.",
+      {
+        fieldErrors: {
+          currency: [
+            "Ya tenés productos con precio en la moneda actual. Cambiá esos precios o quitalos antes de cambiar la moneda.",
+          ],
+        },
+      },
+    );
   }
 
   if (input.slug && (await slugExists(input.slug, id))) {

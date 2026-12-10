@@ -30,7 +30,7 @@ const categoryIcons: Record<(typeof categories)[number]["name"], LucideIcon> = {
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-12 px-4 py-8">
+    <main className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-12 px-4 py-8">
       <HeroCarousel />
       <section aria-labelledby="categories-heading">
         <h2 id="categories-heading" className="font-serif text-3xl">

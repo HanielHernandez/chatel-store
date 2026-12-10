@@ -21,6 +21,7 @@ import {
   categoryKey,
   listStoreCategories,
 } from "../product-categories/repository.js";
+import { findActiveStore } from "../stores/repository.js";
 import { detectImportFile, mimeForStoredFile } from "./file-type.js";
 import { type MatchableProduct, productMatcher, skuKey } from "./matching.js";
 import type {
@@ -78,15 +79,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The currency of a price whose file does not say: most local catalogs use córdobas. */
-export const defaultImportCurrency: Currency = "NIO";
-
 /**
- * Fills in NIO when the file states no currency. A currency the file names
- * (NIO or USD) is kept, and one it names but we don't accept keeps its
- * error instead of becoming NIO. The owner still reviews every item.
+ * Fills in the store's currency when the file states none. A currency the
+ * file names is kept, so one that is not the store's is flagged, and one we
+ * don't accept keeps its error. The owner still reviews every item.
  */
-function withDefaultCurrency(candidate: Candidate): Candidate {
+function withDefaultCurrency(
+  candidate: Candidate,
+  storeCurrency: Currency,
+): Candidate {
   const { currency } = candidate.data;
   const stated =
     (typeof currency === "string" && currency.trim() !== "") ||
@@ -99,7 +100,7 @@ function withDefaultCurrency(candidate: Candidate): Candidate {
   }
   return {
     ...candidate,
-    data: { ...candidate.data, currency: defaultImportCurrency },
+    data: { ...candidate.data, currency: storeCurrency },
   };
 }
 
@@ -130,6 +131,7 @@ export function buildItems(
   candidates: Candidate[],
   products: MatchableProduct[],
   categories: string[] = [],
+  storeCurrency: Currency = "NIO",
 ): NewImportItem[] {
   const match = productMatcher(products);
   const firstWithSku = new Map<string, number>();
@@ -139,10 +141,10 @@ export function buildItems(
 
   return candidates.map((original, position) => {
     const candidate = withStoreCategory(
-      withDefaultCurrency(original),
+      withDefaultCurrency(original, storeCurrency),
       storeCategories,
     );
-    const checked = checkImportItem(candidate.data);
+    const checked = checkImportItem(candidate.data, storeCurrency);
     const errors = describeItemErrors(
       candidate.data,
       checked.errors,
@@ -297,6 +299,7 @@ export function createImportJobHandler(
         candidates,
         await listMatchableProducts(job.storeId),
         categories,
+        (await findActiveStore(job.storeId))?.currency,
       );
       await saveExtraction(job.id, items, columnMapping);
       return undefined;

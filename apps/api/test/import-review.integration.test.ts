@@ -174,7 +174,7 @@ describe("import review endpoints", {
         "PATCH",
         `/api/imports/${jobId}/items/${itemIds[0]}`,
         owner.cookie,
-        { data: { price: 50, currency: "USD" } },
+        { data: { price: 50, currency: "NIO" } },
       );
       assert.equal(response.status, 200);
       const item = (
@@ -186,7 +186,7 @@ describe("import review endpoints", {
         name: "Sin precio",
         stock: 4,
         price: 50,
-        currency: "USD",
+        currency: "NIO",
       });
       assert.equal(item.valid, true);
       assert.equal(item.errors, null);

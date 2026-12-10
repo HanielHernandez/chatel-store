@@ -131,17 +131,25 @@ describe("ProductImportSchema", () => {
 
 describe("checkImportItem", () => {
   it("marks a complete item valid with no errors", () => {
-    const checked = checkImportItem(complete);
+    const checked = checkImportItem(complete, "NIO");
     assert.equal(checked.valid, true);
     assert.equal(checked.errors, null);
     assert.equal(checked.product?.name, "Café molido 500 g");
   });
 
   it("lists every problem with the field it belongs to", () => {
-    const checked = checkImportItem({ name: "", price: -5 });
+    const checked = checkImportItem({ name: "", price: -5 }, "NIO");
     assert.equal(checked.valid, false);
     assert.equal(checked.product, null);
     const paths = checked.errors?.map((error) => error.path).sort();
     assert.deepEqual(paths, ["currency", "name", "price"]);
+  });
+
+  it("refuses a price in another currency than the store's", () => {
+    const checked = checkImportItem(complete, "USD");
+    assert.equal(checked.valid, false);
+    assert.deepEqual(checked.errors, [
+      { path: "currency", message: "Esta tienda vende en dólares (US$)." },
+    ]);
   });
 });

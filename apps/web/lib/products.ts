@@ -76,6 +76,7 @@ export type CatalogCategory = {
 };
 
 export type CatalogSort =
+  | "relevance"
   | "name"
   | "newest"
   | "updated"
@@ -83,6 +84,7 @@ export type CatalogSort =
   | "price_desc";
 
 export const catalogSortLabels: Record<CatalogSort, string> = {
+  relevance: "Relevancia",
   name: "Nombre (A-Z)",
   newest: "Más nuevos",
   updated: "Actualizados recientemente",
@@ -90,12 +92,23 @@ export const catalogSortLabels: Record<CatalogSort, string> = {
   price_desc: "Mayor precio",
 };
 
-/** A store's active products, by name unless `sort` says; no sign-in needed. */
+/** A page of the public catalog, with match counts for the category filter. */
+export type CatalogPage = PageResult<CatalogProduct> & {
+  /** Matches in every category, and per category id, for the same search. */
+  facets: { total: number; categories: Record<string, number> };
+};
+
+/**
+ * A store's active products, searched with typo tolerance when `q` is set;
+ * no sign-in needed. Without a sort, results come by relevance when
+ * searching and by name otherwise.
+ */
 export function listCatalogProducts(
   storeId: string,
   query: {
     page: number;
     pageSize: number;
+    q?: string;
     categoryId?: string;
     sort?: CatalogSort;
   },
@@ -104,15 +117,94 @@ export function listCatalogProducts(
     page: String(query.page),
     pageSize: String(query.pageSize),
   });
+  if (query.q) {
+    params.set("q", query.q);
+  }
   if (query.sort) {
     params.set("sort", query.sort);
   }
   if (query.categoryId) {
     params.set("categoryId", query.categoryId);
   }
-  return apiRequest<PageResult<CatalogProduct>>(
+  return apiRequest<CatalogPage>(
     `/api/stores/${encodeURIComponent(storeId)}/catalog/products?${params}`,
   );
+}
+/** One active product's public page, with the store's contact details. */
+export type PublicProduct = {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number | null;
+  currency: ProductCurrency | null;
+  /** Main image first. */
+  images: string[];
+  category: { id: string; name: string } | null;
+  store: {
+    id: string;
+    name: string;
+    slug: string;
+    description: string | null;
+    logoUrl: string | null;
+    whatsapp: string | null;
+    phone: string | null;
+    email: string;
+  };
+};
+
+/** An active product anyone may see; a `404` for anything else. */
+export function getPublicProduct(productId: string) {
+  return apiRequest<PublicProduct>(
+    `/api/catalog/products/${encodeURIComponent(productId)}`,
+  );
+}
+
+/** One public product from any store, as a search result. */
+export type SearchProduct = CatalogProduct & {
+  categoryName: string | null;
+  storeName: string;
+  storeSlug: string;
+};
+
+/** A page of products from every store, counted per category name. */
+export type SearchPage = PageResult<SearchProduct> & {
+  facets: { total: number; categories: Record<string, number> };
+};
+
+/**
+ * Active products from every store. `category` is the category name.
+ * Without a sort, results come by relevance when searching and by name otherwise.
+ */
+export function searchProducts(query: {
+  page: number;
+  pageSize: number;
+  q?: string;
+  category?: string;
+  sort?: CatalogSort;
+}) {
+  const params = new URLSearchParams({
+    page: String(query.page),
+    pageSize: String(query.pageSize),
+  });
+  if (query.q) {
+    params.set("q", query.q);
+  }
+  if (query.category) {
+    params.set("category", query.category);
+  }
+  if (query.sort) {
+    params.set("sort", query.sort);
+  }
+  return apiRequest<SearchPage>(`/api/catalog/products?${params}`);
+}
+
+/** The first 10 products matching `q`, for the navbar preview. */
+export async function suggestProducts(q: string) {
+  const params = new URLSearchParams({ q });
+  const result = await apiRequest<{ items: SearchProduct[] }>(
+    `/api/catalog/products/suggest?${params}`,
+  );
+  return result.items;
 }
 
 /** The store's categories that have active products. */

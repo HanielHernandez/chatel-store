@@ -1,0 +1,135 @@
+import { sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  integer,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  varchar,
+} from "drizzle-orm/pg-core";
+import { user } from "./auth.js";
+import { type Currency, products, stores } from "./catalog.js";
+
+/**
+ * pending -> accepted -> ready -> completed. The store can reject a pending
+ * order, and the customer can cancel one while it is still pending.
+ */
+export const orderStatuses = [
+  "pending",
+  "accepted",
+  "ready",
+  "completed",
+  "rejected",
+  "cancelled",
+] as const;
+
+export type OrderStatus = (typeof orderStatuses)[number];
+
+export const fulfillmentKinds = ["pickup", "delivery"] as const;
+
+export type FulfillmentKind = (typeof fulfillmentKinds)[number];
+
+/**
+ * One customer's order from one store. Prices are copied from the products
+ * when the order is placed, so later price changes don't alter it.
+ */
+export const orders = pgTable(
+  "orders",
+  {
+    id: text("id").primaryKey(),
+    storeId: text("store_id")
+      .notNull()
+      .references(() => stores.id, { onDelete: "restrict" }),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "restrict" }),
+    status: varchar("status", { length: 20 })
+      .$type<OrderStatus>()
+      .notNull()
+      .default("pending"),
+    currency: varchar("currency", { length: 3 }).$type<Currency>().notNull(),
+    subtotal: numeric("subtotal", {
+      precision: 12,
+      scale: 2,
+      mode: "number",
+    }).notNull(),
+    fulfillment: varchar("fulfillment", { length: 10 })
+      .$type<FulfillmentKind>()
+      .notNull(),
+    deliveryAddress: text("delivery_address"),
+    contactName: varchar("contact_name", { length: 120 }).notNull(),
+    contactPhone: varchar("contact_phone", { length: 30 }).notNull(),
+    notes: text("notes"),
+    /** The client's key for this checkout, so a retried submit returns the same order. */
+    idempotencyKey: varchar("idempotency_key", { length: 100 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("orders_customer_idempotency_idx").on(
+      table.customerId,
+      table.idempotencyKey,
+    ),
+    index("orders_store_created_idx").on(table.storeId, table.createdAt),
+    index("orders_customer_created_idx").on(table.customerId, table.createdAt),
+    check(
+      "orders_status_check",
+      sql`${table.status} in ('pending', 'accepted', 'ready', 'completed', 'rejected', 'cancelled')`,
+    ),
+    check("orders_currency_check", sql`${table.currency} in ('NIO', 'USD')`),
+    check(
+      "orders_fulfillment_check",
+      sql`${table.fulfillment} in ('pickup', 'delivery')`,
+    ),
+    check(
+      "orders_delivery_has_address",
+      sql`${table.fulfillment} <> 'delivery' or ${table.deliveryAddress} is not null`,
+    ),
+    check("orders_subtotal_nonnegative", sql`${table.subtotal} >= 0`),
+  ],
+);
+
+/** A line of an order: the product as it was when the order was placed. */
+export const orderItems = pgTable(
+  "order_items",
+  {
+    id: text("id").primaryKey(),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    /** Null once the product is gone for good; the copied fields remain. */
+    productId: text("product_id").references(() => products.id, {
+      onDelete: "set null",
+    }),
+    position: integer("position").notNull(),
+    name: varchar("name", { length: 200 }).notNull(),
+    imageUrl: text("image_url"),
+    unitPrice: numeric("unit_price", {
+      precision: 12,
+      scale: 2,
+      mode: "number",
+    }).notNull(),
+    quantity: integer("quantity").notNull(),
+    lineTotal: numeric("line_total", {
+      precision: 12,
+      scale: 2,
+      mode: "number",
+    }).notNull(),
+  },
+  (table) => [
+    index("order_items_order_id_idx").on(table.orderId, table.position),
+    check(
+      "order_items_quantity_check",
+      sql`${table.quantity} between 1 and 99`,
+    ),
+    check("order_items_unit_price_nonnegative", sql`${table.unitPrice} >= 0`),
+  ],
+);

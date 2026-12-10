@@ -1,6 +1,10 @@
 import { z } from "zod";
-import type { OpeningHours, StoreStatus } from "../../db/schema/catalog.js";
-import { storeStatuses } from "../../db/schema/catalog.js";
+import type {
+  Currency,
+  OpeningHours,
+  StoreStatus,
+} from "../../db/schema/catalog.js";
+import { currencies, storeStatuses } from "../../db/schema/catalog.js";
 import { listQuerySchema } from "../../http/list-query.js";
 import { openingHoursSchema } from "./opening-hours.js";
 
@@ -51,6 +55,8 @@ export const createStoreSchema = z
     latitude: latitude.optional(),
     longitude: longitude.optional(),
     openingHours: openingHoursSchema.optional(),
+    /** Every price in the store, and every order, uses it. */
+    currency: z.enum(currencies).optional(),
     status: status.optional(),
     categoryId,
     phone: phone.optional(),
@@ -74,6 +80,7 @@ export const ownerStoreSchema = z
     longitude: longitude.optional(),
     phone: z.string().trim().min(1).max(30).optional(),
     email: z.email().optional(),
+    currency: z.enum(currencies).optional(),
   })
   .refine(coordinatesTogether, {
     error: "Latitude and longitude must be sent together.",
@@ -90,6 +97,8 @@ export const updateStoreSchema = z
     latitude: latitude.optional(),
     longitude: longitude.optional(),
     openingHours: openingHoursSchema.optional(),
+    /** Every price in the store, and every order, uses it. */
+    currency: z.enum(currencies).optional(),
     status: status.optional(),
     categoryId: categoryId.optional(),
     phone: phone.optional(),
@@ -124,6 +133,7 @@ export type StoreResponse = {
   latitude: number | null;
   longitude: number | null;
   openingHours: OpeningHours | null;
+  currency: Currency;
   status: StoreStatus;
   categoryId: string;
   category: {

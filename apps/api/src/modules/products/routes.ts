@@ -3,8 +3,49 @@ import { authenticate } from "../../auth/session.js";
 import { idParamSchema } from "../../http/list-query.js";
 import { ok } from "../../http/respond.js";
 import { validate } from "../../http/validate.js";
-import { updateProductSchema } from "./schemas.js";
-import { deleteProduct, getProduct, updateProduct } from "./service.js";
+import {
+  searchProductsQuerySchema,
+  suggestProductsQuerySchema,
+  updateProductSchema,
+} from "./schemas.js";
+import {
+  deleteProduct,
+  getProduct,
+  getPublicProduct,
+  searchCatalog,
+  suggestCatalog,
+  updateProduct,
+} from "./service.js";
+
+/**
+ * The public catalog: what anyone may see, signed in or not. A store's
+ * list is `GET /api/stores/:id/catalog/products`.
+ */
+export const catalogRoutes = new Hono();
+
+catalogRoutes.get(
+  "/products/suggest",
+  validate("query", suggestProductsQuerySchema),
+  async (c) => {
+    return ok(c, { items: await suggestCatalog(c.req.valid("query").q) });
+  },
+);
+
+catalogRoutes.get(
+  "/products",
+  validate("query", searchProductsQuerySchema),
+  async (c) => {
+    return ok(c, await searchCatalog(c.req.valid("query")));
+  },
+);
+
+catalogRoutes.get(
+  "/products/:id",
+  validate("param", idParamSchema),
+  async (c) => {
+    return ok(c, await getPublicProduct(c.req.valid("param").id));
+  },
+);
 
 /**
  * One product, for its store's owner or an admin. Listing and creating are

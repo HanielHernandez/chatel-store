@@ -16,7 +16,7 @@ export default function StorePage({
   return (
     <>
       <SiteHeader />
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 py-8">
+      <main className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col px-4 py-8">
         <Suspense
           fallback={<p className="text-sm text-muted-foreground">Cargando…</p>}
         >

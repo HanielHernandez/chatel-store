@@ -1,8 +1,14 @@
 import type { AuthUser } from "../../auth/session.js";
 import { env } from "../../config/env.js";
 import { isUniqueViolation } from "../../db/postgres.js";
+import type { Currency } from "../../db/schema/catalog.js";
 import { ApiError } from "../../http/errors.js";
 import type { Page } from "../../http/list-query.js";
+import {
+  searchProducts,
+  searchStoreProducts,
+  suggestProducts,
+} from "../../services/search/products.js";
 import {
   findCategoryNames,
   findStoreCategory,
@@ -14,7 +20,6 @@ import {
   findProduct,
   insertProduct,
   listCatalogCategories,
-  listCatalogProducts,
   listProductImages,
   listProductsByStore,
   type ProductRow,
@@ -24,14 +29,20 @@ import {
 } from "./repository.js";
 import type {
   CatalogCategoryResponse,
+  CatalogPageResponse,
   CatalogProductResponse,
   CreateProductInput,
   ListCatalogProductsQuery,
   ListStoreProductsQuery,
   ProductDetailResponse,
   ProductResponse,
+  PublicProductResponse,
+  SearchPageResponse,
+  SearchProductResponse,
+  SearchProductsQuery,
   UpdateProductInput,
 } from "./schemas.js";
+import { currencyNames } from "./schemas.js";
 
 function toProductResponse(
   row: ProductRow,
@@ -98,6 +109,32 @@ async function managedProduct(
 }
 
 type FieldErrors = Record<string, string[]>;
+
+/**
+ * A store sells in one currency. A price without a currency takes the
+ * store's, and a price in another currency is refused.
+ */
+function inStoreCurrency<
+  T extends { price?: number | null; currency?: Currency | null },
+>(values: T, storeCurrency: Currency): T {
+  if (
+    values.currency !== undefined &&
+    values.currency !== null &&
+    values.currency !== storeCurrency
+  ) {
+    invalid({
+      currency: [`Esta tienda vende en ${currencyNames[storeCurrency]}.`],
+    });
+  }
+  if (
+    values.price !== undefined &&
+    values.price !== null &&
+    (values.currency === undefined || values.currency === null)
+  ) {
+    return { ...values, currency: storeCurrency };
+  }
+  return values;
+}
 
 function invalid(fieldErrors: FieldErrors): never {
   throw new ApiError(
@@ -208,27 +245,166 @@ async function publicStore(storeId: string) {
 export async function listCatalog(
   storeId: string,
   query: ListCatalogProductsQuery,
-): Promise<Page<CatalogProductResponse>> {
+): Promise<CatalogPageResponse> {
   const store = await publicStore(storeId);
-  const { items, total } = await listCatalogProducts(
-    store.id,
-    query.categoryId,
-    query.sort,
-    query.page,
-    query.pageSize,
-  );
+  const q = query.q ?? "";
+  let result: Awaited<ReturnType<typeof searchStoreProducts>>;
+  try {
+    result = await searchStoreProducts({
+      q,
+      storeId: store.id,
+      categoryId: query.categoryId,
+      sort: query.sort ?? (q ? "relevance" : "name"),
+      page: query.page,
+      pageSize: query.pageSize,
+    });
+  } catch (error) {
+    console.error(
+      "Product search failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+    throw new ApiError(
+      503,
+      "SEARCH_UNAVAILABLE",
+      "Product search is unavailable. Try again shortly.",
+    );
+  }
   return {
-    items: items.map((row) => ({
-      id: row.id,
-      name: row.name,
-      price: row.price,
-      currency: row.currency,
-      imageUrl: row.imageUrl,
-      categoryId: row.categoryId,
+    items: result.hits.map((hit) => ({
+      id: hit.id,
+      name: hit.name,
+      price: hit.price,
+      currency: hit.currency as CatalogProductResponse["currency"],
+      imageUrl: hit.imageUrl,
+      categoryId: hit.categoryId,
     })),
     page: query.page,
     pageSize: query.pageSize,
-    total,
+    total: result.total,
+    facets: { total: result.allTotal, categories: result.categoryCounts },
+  };
+}
+
+function toSearchProduct(hit: {
+  id: string;
+  name: string;
+  price: number | null;
+  currency: string | null;
+  imageUrl: string | null;
+  categoryName: string | null;
+  storeName: string;
+  storeSlug: string;
+}): SearchProductResponse {
+  return {
+    id: hit.id,
+    name: hit.name,
+    price: hit.price,
+    currency:
+      hit.currency === "NIO" || hit.currency === "USD" ? hit.currency : null,
+    imageUrl: hit.imageUrl,
+    categoryName: hit.categoryName,
+    storeName: hit.storeName,
+    storeSlug: hit.storeSlug,
+  };
+}
+
+/** Public products from every store. A failure to reach search is a 503. */
+export async function searchCatalog(
+  query: SearchProductsQuery,
+): Promise<SearchPageResponse> {
+  const q = query.q ?? "";
+  try {
+    const result = await searchProducts({
+      q,
+      categoryName: query.category,
+      sort: query.sort ?? (q ? "relevance" : "name"),
+      page: query.page,
+      pageSize: query.pageSize,
+    });
+    return {
+      items: result.hits.map(toSearchProduct),
+      page: query.page,
+      pageSize: query.pageSize,
+      total: result.total,
+      facets: { total: result.allTotal, categories: result.categoryCounts },
+    };
+  } catch (error) {
+    console.error(
+      "Product search failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+    throw new ApiError(
+      503,
+      "SEARCH_UNAVAILABLE",
+      "Product search is unavailable. Try again shortly.",
+    );
+  }
+}
+
+/** The first 10 public products matching `q`, for the navbar preview. */
+export async function suggestCatalog(
+  q: string,
+): Promise<SearchProductResponse[]> {
+  try {
+    return (await suggestProducts(q, 10)).map(toSearchProduct);
+  } catch (error) {
+    console.error(
+      "Product search failed:",
+      error instanceof Error ? error.message : "unknown error",
+    );
+    throw new ApiError(
+      503,
+      "SEARCH_UNAVAILABLE",
+      "Product search is unavailable. Try again shortly.",
+    );
+  }
+}
+
+/**
+ * One product's public page, for anyone: only an active, undeleted product
+ * of a store that is not deleted. Anything else is a `404`, so drafts and
+ * archived products are indistinguishable from missing ones.
+ */
+export async function getPublicProduct(
+  productId: string,
+): Promise<PublicProductResponse> {
+  const product = await findProduct(productId);
+  const store =
+    product?.status === "ACTIVE"
+      ? await findActiveStore(product.storeId)
+      : null;
+  if (!product || !store) {
+    throw new ApiError(404, "NOT_FOUND", "Product was not found.");
+  }
+  const [images, categoryNames] = await Promise.all([
+    listProductImages(product.id),
+    findCategoryNames([product.categoryId]),
+  ]);
+  const categoryName = product.categoryId
+    ? categoryNames.get(product.categoryId)
+    : undefined;
+  return {
+    id: product.id,
+    name: product.name,
+    description: product.description,
+    price: product.price,
+    currency: product.currency,
+    images:
+      images.length > 0 ? images : product.imageUrl ? [product.imageUrl] : [],
+    category:
+      product.categoryId && categoryName
+        ? { id: product.categoryId, name: categoryName }
+        : null,
+    store: {
+      id: store.id,
+      name: store.name,
+      slug: store.slug,
+      description: store.description,
+      logoUrl: store.logoUrl,
+      whatsapp: store.whatsapp,
+      phone: store.phone,
+      email: store.email,
+    },
   };
 }
 
@@ -246,6 +422,7 @@ export async function createProduct(
   input: CreateProductInput,
 ): Promise<ProductDetailResponse> {
   const store = await managedStore(actor, storeId);
+  input = inStoreCurrency(input, store.currency);
   checkProductRules(input);
   checkImageUrls(input.images);
   await checkCategory(store.id, input.categoryId);
@@ -280,7 +457,11 @@ export async function updateProduct(
   input: UpdateProductInput,
 ): Promise<ProductDetailResponse> {
   const current = await managedProduct(actor, productId);
-  const { images, ...values } = input;
+  const store = await findActiveStore(current.storeId);
+  if (!store) {
+    throw new ApiError(404, "NOT_FOUND", "Product was not found.");
+  }
+  const { images, ...values } = inStoreCurrency(input, store.currency);
 
   checkProductRules({
     price: values.price !== undefined ? values.price : current.price,

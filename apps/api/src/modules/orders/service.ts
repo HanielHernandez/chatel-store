@@ -1,0 +1,433 @@
+import { randomUUID } from "node:crypto";
+import { and, asc, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { isAdminRole } from "../../auth/roles.js";
+import type { AuthUser } from "../../auth/session.js";
+import { db } from "../../db/client.js";
+import { isUniqueViolation } from "../../db/postgres.js";
+import { products, stores } from "../../db/schema/catalog.js";
+import {
+  type OrderStatus,
+  orderItems,
+  orders,
+} from "../../db/schema/orders.js";
+import { ApiError } from "../../http/errors.js";
+import type { Page } from "../../http/list-query.js";
+import { canManageStore } from "../stores/access.js";
+import type {
+  CreateOrderInput,
+  ListOrdersQuery,
+  OrderResponse,
+  UpdateOrderStatusInput,
+} from "./schemas.js";
+
+type OrderRow = typeof orders.$inferSelect;
+type Executor = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Money is added in cents so 0.1 + 0.2 stays 0.30. */
+const toCents = (amount: number) => Math.round(amount * 100);
+const fromCents = (cents: number) => cents / 100;
+
+/** Moves a store may make, from each status. */
+const storeMoves: Record<OrderStatus, OrderStatus[]> = {
+  pending: ["accepted", "rejected"],
+  accepted: ["ready", "completed"],
+  ready: ["completed"],
+  completed: [],
+  rejected: [],
+  cancelled: [],
+};
+
+/** Moves a customer may make: only cancelling a pending order. */
+const customerMoves: Record<OrderStatus, OrderStatus[]> = {
+  pending: ["cancelled"],
+  accepted: [],
+  ready: [],
+  completed: [],
+  rejected: [],
+  cancelled: [],
+};
+
+/** Orders with their store and lines, in the order of `rows`. */
+async function toResponses(
+  executor: Executor,
+  rows: OrderRow[],
+): Promise<OrderResponse[]> {
+  if (rows.length === 0) {
+    return [];
+  }
+  const ids = rows.map((row) => row.id);
+  const storeIds = [...new Set(rows.map((row) => row.storeId))];
+  const [storeRows, lines] = await Promise.all([
+    executor
+      .select({
+        id: stores.id,
+        name: stores.name,
+        slug: stores.slug,
+        logoUrl: stores.logoUrl,
+      })
+      .from(stores)
+      .where(inArray(stores.id, storeIds)),
+    executor
+      .select()
+      .from(orderItems)
+      .where(inArray(orderItems.orderId, ids))
+      .orderBy(asc(orderItems.position)),
+  ]);
+  const storeById = new Map(storeRows.map((store) => [store.id, store]));
+
+  return rows.map((row) => {
+    const store = storeById.get(row.storeId);
+    if (!store) {
+      throw new Error(`Store ${row.storeId} of order ${row.id} is missing.`);
+    }
+    return {
+      id: row.id,
+      status: row.status,
+      currency: row.currency,
+      subtotal: row.subtotal,
+      fulfillment: row.fulfillment,
+      deliveryAddress: row.deliveryAddress,
+      contactName: row.contactName,
+      contactPhone: row.contactPhone,
+      notes: row.notes,
+      store,
+      items: lines
+        .filter((line) => line.orderId === row.id)
+        .map((line) => ({
+          productId: line.productId,
+          name: line.name,
+          imageUrl: line.imageUrl,
+          unitPrice: line.unitPrice,
+          quantity: line.quantity,
+          lineTotal: line.lineTotal,
+        })),
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  });
+}
+
+async function toResponse(
+  executor: Executor,
+  row: OrderRow,
+): Promise<OrderResponse> {
+  const [order] = await toResponses(executor, [row]);
+  if (!order) {
+    throw new Error(`Order ${row.id} could not be read.`);
+  }
+  return order;
+}
+
+async function findByIdempotencyKey(
+  customerId: string,
+  key: string,
+): Promise<OrderRow | null> {
+  const [row] = await db
+    .select()
+    .from(orders)
+    .where(
+      and(eq(orders.customerId, customerId), eq(orders.idempotencyKey, key)),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+export type PlacedOrder = { order: OrderResponse; created: boolean };
+
+/**
+ * Places an order from one store. Names, prices and the currency are read
+ * from the database, never taken from the client, and copied into the
+ * order. Every product must be active, in that store, and in stock when the
+ * store tracks stock. Placing again with the same idempotency key returns
+ * the first order instead of creating another.
+ */
+export async function placeOrder(
+  actor: AuthUser,
+  input: CreateOrderInput,
+  idempotencyKey: string,
+): Promise<PlacedOrder> {
+  const existing = await findByIdempotencyKey(actor.id, idempotencyKey);
+  if (existing) {
+    return { order: await toResponse(db, existing), created: false };
+  }
+
+  try {
+    return await db.transaction(async (tx) => {
+      const [store] = await tx
+        .select({ id: stores.id, currency: stores.currency })
+        .from(stores)
+        .where(and(eq(stores.id, input.storeId), isNull(stores.deletedAt)))
+        .limit(1);
+      if (!store) {
+        throw new ApiError(404, "NOT_FOUND", "Esta tienda no está disponible.");
+      }
+
+      const ids = input.items.map((item) => item.productId);
+      const found = await tx
+        .select({
+          id: products.id,
+          name: products.name,
+          imageUrl: products.imageUrl,
+          price: products.price,
+          currency: products.currency,
+          stock: products.stock,
+        })
+        .from(products)
+        .where(
+          and(
+            inArray(products.id, ids),
+            eq(products.storeId, store.id),
+            eq(products.status, "ACTIVE"),
+            isNull(products.deletedAt),
+          ),
+        );
+      const byId = new Map(found.map((product) => [product.id, product]));
+
+      const unavailable = ids.filter((id) => {
+        const product = byId.get(id);
+        return (
+          !product ||
+          product.price === null ||
+          product.currency !== store.currency
+        );
+      });
+      if (unavailable.length > 0) {
+        throw new ApiError(
+          409,
+          "PRODUCTS_UNAVAILABLE",
+          "Algunos productos ya no están disponibles.",
+          { productIds: unavailable },
+        );
+      }
+
+      const short = input.items.filter((item) => {
+        const stock = byId.get(item.productId)?.stock;
+        return stock !== null && stock !== undefined && item.quantity > stock;
+      });
+      if (short.length > 0) {
+        throw new ApiError(
+          409,
+          "OUT_OF_STOCK",
+          "La tienda no tiene suficientes unidades de algunos productos.",
+          {
+            items: short.map((item) => ({
+              productId: item.productId,
+              available: byId.get(item.productId)?.stock ?? 0,
+            })),
+          },
+        );
+      }
+
+      const orderId = randomUUID();
+      let subtotalCents = 0;
+      const lines = input.items.map((item, position) => {
+        // Checked above: every product exists with a price.
+        const product = byId.get(item.productId);
+        if (!product || product.price === null) {
+          throw new Error("A checked product is missing.");
+        }
+        const lineCents = toCents(product.price) * item.quantity;
+        subtotalCents += lineCents;
+        return {
+          id: randomUUID(),
+          orderId,
+          productId: product.id,
+          position,
+          name: product.name,
+          imageUrl: product.imageUrl,
+          unitPrice: product.price,
+          quantity: item.quantity,
+          lineTotal: fromCents(lineCents),
+        };
+      });
+
+      const [row] = await tx
+        .insert(orders)
+        .values({
+          id: orderId,
+          storeId: store.id,
+          customerId: actor.id,
+          currency: store.currency,
+          subtotal: fromCents(subtotalCents),
+          fulfillment: input.fulfillment,
+          deliveryAddress:
+            input.fulfillment === "delivery" ? input.deliveryAddress : null,
+          contactName: input.contactName,
+          contactPhone: input.contactPhone,
+          notes: input.notes,
+          idempotencyKey,
+        })
+        .returning();
+      if (!row) {
+        throw new Error("The order was not saved.");
+      }
+      await tx.insert(orderItems).values(lines);
+
+      return { order: await toResponse(tx, row), created: true };
+    });
+  } catch (error) {
+    // A simultaneous submit with the same key saved its order first.
+    if (isUniqueViolation(error)) {
+      const winner = await findByIdempotencyKey(actor.id, idempotencyKey);
+      if (winner) {
+        return { order: await toResponse(db, winner), created: false };
+      }
+    }
+    throw error;
+  }
+}
+
+async function listWhere(
+  where: ReturnType<typeof and>,
+  query: ListOrdersQuery,
+): Promise<Page<OrderResponse>> {
+  const [rows, [total]] = await Promise.all([
+    db
+      .select()
+      .from(orders)
+      .where(where)
+      .orderBy(desc(orders.createdAt), desc(orders.id))
+      .limit(query.pageSize)
+      .offset((query.page - 1) * query.pageSize),
+    db.select({ value: count() }).from(orders).where(where),
+  ]);
+  return {
+    items: await toResponses(db, rows),
+    page: query.page,
+    pageSize: query.pageSize,
+    total: total?.value ?? 0,
+  };
+}
+
+/** The signed-in user's own orders, newest first. */
+export function listMyOrders(
+  actor: AuthUser,
+  query: ListOrdersQuery,
+): Promise<Page<OrderResponse>> {
+  return listWhere(
+    and(
+      eq(orders.customerId, actor.id),
+      query.status ? eq(orders.status, query.status) : undefined,
+    ),
+    query,
+  );
+}
+
+async function managedStoreOwner(storeId: string): Promise<string | null> {
+  const [store] = await db
+    .select({ ownerUserId: stores.ownerUserId })
+    .from(stores)
+    .where(and(eq(stores.id, storeId), isNull(stores.deletedAt)))
+    .limit(1);
+  return store?.ownerUserId ?? null;
+}
+
+/** A store's orders, newest first, for its owner or an admin. */
+export async function listStoreOrders(
+  actor: AuthUser,
+  storeId: string,
+  query: ListOrdersQuery,
+): Promise<Page<OrderResponse>> {
+  const owner = await managedStoreOwner(storeId);
+  if (owner === null) {
+    throw new ApiError(404, "NOT_FOUND", "Store was not found.");
+  }
+  if (!canManageStore(actor, owner)) {
+    throw new ApiError(403, "FORBIDDEN", "You cannot see this store's orders.");
+  }
+  return listWhere(
+    and(
+      eq(orders.storeId, storeId),
+      query.status ? eq(orders.status, query.status) : undefined,
+    ),
+    query,
+  );
+}
+
+type Viewer = { customer: boolean; store: boolean };
+
+/** How `actor` relates to an order: its customer, its store (or an admin), or neither. */
+async function viewerOf(
+  actor: AuthUser,
+  order: OrderRow,
+): Promise<Viewer | null> {
+  let store = isAdminRole(actor.role);
+  if (!store) {
+    const [row] = await db
+      .select({ ownerUserId: stores.ownerUserId })
+      .from(stores)
+      .where(eq(stores.id, order.storeId))
+      .limit(1);
+    store = row?.ownerUserId === actor.id;
+  }
+  const customer = order.customerId === actor.id;
+  return customer || store ? { customer, store } : null;
+}
+
+const notFound = () => new ApiError(404, "NOT_FOUND", "Order was not found.");
+
+/** One order, for its customer, its store's owner, or an admin. */
+export async function getOrder(
+  actor: AuthUser,
+  orderId: string,
+): Promise<OrderResponse> {
+  const [row] = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.id, orderId))
+    .limit(1);
+  if (!row || !(await viewerOf(actor, row))) {
+    throw notFound();
+  }
+  return toResponse(db, row);
+}
+
+/**
+ * Moves an order to a new status. The store accepts or rejects a pending
+ * order, then marks it ready and completed; the customer can cancel it
+ * while it is pending. The order row is locked so two moves can't race.
+ */
+export async function updateOrderStatus(
+  actor: AuthUser,
+  orderId: string,
+  input: UpdateOrderStatusInput,
+): Promise<OrderResponse> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .for("update")
+      .limit(1);
+    const viewer = row ? await viewerOf(actor, row) : null;
+    if (!row || !viewer) {
+      throw notFound();
+    }
+    if (row.status === input.status) {
+      return toResponse(tx, row);
+    }
+
+    const allowed = [
+      ...(viewer.store ? storeMoves[row.status] : []),
+      ...(viewer.customer ? customerMoves[row.status] : []),
+    ];
+    if (!allowed.includes(input.status)) {
+      throw new ApiError(
+        409,
+        "INVALID_STATUS_CHANGE",
+        "El pedido no puede pasar a ese estado.",
+        { from: row.status, to: input.status },
+      );
+    }
+
+    const [saved] = await tx
+      .update(orders)
+      .set({ status: input.status, updatedAt: new Date() })
+      .where(eq(orders.id, row.id))
+      .returning();
+    if (!saved) {
+      throw notFound();
+    }
+    return toResponse(tx, saved);
+  });
+}

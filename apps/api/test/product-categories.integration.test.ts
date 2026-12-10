@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { eq, inArray } from "drizzle-orm";
+import { ensureProductIndex } from "../src/services/search/products.js";
+import { drainSearchOutbox } from "../src/services/search/sync.js";
 
 process.env.NODE_ENV = "test";
 
@@ -96,6 +98,7 @@ describe("product categories", {
   }
 
   before(async () => {
+    await ensureProductIndex();
     Object.assign(owner, await account("cat-owner"));
     Object.assign(other, await account("cat-other"));
     await db
@@ -126,6 +129,8 @@ describe("product categories", {
     await db.delete(stores).where(inArray(stores.id, [storeId, otherStoreId]));
     await db.delete(categories).where(eq(categories.id, storeCategoryId));
     await db.delete(user).where(inArray(user.id, userIds));
+    // Removes this test's products from the search index too.
+    await drainSearchOutbox();
   });
 
   it("creates a category and refuses the same name in another case or accent", async () => {
@@ -357,6 +362,8 @@ describe("product categories", {
       },
     ]);
 
+    await drainSearchOutbox();
+
     const categoriesResponse = await app.request(
       `/api/stores/${storeId}/catalog/categories`,
     );
@@ -442,6 +449,7 @@ describe("product categories", {
         updatedAt: at(5),
       },
     ]);
+    await drainSearchOutbox();
     const names = async (sort: string) =>
       (
         await data<{ items: { name: string }[] }>(
@@ -462,6 +470,252 @@ describe("product categories", {
           `/api/stores/${storeId}/catalog/products?sort=cheapest`,
         )
       ).status,
+      400,
+    );
+  });
+  it("searches the catalog with typos, and counts matches per category", async () => {
+    const drinks = await data<Category>(await createCategory("Bebidas frías"));
+    const snacks = await data<Category>(await createCategory("Bocadillos"));
+    const smoothie = randomUUID();
+    await db.insert(products).values([
+      {
+        id: smoothie,
+        storeId,
+        name: "Batido de fresa",
+        price: 90,
+        currency: "NIO",
+        status: "ACTIVE",
+        categoryId: drinks.id,
+      },
+      {
+        id: randomUUID(),
+        storeId,
+        name: "Café helado",
+        price: 70,
+        currency: "NIO",
+        status: "ACTIVE",
+        categoryId: drinks.id,
+      },
+      {
+        id: randomUUID(),
+        storeId,
+        name: "Galleta de fresa",
+        sku: "GAL-77",
+        price: 25,
+        currency: "NIO",
+        status: "ACTIVE",
+        categoryId: snacks.id,
+      },
+      {
+        id: randomUUID(),
+        storeId,
+        name: "Fresa en borrador",
+        status: "DRAFT",
+        categoryId: snacks.id,
+      },
+      // Another store's product never shows in this store's catalog.
+      {
+        id: randomUUID(),
+        storeId: otherStoreId,
+        name: "Fresa ajena",
+        price: 10,
+        currency: "NIO",
+        status: "ACTIVE",
+      },
+    ]);
+    await drainSearchOutbox();
+
+    type Result = {
+      items: { id: string; name: string }[];
+      total: number;
+      facets: { total: number; categories: Record<string, number> };
+    };
+    const search = async (query: string) =>
+      data<Result>(
+        await app.request(`/api/stores/${storeId}/catalog/products?${query}`),
+      );
+
+    const typo = await search("q=fersa&sort=name");
+    assert.deepEqual(
+      typo.items.map((item) => item.name),
+      ["Batido de fresa", "Galleta de fresa"],
+      "a typo still matches, only active products of this store",
+    );
+    assert.equal(typo.facets.total, 2);
+    assert.deepEqual(typo.facets.categories, {
+      [drinks.id]: 1,
+      [snacks.id]: 1,
+    });
+
+    const inSnacks = await search(`q=fresa&categoryId=${snacks.id}`);
+    assert.deepEqual(
+      inSnacks.items.map((item) => item.name),
+      ["Galleta de fresa"],
+    );
+    assert.equal(inSnacks.total, 1);
+    assert.equal(
+      inSnacks.facets.total,
+      2,
+      "counts ignore the selected category",
+    );
+
+    assert.deepEqual(
+      (await search("q=cafe")).items.map((item) => item.name),
+      ["Café helado"],
+      "accents do not matter",
+    );
+    assert.deepEqual(
+      (await search("q=GAL-77")).items.map((item) => item.name),
+      ["Galleta de fresa"],
+      "finds a SKU",
+    );
+
+    // Changes reach the index: archiving hides the product, and a renamed
+    // category is searchable under its new name.
+    await db
+      .update(products)
+      .set({ status: "ARCHIVED" })
+      .where(eq(products.id, smoothie));
+    const renamed = await send(
+      "PATCH",
+      `/api/product-categories/${drinks.id}`,
+      owner.cookie,
+      { name: "Refrescos" },
+    );
+    assert.equal(renamed.status, 200);
+    await drainSearchOutbox();
+    assert.deepEqual(
+      (await search("q=fresa")).items.map((item) => item.name),
+      ["Galleta de fresa"],
+    );
+    assert.deepEqual(
+      (await search("q=refrescos")).items.map((item) => item.name),
+      ["Café helado"],
+    );
+  });
+  it("searches every store's products, and suggests the first matches", async () => {
+    const categoryName = `Búsqueda ${stamp}`;
+    const category = await data<Category>(await createCategory(categoryName));
+    const shown = randomUUID();
+    const name = `Guayaba ${stamp}`;
+    await db.insert(products).values([
+      {
+        id: shown,
+        storeId,
+        name,
+        price: 40,
+        currency: "NIO",
+        status: "ACTIVE",
+        categoryId: category.id,
+      },
+      {
+        id: randomUUID(),
+        storeId,
+        name: `Guayaba borrador ${stamp}`,
+        status: "DRAFT",
+        categoryId: category.id,
+      },
+    ]);
+    await drainSearchOutbox();
+
+    type Result = {
+      items: { id: string; name: string; storeName: string }[];
+      total: number;
+      facets: { total: number; categories: Record<string, number> };
+    };
+    const page = await data<Result>(
+      await app.request(
+        `/api/catalog/products?q=${encodeURIComponent(stamp)}&sort=name`,
+      ),
+    );
+    assert.deepEqual(
+      page.items.map((item) => item.name),
+      [name],
+      "drafts stay out of the marketplace search",
+    );
+    assert.equal(page.items[0]?.storeName.length > 0, true);
+    assert.equal(page.facets.categories[categoryName], 1);
+
+    const filtered = await data<Result>(
+      await app.request(
+        `/api/catalog/products?q=${encodeURIComponent(stamp)}&category=${encodeURIComponent(categoryName)}`,
+      ),
+    );
+    assert.deepEqual(
+      filtered.items.map((item) => item.id),
+      [shown],
+    );
+    assert.equal(filtered.facets.total, 1);
+
+    const suggested = await data<{ items: { id: string }[] }>(
+      await app.request(
+        `/api/catalog/products/suggest?q=${encodeURIComponent(name)}`,
+      ),
+    );
+    assert.equal(suggested.items.length <= 10, true);
+    assert.equal(
+      suggested.items.some((item) => item.id === shown),
+      true,
+    );
+    assert.equal(
+      (await app.request("/api/catalog/products/suggest")).status,
+      400,
+    );
+  });
+  it("shows an active product's public page, and hides drafts", async () => {
+    const shelf = await data<Category>(await createCategory("Estante"));
+    const shown = randomUUID();
+    const draft = randomUUID();
+    await db.insert(products).values([
+      {
+        id: shown,
+        storeId,
+        name: "Té verde",
+        description: "Hojas sueltas, 100 g.",
+        price: 120,
+        currency: "NIO",
+        status: "ACTIVE",
+        categoryId: shelf.id,
+        imageUrl: "https://example.test/products/te.webp",
+      },
+      { id: draft, storeId, name: "Té en borrador", status: "DRAFT" },
+    ]);
+
+    // No cookie: the page is public.
+    const response = await app.request(`/api/catalog/products/${shown}`);
+    assert.equal(response.status, 200);
+    const product = await data<{
+      name: string;
+      description: string | null;
+      price: number | null;
+      images: string[];
+      category: { id: string; name: string } | null;
+      store: Record<string, unknown>;
+    }>(response);
+    assert.equal(product.name, "Té verde");
+    assert.equal(product.description, "Hojas sueltas, 100 g.");
+    assert.equal(product.price, 120);
+    assert.deepEqual(product.images, ["https://example.test/products/te.webp"]);
+    assert.deepEqual(product.category, { id: shelf.id, name: "Estante" });
+    assert.deepEqual(Object.keys(product.store).sort(), [
+      "description",
+      "email",
+      "id",
+      "logoUrl",
+      "name",
+      "phone",
+      "slug",
+      "whatsapp",
+    ]);
+
+    for (const id of [draft, randomUUID()]) {
+      assert.equal(
+        (await app.request(`/api/catalog/products/${id}`)).status,
+        404,
+      );
+    }
+    assert.equal(
+      (await app.request("/api/catalog/products/not-an-id")).status,
       400,
     );
   });

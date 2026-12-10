@@ -7,6 +7,8 @@ export default defineConfig({
     "./src/db/schema/auth.ts",
     "./src/db/schema/catalog.ts",
     "./src/db/schema/imports.ts",
+    "./src/db/schema/orders.ts",
+    "./src/db/schema/search.ts",
   ],
   out: "./src/db/migrations",
   dbCredentials: {

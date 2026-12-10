@@ -1,0 +1,120 @@
+import { z } from "zod";
+import type { Currency } from "../../db/schema/catalog.js";
+import {
+  type FulfillmentKind,
+  fulfillmentKinds,
+  type OrderStatus,
+  orderStatuses,
+} from "../../db/schema/orders.js";
+
+/** The most lines one order can have. */
+export const maxOrderItems = 50;
+
+/** The most units of one product in an order. */
+export const maxItemQuantity = 99;
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((value) => (value ? value : null));
+
+/**
+ * What the client sends to place an order. Only product ids and quantities:
+ * names, prices and the currency always come from the database.
+ */
+export const createOrderSchema = z
+  .object({
+    storeId: z.uuid(),
+    items: z
+      .array(
+        z.object({
+          productId: z.uuid(),
+          quantity: z.number().int().min(1).max(maxItemQuantity),
+        }),
+      )
+      .min(1, { error: "El pedido no tiene productos." })
+      .max(maxOrderItems),
+    fulfillment: z.enum(fulfillmentKinds),
+    deliveryAddress: optionalText(500),
+    contactName: z.string().trim().min(1).max(120),
+    contactPhone: z
+      .string()
+      .trim()
+      .regex(/^\+?[\d\s()-]{7,30}$/, { error: "Escribí un teléfono válido." }),
+    notes: optionalText(1000),
+  })
+  .superRefine((order, ctx) => {
+    if (order.fulfillment === "delivery" && !order.deliveryAddress) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["deliveryAddress"],
+        message: "Escribí la dirección de entrega.",
+      });
+    }
+    const seen = new Set<string>();
+    order.items.forEach((item, index) => {
+      if (seen.has(item.productId)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["items", index, "productId"],
+          message: "Este producto ya está en el pedido.",
+        });
+      }
+      seen.add(item.productId);
+    });
+  });
+
+export type CreateOrderInput = z.infer<typeof createOrderSchema>;
+
+/** The `Idempotency-Key` header: one per checkout, reused when the client retries. */
+export const idempotencyHeaderSchema = z.object({
+  "idempotency-key": z
+    .string()
+    .trim()
+    .min(8)
+    .max(100)
+    .regex(/^[\w-]+$/),
+});
+
+export const listOrdersQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+  status: z.enum(orderStatuses).optional(),
+});
+
+export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
+
+/** The statuses a store can move an order to; a customer can only cancel. */
+export const updateOrderStatusSchema = z.object({
+  status: z.enum(["accepted", "ready", "completed", "rejected", "cancelled"]),
+});
+
+export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
+
+export type OrderItemResponse = {
+  productId: string | null;
+  name: string;
+  imageUrl: string | null;
+  unitPrice: number;
+  quantity: number;
+  lineTotal: number;
+};
+
+export type OrderResponse = {
+  id: string;
+  status: OrderStatus;
+  currency: Currency;
+  subtotal: number;
+  fulfillment: FulfillmentKind;
+  deliveryAddress: string | null;
+  contactName: string;
+  contactPhone: string;
+  notes: string | null;
+  store: { id: string; name: string; slug: string; logoUrl: string | null };
+  items: OrderItemResponse[];
+  createdAt: string;
+  updatedAt: string;
+};
