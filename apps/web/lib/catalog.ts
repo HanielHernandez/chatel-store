@@ -6,20 +6,24 @@ export type CategoryRecord = {
   sortOrder: number;
 };
 
-export type DayHours = {
+export type Weekday =
+  | "monday"
+  | "tuesday"
+  | "wednesday"
+  | "thursday"
+  | "friday"
+  | "saturday"
+  | "sunday";
+
+/** Days that share the same hours. `close` before `open` means next day. */
+export type ScheduleGroup = {
+  days: Weekday[];
   open: string;
   close: string;
 };
 
-export type OpeningHours = {
-  monday?: DayHours | null;
-  tuesday?: DayHours | null;
-  wednesday?: DayHours | null;
-  thursday?: DayHours | null;
-  friday?: DayHours | null;
-  saturday?: DayHours | null;
-  sunday?: DayHours | null;
-};
+/** A day in no group is closed. A store with `null` never gave its hours. */
+export type OpeningHours = ScheduleGroup[];
 
 export type StoreStatus = "DRAFT" | "ACTIVE" | "SUSPENDED" | "CLOSED";
 

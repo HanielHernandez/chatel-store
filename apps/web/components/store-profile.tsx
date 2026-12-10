@@ -7,7 +7,16 @@ import { type ReactNode, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { avatarUrl } from "@/lib/avatar";
-import type { OpeningHours, StoreRecord } from "@/lib/catalog";
+import type { OpeningHours, StoreRecord, Weekday } from "@/lib/catalog";
+import {
+  closedDays,
+  formatClock,
+  formatDays,
+  formatTimeRange,
+  groupForDay,
+  isOvernight,
+  weekdays,
+} from "@/lib/opening-hours";
 import { cn } from "@/lib/utils";
 
 const statusLabels: Record<string, string> = {
@@ -17,48 +26,42 @@ const statusLabels: Record<string, string> = {
   CLOSED: "Cerrada",
 };
 
-const dayLabels = [
-  ["monday", "Lunes"],
-  ["tuesday", "Martes"],
-  ["wednesday", "Miércoles"],
-  ["thursday", "Jueves"],
-  ["friday", "Viernes"],
-  ["saturday", "Sábado"],
-  ["sunday", "Domingo"],
-] as const;
+const storeTimeZone = "America/Managua";
 
-type DayKey = (typeof dayLabels)[number][0];
-
-function formatClock(value: string) {
-  const match = /^(\d{2}):(\d{2})$/.exec(value);
-  if (!match) {
-    return value;
-  }
-  const date = new Date(
-    Date.UTC(2026, 0, 1, Number(match[1]), Number(match[2])),
-  );
-  return new Intl.DateTimeFormat("es-NI", {
-    hour: "numeric",
+function nowInStore() {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    hour: "2-digit",
     minute: "2-digit",
-    timeZone: "UTC",
-  }).format(date);
+    hourCycle: "h23",
+    timeZone: storeTimeZone,
+  }).formatToParts(new Date());
+  const read = (type: string) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  return {
+    day: read("weekday").toLowerCase() as Weekday,
+    time: `${read("hour")}:${read("minute")}`,
+  };
 }
 
 function todayHours(hours: OpeningHours | null) {
   if (!hours) {
     return null;
   }
-  const weekday = new Intl.DateTimeFormat("en-US", {
-    weekday: "long",
-    timeZone: "America/Managua",
-  })
-    .format(new Date())
-    .toLowerCase() as DayKey;
-  const current = hours[weekday];
-  if (!current) {
+  const now = nowInStore();
+  const yesterday =
+    weekdays[
+      (weekdays.indexOf(now.day) + weekdays.length - 1) % weekdays.length
+    ];
+  const lateNight = groupForDay(hours, yesterday);
+  if (lateNight && isOvernight(lateNight) && now.time < lateNight.close) {
+    return `Abierto ahora · cierra a las ${formatClock(lateNight.close)}`;
+  }
+  const today = groupForDay(hours, now.day);
+  if (!today) {
     return "Cerrado hoy";
   }
-  return `Abierto hoy · ${formatClock(current.open)} – ${formatClock(current.close)}`;
+  return `Abierto hoy · ${formatTimeRange(today)}`;
 }
 
 function contactHref(store: StoreRecord) {
@@ -81,6 +84,24 @@ function Detail({ label, value }: { label: string; value: string | null }) {
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="text-sm text-brand-ink">{value?.trim() || "Sin dato"}</dd>
     </div>
+  );
+}
+
+function OpeningHoursList({ hours }: { hours: OpeningHours }) {
+  const closed = closedDays(hours);
+  return (
+    <dl className="grid gap-2 sm:grid-cols-2">
+      {hours.map((group) => (
+        <Detail
+          key={group.days.join("-")}
+          label={formatDays(group.days)}
+          value={formatTimeRange(group)}
+        />
+      ))}
+      {closed.length > 0 ? (
+        <Detail label={formatDays(closed)} value="Cerrado" />
+      ) : null}
+    </dl>
   );
 }
 
@@ -332,22 +353,7 @@ export function StoreProfile({
             <Detail label="Correo" value={store.email} />
           </dl>
           {store.openingHours ? (
-            <dl className="grid gap-2 sm:grid-cols-2">
-              {dayLabels.map(([day, label]) => {
-                const dayHours = store.openingHours?.[day];
-                return (
-                  <Detail
-                    key={day}
-                    label={label}
-                    value={
-                      dayHours
-                        ? `${formatClock(dayHours.open)} – ${formatClock(dayHours.close)}`
-                        : "Cerrado"
-                    }
-                  />
-                );
-              })}
-            </dl>
+            <OpeningHoursList hours={store.openingHours} />
           ) : null}
         </section>
       )}

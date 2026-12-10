@@ -8,7 +8,7 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test test/http.test.ts test/roles.test.ts test/catalog-access.test.ts test/uploads.test.ts test/owner-invites.test.ts test/store-coordinates.test.ts test/auth.integration.test.ts test/catalog.integration.test.ts test/owner-onboarding.integration.test.ts test/password-reset.integration.test.ts",
+    "test": "tsx --test test/http.test.ts test/roles.test.ts test/catalog-access.test.ts test/uploads.test.ts test/owner-invites.test.ts test/store-coordinates.test.ts test/auth.integration.test.ts test/catalog.integration.test.ts test/owner-onboarding.integration.test.ts test/password-reset.integration.test.ts test/opening-hours.test.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:seed": "tsx src/db/seed.ts",

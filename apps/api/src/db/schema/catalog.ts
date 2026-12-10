@@ -22,20 +22,33 @@ export const storeStatuses = [
 
 export type StoreStatus = (typeof storeStatuses)[number];
 
-export type DayHours = {
+export const weekdays = [
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+] as const;
+
+export type Weekday = (typeof weekdays)[number];
+
+/**
+ * Days that share the same hours. Times are "HH:MM" in the store's local
+ * time. When `close` is earlier than `open`, the store closes the next day.
+ */
+export type ScheduleGroup = {
+  days: Weekday[];
   open: string;
   close: string;
 };
 
-export type OpeningHours = {
-  monday?: DayHours | null;
-  tuesday?: DayHours | null;
-  wednesday?: DayHours | null;
-  thursday?: DayHours | null;
-  friday?: DayHours | null;
-  saturday?: DayHours | null;
-  sunday?: DayHours | null;
-};
+/**
+ * A store's weekly hours. A day in no group is closed. `null` on the store
+ * means the hours were never given.
+ */
+export type OpeningHours = ScheduleGroup[];
 
 export const categories = pgTable(
   "category",

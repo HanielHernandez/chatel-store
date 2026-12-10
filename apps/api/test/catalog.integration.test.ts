@@ -114,7 +114,7 @@ type StoreBody = {
   coverImageUrl: string | null;
   latitude: number | null;
   longitude: number | null;
-  openingHours: { monday?: { open: string; close: string } } | null;
+  openingHours: { days: string[]; open: string; close: string }[] | null;
   status: string;
   ownerUserId: string;
   sortOrder: number;
@@ -143,7 +143,10 @@ function storeInput(categoryId: string, extra: Record<string, unknown> = {}) {
     categoryId,
     phone: "+505 8888 1234",
     whatsapp: "+505 8888 9999",
-    openingHours: { monday: { open: "08:00", close: "17:00" } },
+    openingHours: [
+      { days: ["friday", "monday"], open: "08:00", close: "17:00" },
+      { days: ["saturday"], open: "18:00", close: "02:00" },
+    ],
     email: `tienda-${stamp}@example.com`,
     ...extra,
   };
@@ -304,9 +307,10 @@ describe("stores and categories", {
     assert.equal(store.logoUrl, "https://example.com/logo.png");
     assert.equal(store.coverImageUrl, "https://example.com/banner.png");
     assert.equal(store.whatsapp, "+505 8888 9999");
-    assert.deepEqual(store.openingHours, {
-      monday: { open: "08:00", close: "17:00" },
-    });
+    assert.deepEqual(store.openingHours, [
+      { days: ["monday", "friday"], open: "08:00", close: "17:00" },
+      { days: ["saturday"], open: "18:00", close: "02:00" },
+    ]);
     assert.equal(store.category.id, category.id);
     assert.equal(store.sortOrder, 4);
     assert.ok(store.latitude !== null);

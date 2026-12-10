@@ -63,6 +63,15 @@ Password reset uses Better Auth's built-in endpoints. The web page `/forgot-pass
 
 `GET /api/categories` and `GET /api/stores` are public. Both accept `page`, `pageSize` (maximum 100), `sort` (`order`, `name`, `createdAt`, or `updatedAt`), and `order` (`asc` or `desc`). Stores also accept `categoryId`. A list response is `{ "data": { "items", "page", "pageSize", "total" } }`. `sort=order` sorts by each record's `sortOrder`.
 
+A store's `openingHours` is a list of day groups that share the same hours, or `null` if the store hasn't given them: `[{ "days": ["monday", "tuesday", "wednesday", "thursday", "friday"], "open": "08:00", "close": "17:00" }]`. Times are `HH:MM` in the store's local time. A day in no group is closed. A `close` earlier than `open` means the store closes the next day. The API rejects:
+
+- a group with no days or a repeated day
+- a day that appears in more than one group
+- equal opening and closing times
+- an overnight group that closes after the next day opens
+
+The API returns days in order, Monday to Sunday. Migration `0003_opening_hours_groups` converted the old per-day format.
+
 `POST /api/uploads` accepts a logo or banner image for an admin, super admin, or business owner. The file must be a JPEG, PNG, or WebP of at most 5 MB. The API stores it with the S3 client in the configured R2 bucket and returns the public URL.
 
 An admin invites a store owner with `POST /api/owner-invites`. The email contains a link to `/onboarding?token=...`. The token is signed with the invited email address and expires after 24 hours. The invited person creates a `BUSINESS_OWNER` account, then finishes the store in the same wizard through `POST /api/stores/onboarding`. After the store is saved, the owner is sent to the dashboard, where they see that store, its orders, a blank products page, and their profile. `GET /api/stores/mine` returns only the signed-in user's stores. The location step can save `latitude` and `longitude` from the map. Both may be omitted. An update that does not send coordinates leaves the saved point unchanged. Updating or deleting a store requires an admin, a super admin, or that owner user. Delete sets `deletedAt`, and those records leave the public lists. A category that still has stores cannot be deleted. New stores default to status `DRAFT`. Creating, updating, and deleting a category requires an admin or super admin.

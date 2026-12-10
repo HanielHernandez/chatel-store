@@ -2,9 +2,7 @@ import { z } from "zod";
 import type { OpeningHours, StoreStatus } from "../../db/schema/catalog.js";
 import { storeStatuses } from "../../db/schema/catalog.js";
 import { listQuerySchema } from "../../http/list-query.js";
-
-const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
-const dayHours = z.object({ open: time, close: time }).nullable();
+import { openingHoursSchema } from "./opening-hours.js";
 
 const name = z.string().trim().min(1).max(150);
 const slug = z
@@ -26,17 +24,6 @@ const email = z.email();
 const sortOrder = z.number().int().min(0).max(1_000_000);
 const ownerUserId = z.string().trim().min(1).max(128);
 const status = z.enum(storeStatuses);
-export const openingHoursSchema = z
-  .object({
-    monday: dayHours.optional(),
-    tuesday: dayHours.optional(),
-    wednesday: dayHours.optional(),
-    thursday: dayHours.optional(),
-    friday: dayHours.optional(),
-    saturday: dayHours.optional(),
-    sunday: dayHours.optional(),
-  })
-  .nullable();
 
 function coordinatesTogether(value: {
   latitude?: number | null;

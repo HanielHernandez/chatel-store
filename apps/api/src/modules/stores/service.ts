@@ -3,7 +3,6 @@ import { auth } from "../../auth/auth.js";
 import { isBusinessOwnerRole, ROLES } from "../../auth/roles.js";
 import type { AuthUser } from "../../auth/session.js";
 import { isUniqueViolation } from "../../db/postgres.js";
-import type { OpeningHours } from "../../db/schema/catalog.js";
 import { ApiError } from "../../http/errors.js";
 import type { Page } from "../../http/list-query.js";
 import { sendStoreAccountEmail } from "../../services/email/store-account.js";
@@ -314,7 +313,6 @@ export async function editStore(
 
   const saved = await updateStore(id, {
     ...input,
-    openingHours: input.openingHours as OpeningHours | null | undefined,
     updatedAt: new Date(),
   });
 

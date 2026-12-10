@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { ImageDropzone } from "@/components/image-dropzone";
+import { OpeningHoursEditor } from "@/components/opening-hours-editor";
 import { StoreLocationPicker } from "@/components/store-location-picker";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,16 +33,7 @@ import {
   type StoreStatus,
 } from "@/lib/catalog";
 import type { Coordinates } from "@/lib/coordinates";
-
-const weekDays = [
-  ["monday", "Lunes"],
-  ["tuesday", "Martes"],
-  ["wednesday", "Miércoles"],
-  ["thursday", "Jueves"],
-  ["friday", "Viernes"],
-  ["saturday", "Sábado"],
-  ["sunday", "Domingo"],
-] as const;
+import { scheduleError, toApiHours } from "@/lib/opening-hours";
 
 const statuses: { value: StoreStatus; label: string }[] = [
   { value: "DRAFT", label: "Borrador" },
@@ -69,31 +61,12 @@ function Field({
   );
 }
 
-function openingHoursFromForm(data: FormData): OpeningHours | null {
-  const hours: OpeningHours = {};
-  let any = false;
-
-  for (const [day, label] of weekDays) {
-    const open = String(data.get(`${day}-open`) ?? "").trim();
-    const close = String(data.get(`${day}-close`) ?? "").trim();
-    if (!open && !close) {
-      continue;
-    }
-    if (!open || !close) {
-      throw new Error(`Completá la apertura y el cierre de ${label}.`);
-    }
-    hours[day] = { open, close };
-    any = true;
-  }
-
-  return any ? hours : null;
-}
-
 export function StoreForm() {
   const router = useRouter();
   const [categories, setCategories] = useState<CategoryRecord[]>([]);
   const [categoryId, setCategoryId] = useState("");
   const [status, setStatus] = useState<StoreStatus>("DRAFT");
+  const [hours, setHours] = useState<OpeningHours>([]);
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
@@ -134,10 +107,14 @@ export function StoreForm() {
 
     let selectedCategory = categoryId;
     let sortOrder: number | undefined;
-    let openingHours: OpeningHours | null;
+    const hoursProblem = scheduleError(hours);
+    if (hoursProblem) {
+      setFormError(hoursProblem);
+      return;
+    }
+    const openingHours = toApiHours(hours);
 
     try {
-      openingHours = openingHoursFromForm(data);
       const rawOrder = String(data.get("sortOrder") ?? "").trim();
       if (rawOrder) {
         sortOrder = Number(rawOrder);
@@ -365,33 +342,14 @@ export function StoreForm() {
                 className={fieldClass}
               />
             </Field>
-            <fieldset className="space-y-3 md:col-span-2">
-              <legend className="text-sm font-medium text-brand-ink">
-                Horario
-              </legend>
-              <div className="grid gap-3">
-                {weekDays.map(([day, label]) => (
-                  <div
-                    key={day}
-                    className="grid grid-cols-[7rem_1fr_1fr] items-center gap-3"
-                  >
-                    <span className="text-sm text-brand-ink">{label}</span>
-                    <Input
-                      name={`${day}-open`}
-                      type="time"
-                      aria-label={`${label} abre`}
-                      className={fieldClass}
-                    />
-                    <Input
-                      name={`${day}-close`}
-                      type="time"
-                      aria-label={`${label} cierra`}
-                      className={fieldClass}
-                    />
-                  </div>
-                ))}
-              </div>
-            </fieldset>
+            <div className="md:col-span-2">
+              <OpeningHoursEditor
+                id="store-hours"
+                value={hours}
+                disabled={pending}
+                onChange={setHours}
+              />
+            </div>
             <div className="md:col-span-2">
               <Field id="store-description" label="Descripción">
                 <Textarea

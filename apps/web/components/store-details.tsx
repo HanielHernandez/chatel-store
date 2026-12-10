@@ -2,6 +2,7 @@
 
 import { ImagePlus, Save, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
+import { OpeningHoursEditor } from "@/components/opening-hours-editor";
 import { StoreLocationPicker } from "@/components/store-location-picker";
 import { StoreProfile } from "@/components/store-profile";
 import { Button } from "@/components/ui/button";
@@ -22,61 +23,17 @@ import {
   updateStore,
 } from "@/lib/catalog";
 import type { Coordinates } from "@/lib/coordinates";
+import { scheduleError, toApiHours } from "@/lib/opening-hours";
 import { type StoreImageKind, uploadStoreImage } from "@/lib/uploads";
 import { cn } from "@/lib/utils";
-
-const dayLabels = [
-  ["monday", "Lunes"],
-  ["tuesday", "Martes"],
-  ["wednesday", "Miércoles"],
-  ["thursday", "Jueves"],
-  ["friday", "Viernes"],
-  ["saturday", "Sábado"],
-  ["sunday", "Domingo"],
-] as const;
 
 const fieldClass = "h-12 rounded-xl bg-brand-cream";
 const maxImageBytes = 5 * 1024 * 1024;
 const acceptedImages = "image/jpeg,image/png,image/webp";
 
-type DayKey = (typeof dayLabels)[number][0];
-type HoursDraft = Record<DayKey, { open: string; close: string }>;
-
 function blankToNull(value: string): string | null {
   const trimmed = value.trim();
   return trimmed ? trimmed : null;
-}
-
-function hoursDraft(hours: OpeningHours | null): HoursDraft {
-  return Object.fromEntries(
-    dayLabels.map(([day]) => [
-      day,
-      {
-        open: hours?.[day]?.open ?? "",
-        close: hours?.[day]?.close ?? "",
-      },
-    ]),
-  ) as HoursDraft;
-}
-
-function openingHoursFromDraft(draft: HoursDraft): OpeningHours | null {
-  const hours: OpeningHours = {};
-  let any = false;
-
-  for (const [day, label] of dayLabels) {
-    const open = draft[day].open.trim();
-    const close = draft[day].close.trim();
-    if (!open && !close) {
-      continue;
-    }
-    if (!open || !close) {
-      throw new Error(`Completá la apertura y el cierre de ${label}.`);
-    }
-    hours[day] = { open, close };
-    any = true;
-  }
-
-  return any ? hours : null;
 }
 
 function messageFrom(caught: unknown, fallback: string) {
@@ -343,8 +300,8 @@ function StoreCard({
       ? { latitude: store.latitude, longitude: store.longitude }
       : null,
   );
-  const [hours, setHours] = useState<HoursDraft>(() =>
-    hoursDraft(store.openingHours),
+  const [hours, setHours] = useState<OpeningHours>(
+    () => store.openingHours ?? [],
   );
 
   function startEditing() {
@@ -359,7 +316,7 @@ function StoreCard({
         ? { latitude: store.latitude, longitude: store.longitude }
         : null,
     );
-    setHours(hoursDraft(store.openingHours));
+    setHours(store.openingHours ?? []);
     setError(null);
     setEditing(true);
   }
@@ -377,13 +334,12 @@ function StoreCard({
       return;
     }
 
-    let openingHours: OpeningHours | null;
-    try {
-      openingHours = openingHoursFromDraft(hours);
-    } catch (caught) {
-      setError(messageFrom(caught, "Revisá el horario."));
+    const hoursProblem = scheduleError(hours);
+    if (hoursProblem) {
+      setError(hoursProblem);
       return;
     }
+    const openingHours = toApiHours(hours);
 
     setPending(true);
     setError(null);
@@ -514,47 +470,14 @@ function StoreCard({
                 onChange={setLocation}
               />
             </div>
-            <fieldset className="space-y-3 md:col-span-2">
-              <legend className="text-sm font-medium text-brand-ink">
-                Horario
-              </legend>
-              <div className="grid gap-3">
-                {dayLabels.map(([day, label]) => (
-                  <div
-                    key={day}
-                    className="grid grid-cols-[7rem_1fr_1fr] items-center gap-3"
-                  >
-                    <span className="text-sm text-brand-ink">{label}</span>
-                    <Input
-                      type="time"
-                      aria-label={`${label} abre`}
-                      value={hours[day].open}
-                      disabled={pending}
-                      className={fieldClass}
-                      onChange={(event) =>
-                        setHours((current) => ({
-                          ...current,
-                          [day]: { ...current[day], open: event.target.value },
-                        }))
-                      }
-                    />
-                    <Input
-                      type="time"
-                      aria-label={`${label} cierra`}
-                      value={hours[day].close}
-                      disabled={pending}
-                      className={fieldClass}
-                      onChange={(event) =>
-                        setHours((current) => ({
-                          ...current,
-                          [day]: { ...current[day], close: event.target.value },
-                        }))
-                      }
-                    />
-                  </div>
-                ))}
-              </div>
-            </fieldset>
+            <div className="md:col-span-2">
+              <OpeningHoursEditor
+                id={`${store.id}-hours`}
+                value={hours}
+                disabled={pending}
+                onChange={setHours}
+              />
+            </div>
             <div className="md:col-span-2">
               <Field id={`${store.id}-description`} label="Descripción">
                 <Textarea
