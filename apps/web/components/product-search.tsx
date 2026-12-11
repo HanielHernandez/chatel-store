@@ -20,7 +20,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Slider } from "@/components/ui/slider";
 import {
   type CatalogSort,
   catalogSortLabels,
@@ -36,6 +38,8 @@ const searchParam = "q";
 const categoryParam = "category";
 const sortParam = "sort_order";
 const pageParam = "page";
+const priceMinParam = "priceMin";
+const priceMaxParam = "priceMax";
 const allValue = "all";
 
 function readPage(value: string | null): number {
@@ -61,6 +65,18 @@ function pageWindow(current: number, pages: number): (number | "gap")[] {
     window.push(page);
   }
   return window;
+}
+
+function readPriceBound(value: string | null): number | null {
+  if (!value) {
+    return null;
+  }
+  const price = Number(value);
+  return Number.isFinite(price) && price >= 0 ? price : null;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
 }
 
 function readCategory(value: string | null): string | null {
@@ -170,7 +186,10 @@ function CategoryNav({
   const label = (option: (typeof options)[number]) =>
     option.count !== null ? `${option.label} (${option.count})` : option.label;
   return (
-    <nav aria-label="Categorías de productos">
+    <div className="flex flex-col gap-2">
+      <p className="px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+        Categorías
+      </p>
       <Select
         value={selected ?? allValue}
         onValueChange={(value) =>
@@ -201,10 +220,7 @@ function CategoryNav({
           ))}
         </SelectContent>
       </Select>
-      <div className="hidden rounded-3xl border border-brand-line bg-white p-2 shadow-[0_12px_40px_rgba(38,58,53,0.06)] md:block">
-        <p className="px-3 pt-2 pb-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          Categorías
-        </p>
+      <nav aria-label="Categorías de productos" className="hidden md:block">
         <ul className="flex flex-col gap-1">
           {options.map((option) => {
             const active = option.name === selected;
@@ -237,8 +253,8 @@ function CategoryNav({
             );
           })}
         </ul>
-      </div>
-    </nav>
+      </nav>
+    </div>
   );
 }
 
@@ -310,12 +326,99 @@ function Pagination({
   );
 }
 
+function PriceSlider({
+  bounds,
+  selectedMin,
+  selectedMax,
+  onCommit,
+}: {
+  bounds: { min: number; max: number } | null;
+  selectedMin: number | null;
+  selectedMax: number | null;
+  onCommit: (price: { min: number; max: number } | null) => void;
+}) {
+  const domainMin = bounds ? Math.floor(bounds.min) : 0;
+  const domainMax = bounds ? Math.ceil(bounds.max) : 0;
+  const ranged = bounds !== null && domainMax > domainMin;
+  const valueMin = ranged
+    ? clamp(selectedMin ?? domainMin, domainMin, domainMax)
+    : domainMin;
+  const valueMax = ranged
+    ? clamp(Math.max(selectedMax ?? domainMax, valueMin), valueMin, domainMax)
+    : domainMax;
+  const boundsKey = `${domainMin}|${domainMax}|${valueMin}|${valueMax}`;
+  const [draftKey, setDraftKey] = useState(boundsKey);
+  const [draft, setDraft] = useState<[number, number] | null>(null);
+  if (draftKey !== boundsKey) {
+    setDraftKey(boundsKey);
+    setDraft(null);
+  }
+  if (!bounds) {
+    return null;
+  }
+  const shownMin = draft?.[0] ?? valueMin;
+  const shownMax = draft?.[1] ?? valueMax;
+  const amount = (value: number) => formatProductPrice(value, "NIO");
+  return (
+    <div className="flex flex-col gap-3">
+      <Separator />
+      <p
+        id="price-filter-label"
+        className="px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase"
+      >
+        Precio
+      </p>
+      {ranged ? (
+        <div className="flex flex-col gap-3 px-1">
+          <Slider
+            aria-labelledby="price-filter-label"
+            min={domainMin}
+            max={domainMax}
+            step={1}
+            value={[shownMin, shownMax]}
+            thumbLabels={["Precio mínimo", "Precio máximo"]}
+            onValueChange={(value) => {
+              const next = Array.isArray(value) ? value : [value];
+              const min = next[0];
+              const max = next[1];
+              if (min !== undefined && max !== undefined) {
+                setDraft([min, max]);
+              }
+            }}
+            onValueCommitted={(value) => {
+              const next = Array.isArray(value) ? value : [value];
+              const min = next[0];
+              const max = next[1];
+              if (min === undefined || max === undefined) {
+                return;
+              }
+              onCommit(
+                min <= domainMin && max >= domainMax ? null : { min, max },
+              );
+            }}
+          />
+          <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground tabular-nums">
+            <span>{amount(shownMin)}</span>
+            <span>{amount(shownMax)}</span>
+          </div>
+        </div>
+      ) : (
+        <p className="px-1 text-sm text-brand-ink tabular-nums">
+          {amount(bounds.min)}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Marketplace search results: product cards, a category filter and a sort. */
 export function ProductSearch() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const q = (searchParams.get(searchParam) ?? "").trim().slice(0, 200);
   const category = readCategory(searchParams.get(categoryParam));
+  const priceMin = readPriceBound(searchParams.get(priceMinParam));
+  const priceMax = readPriceBound(searchParams.get(priceMaxParam));
   const sort = readSort(searchParams.get(sortParam), q !== "");
   const page = readPage(searchParams.get(pageParam));
 
@@ -325,7 +428,7 @@ export function ProductSearch() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const filterKey = `${q}|${category ?? ""}|${sort}`;
+  const filterKey = `${q}|${category ?? ""}|${priceMin ?? ""}|${priceMax ?? ""}|${sort}`;
   const [loadedKey, setLoadedKey] = useState(filterKey);
   if (loadedKey !== filterKey) {
     setLoadedKey(filterKey);
@@ -338,10 +441,17 @@ export function ProductSearch() {
 
   function updateFilters(next: {
     category?: string | null;
+    price?: { min: number; max: number } | null;
     sort?: CatalogSort;
   }) {
     const params = new URLSearchParams(searchParams.toString());
     const nextCategory = next.category === undefined ? category : next.category;
+    const nextPrice =
+      next.price === undefined
+        ? priceMin === null && priceMax === null
+          ? null
+          : { min: priceMin, max: priceMax }
+        : next.price;
     const nextSort = next.sort ?? sort;
     const defaultSort: CatalogSort = q ? "relevance" : "name";
     if (q) {
@@ -353,6 +463,16 @@ export function ProductSearch() {
       params.set(categoryParam, nextCategory);
     } else {
       params.delete(categoryParam);
+    }
+    if (nextPrice?.min != null) {
+      params.set(priceMinParam, String(nextPrice.min));
+    } else {
+      params.delete(priceMinParam);
+    }
+    if (nextPrice?.max != null) {
+      params.set(priceMaxParam, String(nextPrice.max));
+    } else {
+      params.delete(priceMaxParam);
     }
     if (nextSort === defaultSort) {
       params.delete(sortParam);
@@ -385,6 +505,8 @@ export function ProductSearch() {
       pageSize,
       q: q || undefined,
       category: category ?? undefined,
+      priceMin: priceMin ?? undefined,
+      priceMax: priceMax ?? undefined,
       sort,
     })
       .then((result) => {
@@ -419,7 +541,7 @@ export function ProductSearch() {
     return () => {
       active = false;
     };
-  }, [q, category, sort, page]);
+  }, [q, category, priceMin, priceMax, sort, page]);
 
   function showEverything() {
     const params = new URLSearchParams();
@@ -440,18 +562,29 @@ export function ProductSearch() {
   );
 
   return (
-    <div className="grid gap-6 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-8">
+    <div className="grid gap-6 md:grid-cols-[17rem_minmax(0,1fr)] md:gap-8">
       <aside className="md:sticky md:top-24 md:self-start">
-        <CategoryNav
-          categories={categories}
-          total={facets?.total ?? null}
-          selected={category}
-          onSelect={(next) => {
-            if (next !== category) {
-              updateFilters({ category: next });
-            }
-          }}
-        />
+        <div className="flex flex-col gap-5 rounded-3xl border border-brand-line bg-white p-4 shadow-[0_12px_40px_rgba(38,58,53,0.06)]">
+          <p className="px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            Filtros
+          </p>
+          <CategoryNav
+            categories={categories}
+            total={facets?.total ?? null}
+            selected={category}
+            onSelect={(next) => {
+              if (next !== category) {
+                updateFilters({ category: next });
+              }
+            }}
+          />
+          <PriceSlider
+            bounds={facets?.price ?? null}
+            selectedMin={priceMin}
+            selectedMax={priceMax}
+            onCommit={(next) => updateFilters({ price: next })}
+          />
+        </div>
       </aside>
       <section aria-labelledby="search-heading" className="flex flex-col gap-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -511,15 +644,21 @@ export function ProductSearch() {
                 <SearchX aria-hidden="true" />
               </EmptyMedia>
               <EmptyTitle>
-                {q ? `Sin resultados para “${q}”` : "Nada en esta categoría"}
+                {q
+                  ? `Sin resultados para “${q}”`
+                  : category
+                    ? "Nada en esta categoría"
+                    : "Nada en este rango de precio"}
               </EmptyTitle>
               <EmptyDescription>
                 {q
                   ? "Revisá cómo está escrito, probá con otra palabra o buscá en todas las categorías."
-                  : "Esta categoría no tiene productos por ahora."}
+                  : category
+                    ? "Esta categoría no tiene productos por ahora."
+                    : "Mové el rango de precio o mirá todos los productos."}
               </EmptyDescription>
             </EmptyHeader>
-            {q || category ? (
+            {q || category || priceMin !== null || priceMax !== null ? (
               <EmptyContent>
                 <Button
                   type="button"

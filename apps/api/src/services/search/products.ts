@@ -180,22 +180,63 @@ export type MarketplaceSearchQuery = {
   q: string;
   /** A product category name, shared by every store that uses it. */
   categoryName?: string;
+  /** Inclusive bounds. The number ignores the currency. */
+  priceMin?: number;
+  priceMax?: number;
   sort: ProductSearchSort;
   page: number;
   pageSize: number;
 };
 
+export type MarketplaceSearchResult = ProductSearchResult & {
+  /** Lowest and highest price among the matches, ignoring the slider. */
+  priceBounds: { min: number; max: number } | null;
+};
+
+function andFilter(parts: (string | undefined)[]): string | undefined {
+  const present = parts.filter((part) => part !== undefined);
+  return present.length > 0 ? present.join(" AND ") : undefined;
+}
+
+/** Inclusive price bounds. A missing bound leaves that side open. */
+function priceSpanFilter(min?: number, max?: number): string | undefined {
+  const parts: string[] = [];
+  if (min !== undefined) {
+    parts.push(`price >= ${min}`);
+  }
+  if (max !== undefined) {
+    parts.push(`price <= ${max}`);
+  }
+  return parts.length > 0 ? parts.join(" AND ") : undefined;
+}
+
+function readPriceBounds(
+  stats: { min: number; max: number } | undefined,
+): { min: number; max: number } | null {
+  if (
+    !stats ||
+    !Number.isFinite(stats.min) ||
+    !Number.isFinite(stats.max) ||
+    stats.min > stats.max
+  ) {
+    return null;
+  }
+  return { min: stats.min, max: stats.max };
+}
+
 /**
  * Public products from every store matching `q`. Category counts ignore the
- * selected category, so the other names still show how many matches they hold.
+ * selected category, and the price bounds ignore the slider, so both filters
+ * stay usable while one of them is applied.
  */
 export async function searchProducts(
   query: MarketplaceSearchQuery,
-): Promise<ProductSearchResult> {
+): Promise<MarketplaceSearchResult> {
   const uid = indexName("products");
-  const hitsFilter = query.categoryName
+  const categoryFilter = query.categoryName
     ? `categoryName = ${filterValue(query.categoryName)}`
     : undefined;
+  const priceFilter = priceSpanFilter(query.priceMin, query.priceMax);
 
   try {
     const { results } = await searchClient.multiSearch<
@@ -206,7 +247,7 @@ export async function searchProducts(
         {
           indexUid: uid,
           q: query.q,
-          filter: hitsFilter,
+          filter: andFilter([categoryFilter, priceFilter]),
           sort: sortRules(query.sort),
           page: query.page,
           hitsPerPage: query.pageSize,
@@ -214,16 +255,27 @@ export async function searchProducts(
         {
           indexUid: uid,
           q: query.q,
+          // Category counts keep the price, so the other categories stay visible.
+          filter: priceFilter,
           facets: ["categoryName"],
+          page: 1,
+          hitsPerPage: 0,
+        },
+        {
+          indexUid: uid,
+          q: query.q,
+          // Bounds keep the category and ignore the slider, so the track stays put.
+          filter: categoryFilter,
+          facets: ["price"],
           page: 1,
           hitsPerPage: 0,
         },
       ],
     });
-    const [hits, facets] = results;
+    const [hits, categories, prices] = results;
     const categoryCounts: Record<string, number> = {};
     for (const [name, count] of Object.entries(
-      facets?.facetDistribution?.categoryName ?? {},
+      categories?.facetDistribution?.categoryName ?? {},
     )) {
       if (name) {
         categoryCounts[name] = count;
@@ -232,15 +284,22 @@ export async function searchProducts(
     return {
       hits: (hits?.hits ?? []) as ProductSearchDocument[],
       total: hits?.totalHits ?? 0,
-      allTotal: facets?.totalHits ?? 0,
+      allTotal: categories?.totalHits ?? 0,
       categoryCounts,
+      priceBounds: readPriceBounds(prices?.facetStats?.price),
     };
   } catch (error) {
     if (
       error instanceof MeilisearchApiError &&
       error.cause?.code === "index_not_found"
     ) {
-      return { hits: [], total: 0, allTotal: 0, categoryCounts: {} };
+      return {
+        hits: [],
+        total: 0,
+        allTotal: 0,
+        categoryCounts: {},
+        priceBounds: null,
+      };
     }
     throw error;
   }

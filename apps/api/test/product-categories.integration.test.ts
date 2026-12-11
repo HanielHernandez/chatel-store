@@ -621,7 +621,11 @@ describe("product categories", {
     type Result = {
       items: { id: string; name: string; storeName: string }[];
       total: number;
-      facets: { total: number; categories: Record<string, number> };
+      facets: {
+        total: number;
+        categories: Record<string, number>;
+        price: { min: number; max: number } | null;
+      };
     };
     const page = await data<Result>(
       await app.request(
@@ -635,6 +639,35 @@ describe("product categories", {
     );
     assert.equal(page.items[0]?.storeName.length > 0, true);
     assert.equal(page.facets.categories[categoryName], 1);
+    assert.deepEqual(page.facets.price, { min: 40, max: 40 });
+
+    const byPrice = await data<Result>(
+      await app.request(
+        `/api/catalog/products?q=${encodeURIComponent(stamp)}&priceMin=500`,
+      ),
+    );
+    assert.equal(byPrice.total, 0);
+    assert.deepEqual(
+      byPrice.facets.price,
+      { min: 40, max: 40 },
+      "price bounds ignore the slider",
+    );
+    assert.equal(
+      (
+        await app.request(
+          `/api/catalog/products?q=${encodeURIComponent(stamp)}&priceMin=cheap`,
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await app.request(
+          `/api/catalog/products?q=${encodeURIComponent(stamp)}&priceMin=80&priceMax=10`,
+        )
+      ).status,
+      400,
+    );
 
     const filtered = await data<Result>(
       await app.request(

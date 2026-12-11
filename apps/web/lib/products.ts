@@ -166,20 +166,28 @@ export type SearchProduct = CatalogProduct & {
   storeSlug: string;
 };
 
-/** A page of products from every store, counted per category name. */
+/** A page of products from every store, with category counts and price bounds. */
 export type SearchPage = PageResult<SearchProduct> & {
-  facets: { total: number; categories: Record<string, number> };
+  facets: {
+    total: number;
+    categories: Record<string, number>;
+    /** Lowest and highest price ignoring the slider, or null when none are priced. */
+    price: { min: number; max: number } | null;
+  };
 };
 
 /**
  * Active products from every store. `category` is the category name.
- * Without a sort, results come by relevance when searching and by name otherwise.
+ * `priceMin` and `priceMax` are inclusive. Without a sort, results come by
+ * relevance when searching and by name otherwise.
  */
 export function searchProducts(query: {
   page: number;
   pageSize: number;
   q?: string;
   category?: string;
+  priceMin?: number;
+  priceMax?: number;
   sort?: CatalogSort;
 }) {
   const params = new URLSearchParams({
@@ -191,6 +199,12 @@ export function searchProducts(query: {
   }
   if (query.category) {
     params.set("category", query.category);
+  }
+  if (query.priceMin !== undefined) {
+    params.set("priceMin", String(query.priceMin));
+  }
+  if (query.priceMax !== undefined) {
+    params.set("priceMax", String(query.priceMax));
   }
   if (query.sort) {
     params.set("sort", query.sort);

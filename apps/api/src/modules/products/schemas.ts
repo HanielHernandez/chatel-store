@@ -64,6 +64,26 @@ function queryNumber(fallback: number, max: number) {
   );
 }
 
+/** An optional price bound from a query string. */
+function queryPrice() {
+  return z.preprocess(
+    (value) => {
+      if (value === undefined || value === "") {
+        return undefined;
+      }
+      return typeof value === "string" ? Number(value) : value;
+    },
+    z
+      .number()
+      .nonnegative()
+      .max(maxPrice)
+      .refine(hasAtMostTwoDecimals, {
+        message: "Price can have at most two decimals.",
+      })
+      .optional(),
+  );
+}
+
 /**
  * A store's product list for its owner: every status unless `status` picks
  * one, newest first. `q` matches the name or SKU, ignoring case.
@@ -105,13 +125,30 @@ export type ListCatalogProductsQuery = z.infer<
  * Every store's public products. `category` is the category's name, so the
  * same name in two stores is one filter.
  */
-export const searchProductsQuerySchema = z.object({
-  page: queryNumber(1, 10_000),
-  pageSize: queryNumber(24, 100),
-  q: z.string().trim().max(200).optional(),
-  category: z.string().trim().min(1).max(200).optional(),
-  sort: z.enum(productSearchSorts).optional(),
-});
+export const searchProductsQuerySchema = z
+  .object({
+    page: queryNumber(1, 10_000),
+    pageSize: queryNumber(24, 100),
+    q: z.string().trim().max(200).optional(),
+    category: z.string().trim().min(1).max(200).optional(),
+    /**
+     * Inclusive price bounds. The number ignores the currency. A product with
+     * no price stays in the results only when neither bound is set.
+     */
+    priceMin: queryPrice(),
+    priceMax: queryPrice(),
+    sort: z.enum(productSearchSorts).optional(),
+  })
+  .refine(
+    (query) =>
+      query.priceMin === undefined ||
+      query.priceMax === undefined ||
+      query.priceMin <= query.priceMax,
+    {
+      path: ["priceMin"],
+      message: "priceMin cannot be greater than priceMax.",
+    },
+  );
 
 export type SearchProductsQuery = z.infer<typeof searchProductsQuerySchema>;
 
@@ -154,13 +191,21 @@ export type SearchProductResponse = {
   storeSlug: string;
 };
 
-/** A page of products from every store, with counts per category name. */
+/** A page of products from every store, with category counts and price bounds. */
 export type SearchPageResponse = {
   items: SearchProductResponse[];
   page: number;
   pageSize: number;
   total: number;
-  facets: { total: number; categories: Record<string, number> };
+  facets: {
+    total: number;
+    categories: Record<string, number>;
+    /**
+     * Lowest and highest price for the same search and category, ignoring the
+     * slider. Null when no match has a price.
+     */
+    price: { min: number; max: number } | null;
+  };
 };
 
 /**

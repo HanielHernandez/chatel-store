@@ -317,6 +317,8 @@ export async function searchCatalog(
     const result = await searchProducts({
       q,
       categoryName: query.category,
+      priceMin: query.priceMin,
+      priceMax: query.priceMax,
       sort: query.sort ?? (q ? "relevance" : "name"),
       page: query.page,
       pageSize: query.pageSize,
@@ -326,7 +328,11 @@ export async function searchCatalog(
       page: query.page,
       pageSize: query.pageSize,
       total: result.total,
-      facets: { total: result.allTotal, categories: result.categoryCounts },
+      facets: {
+        total: result.allTotal,
+        categories: result.categoryCounts,
+        price: result.priceBounds,
+      },
     };
   } catch (error) {
     console.error(
