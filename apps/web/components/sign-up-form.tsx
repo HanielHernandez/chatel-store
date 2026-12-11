@@ -1,18 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signUp } from "@/lib/api";
+import { callbackParam, safeCallbackPath } from "@/lib/roles";
 import { useSessionStore } from "@/lib/session";
 
 const fieldClass = "h-12 rounded-xl bg-brand-cream";
 
 export function SignUpForm() {
   const router = useRouter();
+  const callback = safeCallbackPath(useSearchParams().get(callbackParam));
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -36,7 +38,7 @@ export function SignUpForm() {
       await signUp({ name, email, password });
       // Read the session back so the role comes from the API.
       await useSessionStore.getState().loadSession();
-      router.push("/");
+      router.push(callback ?? "/");
       router.refresh();
     } catch (caught) {
       setError(
@@ -111,7 +113,11 @@ export function SignUpForm() {
       <p className="text-center text-sm text-muted-foreground">
         ¿Ya tenés cuenta?{" "}
         <Link
-          href="/login"
+          href={
+            callback
+              ? `/login?${callbackParam}=${encodeURIComponent(callback)}`
+              : "/login"
+          }
           className="text-foreground underline underline-offset-4"
         >
           Ingresá

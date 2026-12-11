@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { SignUpForm } from "@/components/sign-up-form";
 import {
   Card,
@@ -25,7 +26,9 @@ export default function RegisterPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <SignUpForm />
+          <Suspense fallback={<p className="text-center text-sm">Cargando…</p>}>
+            <SignUpForm />
+          </Suspense>
         </CardContent>
       </Card>
     </main>

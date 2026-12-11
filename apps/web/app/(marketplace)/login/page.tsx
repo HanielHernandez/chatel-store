@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { LoginForm } from "@/components/login-form";
 import {
   Card,
@@ -25,7 +26,9 @@ export default function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <LoginForm />
+          <Suspense fallback={<p className="text-center text-sm">Cargando…</p>}>
+            <LoginForm />
+          </Suspense>
         </CardContent>
       </Card>
     </main>

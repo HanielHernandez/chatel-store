@@ -6,10 +6,8 @@ import {
   Handshake,
   Mail,
   MessageCircle,
-  Minus,
   Package,
   Phone,
-  Plus,
   ShoppingCart,
   Store,
   Tag,
@@ -17,6 +15,7 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { type ComponentType, useEffect, useState } from "react";
+import { QuantityStepper } from "@/components/quantity-stepper";
 import { Badge } from "@/components/ui/badge";
 import {
   Breadcrumb,
@@ -273,63 +272,6 @@ function StoreCard({ store }: { store: PublicProduct["store"] }) {
         ) : null}
       </span>
     </Link>
-  );
-}
-const maxQuantity = 99;
-
-/** − 2 + : the number can also be typed; it stays between 1 and 99. */
-function QuantityStepper({
-  value,
-  onChange,
-  className,
-}: {
-  value: number;
-  onChange: (value: number) => void;
-  className?: string;
-}) {
-  const set = (next: number) =>
-    onChange(Math.min(maxQuantity, Math.max(1, Math.trunc(next) || 1)));
-  return (
-    <fieldset
-      className={cn(
-        "flex h-12 w-fit min-w-0 shrink-0 items-center rounded-full border border-brand-line bg-white",
-        className,
-      )}
-    >
-      <legend className="sr-only">Cantidad</legend>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-lg"
-        aria-label="Quitar uno"
-        disabled={value <= 1}
-        className="size-11 rounded-full"
-        onClick={() => set(value - 1)}
-      >
-        <Minus aria-hidden />
-      </Button>
-      <input
-        type="text"
-        inputMode="numeric"
-        pattern="[0-9]*"
-        aria-label="Cantidad"
-        value={value}
-        onChange={(event) => set(Number(event.target.value.replace(/\D/g, "")))}
-        onFocus={(event) => event.target.select()}
-        className="w-9 bg-transparent text-center text-base font-semibold text-brand-ink tabular-nums outline-none focus-visible:underline"
-      />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-lg"
-        aria-label="Agregar uno"
-        disabled={value >= maxQuantity}
-        className="size-11 rounded-full"
-        onClick={() => set(value + 1)}
-      >
-        <Plus aria-hidden />
-      </Button>
-    </fieldset>
   );
 }
 

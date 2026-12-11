@@ -1,17 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signIn } from "@/lib/api";
-import { homePathForRole } from "@/lib/roles";
+import { callbackParam, homePathForRole, safeCallbackPath } from "@/lib/roles";
 import { useSessionStore } from "@/lib/session";
 
 export function LoginForm() {
   const router = useRouter();
+  // Pages such as the cart send the visitor here and expect them back.
+  const callback = safeCallbackPath(useSearchParams().get(callbackParam));
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -27,7 +29,7 @@ export function LoginForm() {
     try {
       const user = await signIn(email, password);
       useSessionStore.getState().setUser(user);
-      router.push(homePathForRole(user.role));
+      router.push(callback ?? homePathForRole(user.role));
       router.refresh();
     } catch (caught) {
       setError(
@@ -86,7 +88,11 @@ export function LoginForm() {
       <p className="text-center text-sm text-muted-foreground">
         ¿No tenés cuenta?{" "}
         <Link
-          href="/register"
+          href={
+            callback
+              ? `/register?${callbackParam}=${encodeURIComponent(callback)}`
+              : "/register"
+          }
           className="text-foreground underline underline-offset-4"
         >
           Creá una

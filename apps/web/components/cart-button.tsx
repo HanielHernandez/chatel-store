@@ -1,9 +1,10 @@
 "use client";
 
 import { ShoppingCart } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import {
   Tooltip,
   TooltipContent,
@@ -30,10 +31,13 @@ export function CartButton() {
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button
-            size="icon-lg"
+          <Link
+            href="/cart"
             aria-label={label}
-            className="relative rounded-full"
+            className={buttonVariants({
+              size: "icon-lg",
+              className: "relative rounded-full",
+            })}
           />
         }
       >

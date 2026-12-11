@@ -97,7 +97,7 @@ export function AccountMenu() {
               Panel
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuItem>
+          <DropdownMenuItem render={<Link href="/cart" />}>
             <ShoppingCart />
             Mi carrito
           </DropdownMenuItem>

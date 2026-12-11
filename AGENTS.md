@@ -308,5 +308,7 @@ Done:
 
 - Product page `/products/<id>` (server-rendered, with title, description and Open Graph image): image gallery, name, price, category, description and the store. Catalog cards link to it. Ordering has no checkout yet: the order button opens WhatsApp with a prefilled message (8-digit numbers get the 505 prefix), else calls the store, else emails it. Data comes from the public `GET /api/catalog/products/:id`.
 
+- Cart page `/cart` (`components/cart-view.tsx`): the browser cart (`lib/cart.ts`, saved in local storage) grouped by store, with quantity, remove, store subtotals and a summary column with totals per currency. Signed in, the column shows "Crear pedido", which only shows a notice: sending orders is not built yet. Signed out, it shows a message and a login button to `/login?callbackURL=/cart`; the login and sign-up forms return to any same-site `callbackURL` (`safeCallbackPath` in `lib/roles.ts`).
+
 Next: not decided.
 

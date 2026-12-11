@@ -38,3 +38,31 @@ export const customerOrdersPath = "/dashboard/orders";
 export function homePathForRole(role: string): "/dashboard" | "/" {
   return isAdminRole(role) || isBusinessOwnerRole(role) ? "/dashboard" : "/";
 }
+
+/** The query parameter that carries where to return after signing in. */
+export const callbackParam = "callbackURL";
+
+/**
+ * A same-site path to return to after signing in, or null. Only paths that
+ * start with one "/" are accepted, so the parameter cannot send the visitor
+ * to another site ("//evil.com", "https://…", "/\evil.com").
+ */
+export function safeCallbackPath(
+  value: string | null | undefined,
+): string | null {
+  if (!value?.startsWith("/") || value.startsWith("//")) {
+    return null;
+  }
+  if (
+    value.includes("\\") ||
+    [...value].some((char) => char.charCodeAt(0) < 0x20)
+  ) {
+    return null;
+  }
+  return value;
+}
+
+/** The login page, returning to `path` once signed in. */
+export function loginPathWithCallback(path: string): string {
+  return `/login?${callbackParam}=${encodeURIComponent(path)}`;
+}
