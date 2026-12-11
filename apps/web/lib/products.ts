@@ -139,11 +139,15 @@ export type PublicProduct = {
   currency: ProductCurrency | null;
   /** Main image first. */
   images: string[];
+  avgRating: number | null;
+  reviewCount: number;
   category: { id: string; name: string } | null;
   store: {
     id: string;
     name: string;
     slug: string;
+    avgRating: number | null;
+    reviewCount: number;
     description: string | null;
     logoUrl: string | null;
     whatsapp: string | null;
@@ -186,6 +190,8 @@ export function searchProducts(query: {
   pageSize: number;
   q?: string;
   category?: string;
+  /** Only products of stores in this store category (an id). */
+  storeCategory?: string;
   priceMin?: number;
   priceMax?: number;
   sort?: CatalogSort;
@@ -199,6 +205,9 @@ export function searchProducts(query: {
   }
   if (query.category) {
     params.set("category", query.category);
+  }
+  if (query.storeCategory) {
+    params.set("storeCategory", query.storeCategory);
   }
   if (query.priceMin !== undefined) {
     params.set("priceMin", String(query.priceMin));

@@ -15,7 +15,8 @@ export async function uploadStoreImage(
   kind: ImageKind,
   file: File,
 ): Promise<{ url: string }> {
-  if (!canCreateStore(actor)) {
+  // Any signed-in user can set a profile picture; store images need a store role.
+  if (kind !== "avatar" && !canCreateStore(actor)) {
     throw new ApiError(403, "FORBIDDEN", "You cannot upload this image.");
   }
 

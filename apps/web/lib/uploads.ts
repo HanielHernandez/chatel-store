@@ -1,6 +1,6 @@
 import { apiRequest } from "@/lib/api";
 
-export type StoreImageKind = "logo" | "cover" | "product";
+export type StoreImageKind = "logo" | "cover" | "product" | "avatar";
 
 export function uploadStoreImage(kind: StoreImageKind, file: File) {
   const body = new FormData();

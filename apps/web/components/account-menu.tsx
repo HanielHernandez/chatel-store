@@ -5,10 +5,11 @@ import {
   LogOut,
   ShoppingBag,
   ShoppingCart,
+  UserRound,
 } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { UserAvatar } from "@/components/avatar-editor";
 import { buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -16,11 +17,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { avatarUrl } from "@/lib/avatar";
 import {
   canUseDashboard,
-  customerOrdersPath,
   isCustomerOnly,
+  myOrdersPath,
+  myProfilePath,
 } from "@/lib/roles";
 import { useSessionStore } from "@/lib/session";
 
@@ -77,26 +78,28 @@ export function AccountMenu() {
           aria-label={`Cuenta de ${user.name}`}
           className="size-10 overflow-hidden rounded-full bg-brand outline-none focus-visible:ring-3 focus-visible:ring-brand/30"
         >
-          <Image
-            src={avatarUrl(user.name)}
-            alt=""
-            width={40}
-            height={40}
-            className="size-10 object-cover"
+          <UserAvatar
+            name={user.name}
+            image={user.image ?? null}
+            size={40}
+            className="size-10"
           />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
-          {isCustomerOnly(user.role) ? (
-            <DropdownMenuItem render={<Link href={customerOrdersPath} />}>
-              <ShoppingBag />
-              Mis pedidos
-            </DropdownMenuItem>
-          ) : canUseDashboard(user.role) ? (
+          {!isCustomerOnly(user.role) && canUseDashboard(user.role) ? (
             <DropdownMenuItem render={<Link href="/dashboard" />}>
               <LayoutDashboard />
               Panel
             </DropdownMenuItem>
           ) : null}
+          <DropdownMenuItem render={<Link href={myProfilePath} />}>
+            <UserRound />
+            Mi perfil
+          </DropdownMenuItem>
+          <DropdownMenuItem render={<Link href={myOrdersPath} />}>
+            <ShoppingBag />
+            Mis pedidos
+          </DropdownMenuItem>
           <DropdownMenuItem render={<Link href="/cart" />}>
             <ShoppingCart />
             Mi carrito

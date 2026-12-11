@@ -1,17 +1,34 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  ilike,
+  inArray,
+  isNull,
+  or,
+} from "drizzle-orm";
 import { isAdminRole } from "../../auth/roles.js";
 import type { AuthUser } from "../../auth/session.js";
 import { db } from "../../db/client.js";
 import { isUniqueViolation } from "../../db/postgres.js";
+import { user } from "../../db/schema/auth.js";
 import { products, stores } from "../../db/schema/catalog.js";
 import {
   type OrderStatus,
+  type OrderStatusChange,
   orderItems,
   orders,
 } from "../../db/schema/orders.js";
 import { ApiError } from "../../http/errors.js";
 import type { Page } from "../../http/list-query.js";
+import {
+  sendNewOrderEmail,
+  sendOrderReceivedEmail,
+} from "../../services/email/new-order.js";
 import { canManageStore } from "../stores/access.js";
 import type {
   CreateOrderInput,
@@ -47,6 +64,23 @@ const customerMoves: Record<OrderStatus, OrderStatus[]> = {
   cancelled: [],
 };
 
+/**
+ * The saved status history. An order from before history was kept has none,
+ * so the steps it surely went through are rebuilt from its dates.
+ */
+function historyOf(row: OrderRow): OrderStatusChange[] {
+  if (row.statusHistory.length > 0) {
+    return row.statusHistory;
+  }
+  const history: OrderStatusChange[] = [
+    { status: "pending", at: row.createdAt.toISOString() },
+  ];
+  if (row.status !== "pending") {
+    history.push({ status: row.status, at: row.updatedAt.toISOString() });
+  }
+  return history;
+}
+
 /** Orders with their store and lines, in the order of `rows`. */
 async function toResponses(
   executor: Executor,
@@ -64,6 +98,9 @@ async function toResponses(
         name: stores.name,
         slug: stores.slug,
         logoUrl: stores.logoUrl,
+        phone: stores.phone,
+        email: stores.email,
+        address: stores.address,
       })
       .from(stores)
       .where(inArray(stores.id, storeIds)),
@@ -91,6 +128,7 @@ async function toResponses(
       contactPhone: row.contactPhone,
       notes: row.notes,
       store,
+      statusHistory: historyOf(row),
       items: lines
         .filter((line) => line.orderId === row.id)
         .map((line) => ({
@@ -101,6 +139,7 @@ async function toResponses(
           quantity: line.quantity,
           lineTotal: line.lineTotal,
         })),
+      archivedAt: row.archivedAt?.toISOString() ?? null,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };
@@ -132,6 +171,46 @@ async function findByIdempotencyKey(
   return row ?? null;
 }
 
+/** Emails the store owner and the customer about a new order. Never throws. */
+async function notifyOwner(
+  ownerUserId: string,
+  storeName: string,
+  order: OrderResponse,
+  customer: { name: string; email: string },
+): Promise<void> {
+  try {
+    const [owner] = await db
+      .select({ email: user.email })
+      .from(user)
+      .where(eq(user.id, ownerUserId))
+      .limit(1);
+    if (!owner) {
+      return;
+    }
+    const email = {
+      to: owner.email,
+      storeName,
+      orderId: order.id,
+      customerName: customer.name,
+      customerEmail: customer.email,
+      contactName: order.contactName,
+      contactPhone: order.contactPhone,
+      fulfillment: order.fulfillment,
+      deliveryAddress: order.deliveryAddress,
+      notes: order.notes,
+      currency: order.currency,
+      subtotal: order.subtotal,
+      items: order.items,
+    };
+    await Promise.allSettled([
+      sendNewOrderEmail(email),
+      sendOrderReceivedEmail(email),
+    ]);
+  } catch {
+    console.error(`New order email failed for order ${order.id}.`);
+  }
+}
+
 export type PlacedOrder = { order: OrderResponse; created: boolean };
 
 /**
@@ -152,9 +231,23 @@ export async function placeOrder(
   }
 
   try {
-    return await db.transaction(async (tx) => {
+    const [customer] = await db
+      .select({ name: user.name, email: user.email })
+      .from(user)
+      .where(eq(user.id, actor.id))
+      .limit(1);
+    if (!customer) {
+      throw new ApiError(401, "UNAUTHORIZED", "Sign in is required.");
+    }
+
+    const placed = await db.transaction(async (tx) => {
       const [store] = await tx
-        .select({ id: stores.id, currency: stores.currency })
+        .select({
+          id: stores.id,
+          name: stores.name,
+          currency: stores.currency,
+          ownerUserId: stores.ownerUserId,
+        })
         .from(stores)
         .where(and(eq(stores.id, input.storeId), isNull(stores.deletedAt)))
         .limit(1);
@@ -252,10 +345,11 @@ export async function placeOrder(
           fulfillment: input.fulfillment,
           deliveryAddress:
             input.fulfillment === "delivery" ? input.deliveryAddress : null,
-          contactName: input.contactName,
+          contactName: input.contactName ?? customer.name,
           contactPhone: input.contactPhone,
           notes: input.notes,
           idempotencyKey,
+          statusHistory: [{ status: "pending", at: new Date().toISOString() }],
         })
         .returning();
       if (!row) {
@@ -263,8 +357,22 @@ export async function placeOrder(
       }
       await tx.insert(orderItems).values(lines);
 
-      return { order: await toResponse(tx, row), created: true };
+      return {
+        order: await toResponse(tx, row),
+        created: true,
+        storeName: store.name,
+        ownerUserId: store.ownerUserId,
+      };
     });
+
+    // The order is committed; telling the owner must never undo it.
+    void notifyOwner(
+      placed.ownerUserId,
+      placed.storeName,
+      placed.order,
+      customer,
+    );
+    return { order: placed.order, created: true };
   } catch (error) {
     // A simultaneous submit with the same key saved its order first.
     if (isUniqueViolation(error)) {
@@ -335,13 +443,65 @@ export async function listStoreOrders(
   if (!canManageStore(actor, owner)) {
     throw new ApiError(403, "FORBIDDEN", "You cannot see this store's orders.");
   }
+  const term = query.q ? `%${query.q.replace(/[\\%_]/g, "\\$&")}%` : null;
   return listWhere(
     and(
       eq(orders.storeId, storeId),
       query.status ? eq(orders.status, query.status) : undefined,
+      query.archived ? undefined : isNull(orders.archivedAt),
+      term
+        ? or(
+            ilike(orders.contactName, term),
+            ilike(orders.contactPhone, term),
+            exists(
+              db
+                .select({ one: user.id })
+                .from(user)
+                .where(
+                  and(
+                    eq(user.id, orders.customerId),
+                    or(ilike(user.name, term), ilike(user.email, term)),
+                  ),
+                ),
+            ),
+          )
+        : undefined,
     ),
     query,
   );
+}
+
+/**
+ * Archives every completed order of a store, taking them off its board.
+ * Returns how many were archived.
+ */
+export async function archiveCompletedOrders(
+  actor: AuthUser,
+  storeId: string,
+): Promise<{ archived: number }> {
+  const owner = await managedStoreOwner(storeId);
+  if (owner === null) {
+    throw new ApiError(404, "NOT_FOUND", "Store was not found.");
+  }
+  if (!canManageStore(actor, owner)) {
+    throw new ApiError(
+      403,
+      "FORBIDDEN",
+      "You cannot change this store's orders.",
+    );
+  }
+  const rows = await db
+    .update(orders)
+    .set({ archivedAt: new Date() })
+    .where(
+      and(
+        eq(orders.storeId, storeId),
+        eq(orders.status, "completed"),
+        isNull(orders.archivedAt),
+      ),
+    )
+    .returning({ id: orders.id });
+  return { archived: rows.length };
 }
 
 type Viewer = { customer: boolean; store: boolean };
@@ -422,7 +582,14 @@ export async function updateOrderStatus(
 
     const [saved] = await tx
       .update(orders)
-      .set({ status: input.status, updatedAt: new Date() })
+      .set({
+        status: input.status,
+        statusHistory: [
+          ...historyOf(row),
+          { status: input.status, at: new Date().toISOString() },
+        ],
+        updatedAt: new Date(),
+      })
       .where(eq(orders.id, row.id))
       .returning();
     if (!saved) {

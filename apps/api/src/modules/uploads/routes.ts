@@ -15,7 +15,7 @@ function imageKind(value: unknown): ImageKind {
   throw new ApiError(
     400,
     "VALIDATION_ERROR",
-    "Elegí logo, portada o producto.",
+    "Elegí logo, portada, producto o avatar.",
   );
 }
 

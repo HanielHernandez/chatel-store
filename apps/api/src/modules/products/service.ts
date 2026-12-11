@@ -317,6 +317,7 @@ export async function searchCatalog(
     const result = await searchProducts({
       q,
       categoryName: query.category,
+      storeCategoryId: query.storeCategory,
       priceMin: query.priceMin,
       priceMax: query.priceMax,
       sort: query.sort ?? (q ? "relevance" : "name"),
@@ -397,6 +398,8 @@ export async function getPublicProduct(
     currency: product.currency,
     images:
       images.length > 0 ? images : product.imageUrl ? [product.imageUrl] : [],
+    avgRating: product.avgRating,
+    reviewCount: product.reviewCount,
     category:
       product.categoryId && categoryName
         ? { id: product.categoryId, name: categoryName }
@@ -405,6 +408,8 @@ export async function getPublicProduct(
       id: store.id,
       name: store.name,
       slug: store.slug,
+      avgRating: store.avgRating,
+      reviewCount: store.reviewCount,
       description: store.description,
       logoUrl: store.logoUrl,
       whatsapp: store.whatsapp,

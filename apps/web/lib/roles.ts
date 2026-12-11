@@ -35,6 +35,12 @@ export function canUseDashboard(role: string | null | undefined): boolean {
 
 export const customerOrdersPath = "/dashboard/orders";
 
+/** The signed-in user's own orders, inside the public site. */
+export const myOrdersPath = "/orders";
+
+/** The signed-in user's own profile, inside the public site. */
+export const myProfilePath = "/profile";
+
 export function homePathForRole(role: string): "/dashboard" | "/" {
   return isAdminRole(role) || isBusinessOwnerRole(role) ? "/dashboard" : "/";
 }

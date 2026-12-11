@@ -131,6 +131,8 @@ export const searchProductsQuerySchema = z
     pageSize: queryNumber(24, 100),
     q: z.string().trim().max(200).optional(),
     category: z.string().trim().min(1).max(200).optional(),
+    /** Only products of stores in this store category (the admin list). */
+    storeCategory: z.uuid().optional(),
     /**
      * Inclusive price bounds. The number ignores the currency. A product with
      * no price stays in the results only when neither bound is set.
@@ -220,11 +222,16 @@ export type PublicProductResponse = {
   currency: Currency | null;
   /** Image URLs, main image first. */
   images: string[];
+  /** Average stars of its reviews; null until it has one. */
+  avgRating: number | null;
+  reviewCount: number;
   category: { id: string; name: string } | null;
   store: {
     id: string;
     name: string;
     slug: string;
+    avgRating: number | null;
+    reviewCount: number;
     description: string | null;
     logoUrl: string | null;
     whatsapp: string | null;

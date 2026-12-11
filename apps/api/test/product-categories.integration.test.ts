@@ -731,12 +731,14 @@ describe("product categories", {
     assert.deepEqual(product.images, ["https://example.test/products/te.webp"]);
     assert.deepEqual(product.category, { id: shelf.id, name: "Estante" });
     assert.deepEqual(Object.keys(product.store).sort(), [
+      "avgRating",
       "description",
       "email",
       "id",
       "logoUrl",
       "name",
       "phone",
+      "reviewCount",
       "slug",
       "whatsapp",
     ]);

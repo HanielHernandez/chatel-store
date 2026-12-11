@@ -1,6 +1,13 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Package, SearchX } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Package,
+  SearchX,
+  Store,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -23,6 +30,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Slider } from "@/components/ui/slider";
+import { listCategories } from "@/lib/catalog";
 import {
   type CatalogSort,
   catalogSortLabels,
@@ -36,6 +44,7 @@ import { cn } from "@/lib/utils";
 const pageSize = 24;
 const searchParam = "q";
 const categoryParam = "category";
+const storeCategoryParam = "storeCategory";
 const sortParam = "sort_order";
 const pageParam = "page";
 const priceMinParam = "priceMin";
@@ -82,6 +91,14 @@ function clamp(value: number, min: number, max: number): number {
 function readCategory(value: string | null): string | null {
   const name = value?.trim().slice(0, 200) ?? "";
   return name || null;
+}
+
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The store category id in the URL, or null when missing or malformed. */
+function readStoreCategory(value: string | null): string | null {
+  return value && uuidPattern.test(value) ? value.toLowerCase() : null;
 }
 
 function readSort(value: string | null, searching: boolean): CatalogSort {
@@ -417,6 +434,7 @@ export function ProductSearch() {
   const searchParams = useSearchParams();
   const q = (searchParams.get(searchParam) ?? "").trim().slice(0, 200);
   const category = readCategory(searchParams.get(categoryParam));
+  const storeCategory = readStoreCategory(searchParams.get(storeCategoryParam));
   const priceMin = readPriceBound(searchParams.get(priceMinParam));
   const priceMax = readPriceBound(searchParams.get(priceMaxParam));
   const sort = readSort(searchParams.get(sortParam), q !== "");
@@ -428,12 +446,36 @@ export function ProductSearch() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const filterKey = `${q}|${category ?? ""}|${priceMin ?? ""}|${priceMax ?? ""}|${sort}`;
+  const [storeCategoryName, setStoreCategoryName] = useState<string | null>(
+    null,
+  );
+  const filterKey = `${q}|${category ?? ""}|${storeCategory ?? ""}|${priceMin ?? ""}|${priceMax ?? ""}|${sort}`;
   const [loadedKey, setLoadedKey] = useState(filterKey);
   if (loadedKey !== filterKey) {
     setLoadedKey(filterKey);
     setItems(null);
   }
+
+  // The store category's name for the heading; the id alone says nothing.
+  useEffect(() => {
+    setStoreCategoryName(null);
+    if (!storeCategory) {
+      return;
+    }
+    let active = true;
+    listCategories()
+      .then((all) => {
+        if (active) {
+          setStoreCategoryName(
+            all.find((item) => item.id === storeCategory)?.name ?? null,
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [storeCategory]);
 
   useEffect(() => {
     document.title = q ? `${q} · Productos · Chatel` : "Productos · Chatel";
@@ -505,6 +547,7 @@ export function ProductSearch() {
       pageSize,
       q: q || undefined,
       category: category ?? undefined,
+      storeCategory: storeCategory ?? undefined,
       priceMin: priceMin ?? undefined,
       priceMax: priceMax ?? undefined,
       sort,
@@ -541,7 +584,14 @@ export function ProductSearch() {
     return () => {
       active = false;
     };
-  }, [q, category, priceMin, priceMax, sort, page]);
+  }, [q, category, storeCategory, priceMin, priceMax, sort, page]);
+
+  function clearStoreCategory() {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete(storeCategoryParam);
+    params.delete(pageParam);
+    router.push(withQuery(params), { scroll: false });
+  }
 
   function showEverything() {
     const params = new URLSearchParams();
@@ -593,8 +643,24 @@ export function ProductSearch() {
               id="search-heading"
               className="truncate font-serif text-2xl text-brand-ink sm:text-3xl"
             >
-              {category ?? "Productos"}
+              {category ?? storeCategoryName ?? "Productos"}
             </h1>
+            {storeCategory ? (
+              <p className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-cream px-3 py-1 text-brand-ink ring-1 ring-brand-line">
+                  <Store aria-hidden="true" className="size-3.5 text-brand" />
+                  Tiendas de {storeCategoryName ?? "esta categoría"}
+                  <button
+                    type="button"
+                    aria-label="Quitar filtro de tiendas"
+                    onClick={clearStoreCategory}
+                    className="-mr-1 rounded-full p-0.5 hover:bg-white focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                  >
+                    <X aria-hidden="true" className="size-3.5" />
+                  </button>
+                </span>
+              </p>
+            ) : null}
             <p className="text-sm text-muted-foreground" aria-live="polite">
               {items === null
                 ? "Buscando productos…"
@@ -646,19 +712,23 @@ export function ProductSearch() {
               <EmptyTitle>
                 {q
                   ? `Sin resultados para “${q}”`
-                  : category
+                  : category || storeCategory
                     ? "Nada en esta categoría"
                     : "Nada en este rango de precio"}
               </EmptyTitle>
               <EmptyDescription>
                 {q
                   ? "Revisá cómo está escrito, probá con otra palabra o buscá en todas las categorías."
-                  : category
+                  : category || storeCategory
                     ? "Esta categoría no tiene productos por ahora."
                     : "Mové el rango de precio o mirá todos los productos."}
               </EmptyDescription>
             </EmptyHeader>
-            {q || category || priceMin !== null || priceMax !== null ? (
+            {q ||
+            category ||
+            storeCategory ||
+            priceMin !== null ||
+            priceMax !== null ? (
               <EmptyContent>
                 <Button
                   type="button"

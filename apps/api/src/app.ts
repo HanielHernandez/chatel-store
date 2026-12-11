@@ -5,11 +5,14 @@ import { auth } from "./auth/auth.js";
 import { env } from "./config/env.js";
 import { errorHandler, notFound } from "./middleware/error-handler.js";
 import { categoryRoutes } from "./modules/categories/routes.js";
+import { featuredRoutes } from "./modules/featured/routes.js";
 import { importRoutes } from "./modules/imports/routes.js";
 import { orderRoutes } from "./modules/orders/routes.js";
 import { ownerInviteRoutes } from "./modules/owner-invites/routes.js";
 import { productCategoryRoutes } from "./modules/product-categories/routes.js";
 import { catalogRoutes, productRoutes } from "./modules/products/routes.js";
+import { profileRoutes } from "./modules/profile/routes.js";
+import { reviewRoutes } from "./modules/reviews/routes.js";
 import { storeRoutes } from "./modules/stores/routes.js";
 import { systemRoutes } from "./modules/system/routes.js";
 import { uploadRoutes } from "./modules/uploads/routes.js";
@@ -24,8 +27,8 @@ app.use(
   "/api/*",
   cors({
     origin: env.WEB_ORIGIN,
-    allowHeaders: ["Content-Type", "Authorization"],
-    allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allowHeaders: ["Content-Type", "Authorization", "Idempotency-Key"],
+    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     exposeHeaders: ["set-auth-token"],
     credentials: true,
   }),
@@ -42,5 +45,8 @@ app.route("/api/uploads", uploadRoutes);
 app.route("/api/imports", importRoutes);
 app.route("/api/products", productRoutes);
 app.route("/api/catalog", catalogRoutes);
+app.route("/api/catalog/products", reviewRoutes);
 app.route("/api/orders", orderRoutes);
+app.route("/api/me", profileRoutes);
+app.route("/api/featured", featuredRoutes);
 app.route("/api/product-categories", productCategoryRoutes);

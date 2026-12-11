@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  CheckCircle2,
   Handshake,
   LogIn,
   Package,
@@ -10,10 +11,13 @@ import {
   Trash2,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { ApiRequestError } from "@/lib/api";
 import {
   type CartItem,
   type CartStoreGroup,
@@ -22,8 +26,13 @@ import {
   groupCartByStore,
   useCartStore,
 } from "@/lib/cart";
+import { createOrder, type FulfillmentKind, type Order } from "@/lib/orders";
 import { formatProductPrice } from "@/lib/products";
-import { callbackParam, loginPathWithCallback } from "@/lib/roles";
+import {
+  callbackParam,
+  loginPathWithCallback,
+  myOrdersPath,
+} from "@/lib/roles";
 import { useSessionStore } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -70,9 +79,14 @@ function TotalLines({
 export function CartView() {
   const ready = useCartHydrated();
   const items = useCartStore((state) => state.items);
+  const [placed, setPlaced] = useState<Order[] | null>(null);
 
   if (!ready) {
     return <CartSkeleton />;
+  }
+
+  if (placed) {
+    return <OrderPlaced orders={placed} />;
   }
 
   const groups = groupCartByStore(items);
@@ -109,7 +123,7 @@ export function CartView() {
               <StoreGroup key={group.storeId} group={group} />
             ))}
           </div>
-          <CartSummary groups={groups} items={items} />
+          <CartSummary groups={groups} items={items} onPlaced={setPlaced} />
         </div>
       )}
     </div>
@@ -214,9 +228,11 @@ function CartLine({ item }: { item: CartItem }) {
 function CartSummary({
   groups,
   items,
+  onPlaced,
 }: {
   groups: CartStoreGroup[];
   items: CartItem[];
+  onPlaced: (orders: Order[]) => void;
 }) {
   const { unpriced } = cartTotals(items);
 
@@ -260,7 +276,7 @@ function CartSummary({
         </p>
       ) : null}
 
-      <SummaryAction />
+      <SummaryAction groups={groups} onPlaced={onPlaced} />
 
       <p className="flex items-start gap-2.5 text-xs text-white/70">
         <Handshake aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
@@ -270,15 +286,39 @@ function CartSummary({
   );
 }
 
+/** What the order is for: a retry of the same cart reuses the same key. */
+function checkoutSignature(group: CartStoreGroup): string {
+  return `${group.storeId}:${group.items
+    .map((item) => `${item.productId}x${item.quantity}`)
+    .join(",")}`;
+}
+
+const phonePattern = /^\+?[\d\s()-]{7,30}$/;
+
 /**
- * "Crear pedido" for a signed-in visitor; otherwise a message and a login
- * button that brings them back to the cart.
+ * "Crear pedido" for a signed-in visitor, who gives a phone and how they want
+ * to receive it; otherwise a message and a login button that brings them back
+ * to the cart. The API takes one store per order, so each store in the cart
+ * gets its own order. A store whose order is saved leaves the cart; one that
+ * fails stays so the visitor can try again.
  */
-function SummaryAction() {
+function SummaryAction({
+  groups,
+  onPlaced,
+}: {
+  groups: CartStoreGroup[];
+  onPlaced: (orders: Order[]) => void;
+}) {
   const user = useSessionStore((state) => state.user);
   const status = useSessionStore((state) => state.status);
   const loadSession = useSessionStore((state) => state.loadSession);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [phone, setPhone] = useState("");
+  const [fulfillment, setFulfillment] = useState<FulfillmentKind>("pickup");
+  const [address, setAddress] = useState("");
+  const [notes, setNotes] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const keys = useRef(new Map<string, string>());
 
   useEffect(() => {
     if (useSessionStore.getState().status === "unknown") {
@@ -320,24 +360,211 @@ function SummaryAction() {
     );
   }
 
-  return (
-    <div className="flex flex-col gap-2">
-      <Button
-        type="button"
-        size="lg"
-        className="h-12 w-full rounded-full text-base"
-        // Sending the order is not built yet: the button only shows a notice.
-        onClick={() =>
-          setNotice("Muy pronto vas a poder enviar tu pedido desde aquí.")
+  async function submit() {
+    const contactPhone = phone.trim();
+    const deliveryAddress = address.trim();
+    if (!phonePattern.test(contactPhone)) {
+      setError("Escribí un teléfono válido para que la tienda te contacte.");
+      return;
+    }
+    if (fulfillment === "delivery" && !deliveryAddress) {
+      setError("Escribí la dirección de entrega.");
+      return;
+    }
+
+    setPending(true);
+    setError(null);
+    const created: Order[] = [];
+    const failed: string[] = [];
+    let lastProblem: string | null = null;
+
+    for (const group of groups) {
+      const signature = checkoutSignature(group);
+      let key = keys.current.get(signature);
+      if (!key) {
+        key = crypto.randomUUID();
+        keys.current.set(signature, key);
+      }
+      try {
+        const order = await createOrder(
+          {
+            storeId: group.storeId,
+            items: group.items.map((item) => ({
+              productId: item.productId,
+              quantity: item.quantity,
+            })),
+            fulfillment,
+            contactPhone,
+            ...(fulfillment === "delivery" ? { deliveryAddress } : {}),
+            ...(notes.trim() ? { notes: notes.trim() } : {}),
+          },
+          key,
+        );
+        created.push(order);
+        for (const item of group.items) {
+          useCartStore.getState().removeItem(item.productId);
         }
+      } catch (caught) {
+        failed.push(group.storeName);
+        lastProblem =
+          caught instanceof ApiRequestError
+            ? (caught.serverMessage ?? caught.message)
+            : "No se pudo crear el pedido.";
+      }
+    }
+
+    setPending(false);
+    if (failed.length === 0) {
+      onPlaced(created);
+      return;
+    }
+    const done =
+      created.length > 0
+        ? `Se crearon ${plural(created.length, "pedido", "pedidos")}. `
+        : "";
+    setError(
+      `${done}No se pudo crear el pedido de ${failed.join(", ")}: ${lastProblem}`,
+    );
+  }
+
+  const fieldClass = "bg-white text-brand-ink";
+
+  return (
+    <form
+      className="flex flex-col gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="checkout-phone" className="text-sm text-brand-peach">
+          Teléfono de contacto
+        </label>
+        <Input
+          id="checkout-phone"
+          type="tel"
+          autoComplete="tel"
+          value={phone}
+          maxLength={30}
+          disabled={pending}
+          className={cn("h-11 rounded-xl", fieldClass)}
+          onChange={(event) => setPhone(event.target.value)}
+        />
+        <p className="text-xs text-white/70">Pedido a nombre de {user.name}.</p>
+      </div>
+
+      <fieldset className="flex flex-col gap-2" disabled={pending}>
+        <legend className="mb-1 text-sm text-brand-peach">Recibirlo</legend>
+        {(
+          [
+            ["pickup", "Retiro en la tienda"],
+            ["delivery", "Entrega a domicilio"],
+          ] as const
+        ).map(([value, label]) => (
+          <label key={value} className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="fulfillment"
+              value={value}
+              checked={fulfillment === value}
+              onChange={() => setFulfillment(value)}
+            />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+
+      {fulfillment === "delivery" ? (
+        <div className="flex flex-col gap-1.5">
+          <label
+            htmlFor="checkout-address"
+            className="text-sm text-brand-peach"
+          >
+            Dirección de entrega
+          </label>
+          <Input
+            id="checkout-address"
+            value={address}
+            maxLength={500}
+            disabled={pending}
+            className={cn("h-11 rounded-xl", fieldClass)}
+            onChange={(event) => setAddress(event.target.value)}
+          />
+        </div>
+      ) : null}
+
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="checkout-notes" className="text-sm text-brand-peach">
+          Notas (opcional)
+        </label>
+        <Textarea
+          id="checkout-notes"
+          value={notes}
+          maxLength={1000}
+          disabled={pending}
+          className={cn("min-h-16 rounded-xl", fieldClass)}
+          onChange={(event) => setNotes(event.target.value)}
+        />
+      </div>
+
+      <Button
+        type="submit"
+        size="lg"
+        disabled={pending}
+        className="h-12 w-full rounded-full text-base"
       >
-        Crear pedido
+        {pending ? "Creando pedido…" : "Crear pedido"}
       </Button>
-      {notice ? (
-        <p role="status" className="text-center text-sm text-brand-peach">
-          {notice}
+      {error ? (
+        <p role="alert" className="text-center text-sm text-brand-peach">
+          {error}
         </p>
       ) : null}
+    </form>
+  );
+}
+
+/** Shown once every store's order is saved. */
+function OrderPlaced({ orders }: { orders: Order[] }) {
+  return (
+    <div
+      role="status"
+      className="mx-auto flex max-w-xl flex-col items-center gap-4 rounded-3xl border border-brand-line bg-white px-6 py-14 text-center"
+    >
+      <span className="flex size-14 items-center justify-center rounded-full bg-brand-cream text-brand">
+        <CheckCircle2 aria-hidden="true" className="size-7" />
+      </span>
+      <h1 className="font-serif text-3xl text-brand-ink sm:text-4xl">
+        ¡Pedido creado con éxito!
+      </h1>
+      <p className="text-sm text-muted-foreground">
+        {orders.length === 1
+          ? `Enviamos tu pedido a ${orders[0]?.store.name}.`
+          : `Enviamos ${orders.length} pedidos: ${orders.map((order) => order.store.name).join(", ")}.`}{" "}
+        Cada tienda lo revisa y te responde. Seguí el progreso en Mis pedidos.
+      </p>
+      <div className="mt-2 flex flex-wrap justify-center gap-3">
+        <Link
+          href={myOrdersPath}
+          className={buttonVariants({
+            size: "lg",
+            className: "h-11 rounded-full px-6",
+          })}
+        >
+          Ver mis pedidos
+        </Link>
+        <Link
+          href="/products"
+          className={buttonVariants({
+            variant: "outline",
+            size: "lg",
+            className: "h-11 rounded-full px-6",
+          })}
+        >
+          Seguir comprando
+        </Link>
+      </div>
     </div>
   );
 }

@@ -15,6 +15,8 @@ export type ProductSearchDocument = {
   storeId: string;
   storeName: string;
   storeSlug: string;
+  /** The admin category of the store, such as "Moda". */
+  storeCategoryId: string;
   categoryId: string | null;
   categoryName: string | null;
   name: string;
@@ -56,6 +58,7 @@ const productIndexSettings: Settings = {
   ],
   filterableAttributes: [
     "storeId",
+    "storeCategoryId",
     "categoryId",
     "categoryName",
     "currency",
@@ -180,6 +183,8 @@ export type MarketplaceSearchQuery = {
   q: string;
   /** A product category name, shared by every store that uses it. */
   categoryName?: string;
+  /** Only products of stores in this store category. */
+  storeCategoryId?: string;
   /** Inclusive bounds. The number ignores the currency. */
   priceMin?: number;
   priceMax?: number;
@@ -237,6 +242,9 @@ export async function searchProducts(
     ? `categoryName = ${filterValue(query.categoryName)}`
     : undefined;
   const priceFilter = priceSpanFilter(query.priceMin, query.priceMax);
+  const storeCategoryFilter = query.storeCategoryId
+    ? `storeCategoryId = ${filterValue(query.storeCategoryId)}`
+    : undefined;
 
   try {
     const { results } = await searchClient.multiSearch<
@@ -247,7 +255,7 @@ export async function searchProducts(
         {
           indexUid: uid,
           q: query.q,
-          filter: andFilter([categoryFilter, priceFilter]),
+          filter: andFilter([storeCategoryFilter, categoryFilter, priceFilter]),
           sort: sortRules(query.sort),
           page: query.page,
           hitsPerPage: query.pageSize,
@@ -256,7 +264,7 @@ export async function searchProducts(
           indexUid: uid,
           q: query.q,
           // Category counts keep the price, so the other categories stay visible.
-          filter: priceFilter,
+          filter: andFilter([storeCategoryFilter, priceFilter]),
           facets: ["categoryName"],
           page: 1,
           hitsPerPage: 0,
@@ -265,7 +273,7 @@ export async function searchProducts(
           indexUid: uid,
           q: query.q,
           // Bounds keep the category and ignore the slider, so the track stays put.
-          filter: categoryFilter,
+          filter: andFilter([storeCategoryFilter, categoryFilter]),
           facets: ["price"],
           page: 1,
           hitsPerPage: 0,

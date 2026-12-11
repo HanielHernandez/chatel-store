@@ -15,8 +15,17 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  type CategoryRecord,
+  listCategories,
   listMyStores,
   type OpeningHours,
   type StoreRecord,
@@ -303,8 +312,36 @@ function StoreCard({
   const [hours, setHours] = useState<OpeningHours>(
     () => store.openingHours ?? [],
   );
+  const [categoryId, setCategoryId] = useState(store.categoryId);
+  const [categories, setCategories] = useState<CategoryRecord[]>([]);
+
+  useEffect(() => {
+    if (!editing) {
+      return;
+    }
+    let active = true;
+
+    listCategories()
+      .then((items) => {
+        if (active) {
+          setCategories(items);
+        }
+      })
+      .catch((caught) => {
+        if (active) {
+          setError(
+            messageFrom(caught, "No se pudieron cargar las categorías."),
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [editing]);
 
   function startEditing() {
+    setCategoryId(store.categoryId);
     setName(store.name);
     setDescription(store.description ?? "");
     setAddress(store.address ?? "");
@@ -334,6 +371,11 @@ function StoreCard({
       return;
     }
 
+    if (!categoryId) {
+      setError("Elegí una categoría.");
+      return;
+    }
+
     const hoursProblem = scheduleError(hours);
     if (hoursProblem) {
       setError(hoursProblem);
@@ -346,6 +388,7 @@ function StoreCard({
     try {
       const saved = await updateStore(store.id, {
         name: trimmedName,
+        categoryId,
         description: blankToNull(description),
         address: blankToNull(address),
         phone: blankToNull(phone),
@@ -417,6 +460,30 @@ function StoreCard({
                 className={fieldClass}
                 onChange={(event) => setName(event.target.value)}
               />
+            </Field>
+            <Field id={`${store.id}-category`} label="Categoría">
+              <Select
+                value={categoryId || null}
+                disabled={pending}
+                onValueChange={(value) => setCategoryId(value ?? "")}
+              >
+                <SelectTrigger
+                  id={`${store.id}-category`}
+                  className={fieldClass}
+                >
+                  <SelectValue placeholder="Elegí una categoría">
+                    {categories.find((item) => item.id === categoryId)?.name ??
+                      store.category.name}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {categories.map((category) => (
+                    <SelectItem key={category.id} value={category.id}>
+                      {category.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </Field>
             <Field id={`${store.id}-phone`} label="Teléfono">
               <Input

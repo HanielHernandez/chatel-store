@@ -42,6 +42,8 @@ export type StoreRecord = {
   longitude: number | null;
   openingHours: OpeningHours | null;
   status: StoreStatus;
+  avgRating: number | null;
+  reviewCount: number;
   categoryId: string;
   category: {
     id: string;

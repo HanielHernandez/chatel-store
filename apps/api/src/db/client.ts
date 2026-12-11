@@ -5,6 +5,7 @@ import * as authSchema from "./schema/auth.js";
 import * as catalogSchema from "./schema/catalog.js";
 import * as importSchema from "./schema/imports.js";
 import * as orderSchema from "./schema/orders.js";
+import * as reviewSchema from "./schema/reviews.js";
 import * as searchSchema from "./schema/search.js";
 
 const schema = {
@@ -12,6 +13,7 @@ const schema = {
   ...catalogSchema,
   ...importSchema,
   ...orderSchema,
+  ...reviewSchema,
   ...searchSchema,
 };
 

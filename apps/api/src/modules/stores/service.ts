@@ -60,6 +60,8 @@ function toStore(row: StoreRow): StoreResponse {
     openingHours: row.openingHours,
     currency: row.currency,
     status: row.status,
+    avgRating: row.avgRating,
+    reviewCount: row.reviewCount,
     categoryId: row.categoryId,
     category: {
       id: row.categoryId,

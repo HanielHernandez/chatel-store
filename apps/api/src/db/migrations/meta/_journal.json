@@ -113,6 +113,41 @@
       "when": 1796941056083,
       "tag": "0015_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796965690257,
+      "tag": "0016_product_reviews",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797000170842,
+      "tag": "0017_order_archive",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797002328787,
+      "tag": "0018_order_status_history",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797003038188,
+      "tag": "0019_user_contact",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797004798924,
+      "tag": "0020_search_store_category",
+      "breakpoints": true
     }
   ]
 }

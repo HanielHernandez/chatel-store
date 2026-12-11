@@ -83,6 +83,7 @@ async function publicDocuments(
       storeId: products.storeId,
       storeName: stores.name,
       storeSlug: stores.slug,
+      storeCategoryId: stores.categoryId,
       categoryId: productCategories.id,
       categoryName: productCategories.name,
       name: products.name,

@@ -15,7 +15,9 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { type ComponentType, useEffect, useState } from "react";
+import { ProductReviews } from "@/components/product-reviews";
 import { QuantityStepper } from "@/components/quantity-stepper";
+import { StarRating } from "@/components/star-rating";
 import { Badge } from "@/components/ui/badge";
 import {
   Breadcrumb,
@@ -265,6 +267,7 @@ function StoreCard({ store }: { store: PublicProduct["store"] }) {
             className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5"
           />
         </span>
+        <StarRating value={store.avgRating} count={store.reviewCount} />
         {description ? (
           <span className="line-clamp-3 text-sm leading-relaxed text-muted-foreground">
             {description}
@@ -392,6 +395,7 @@ export function ProductDetails({ product }: { product: PublicProduct }) {
         <div className="flex flex-col gap-4 sm:gap-6">
           <ProductGallery images={product.images} name={product.name} />
           <StoreCard store={product.store} />
+          <ProductReviews productId={product.id} />
         </div>
 
         <div className="flex flex-col gap-6 rounded-3xl border border-brand-line bg-white p-5 shadow-[0_12px_40px_rgba(38,58,53,0.06)] sm:p-8 md:sticky md:top-24">
@@ -412,6 +416,7 @@ export function ProductDetails({ product }: { product: PublicProduct }) {
               <Store aria-hidden="true" className="size-4" />
               {product.store.name}
             </Link>
+            <StarRating value={product.avgRating} count={product.reviewCount} />
             <Price product={product} />
           </header>
 

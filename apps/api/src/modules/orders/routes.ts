@@ -10,6 +10,7 @@ import {
   updateOrderStatusSchema,
 } from "./schemas.js";
 import {
+  archiveCompletedOrders,
   getOrder,
   listMyOrders,
   listStoreOrders,
@@ -57,6 +58,18 @@ orderRoutes.get(
         c.req.valid("param").id,
         c.req.valid("query"),
       ),
+    );
+  },
+);
+
+orderRoutes.post(
+  "/stores/:id/archive-completed",
+  authenticate,
+  validate("param", idParamSchema),
+  async (c) => {
+    return ok(
+      c,
+      await archiveCompletedOrders(c.get("actor"), c.req.valid("param").id),
     );
   },
 );

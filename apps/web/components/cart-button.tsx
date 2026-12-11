@@ -36,7 +36,7 @@ export function CartButton() {
             aria-label={label}
             className={buttonVariants({
               size: "icon-lg",
-              className: "relative rounded-full",
+              className: "relative size-10 rounded-full",
             })}
           />
         }

@@ -22,7 +22,7 @@ pnpm dev
 
 `pnpm db:up` starts PostgreSQL 19 and Meilisearch 1.59 and waits until both are healthy. `pnpm db:down` stops them. Data stays in the `postgres_data` and `meilisearch_data` Docker volumes. Meilisearch listens on `127.0.0.1:7700` with a local-only master key. The database is published on port 5433 so it does not collide with another Postgres already using 5432.
 
-`pnpm db:migrate` applies the Drizzle migrations, including the Better Auth tables. `pnpm db:seed` creates the local super admin when that email does not already exist.
+`pnpm db:migrate` applies the Drizzle migrations, including the Better Auth tables. `pnpm db:seed` creates the local super admin when that email does not already exist, and adds the base store categories (Moda, Belleza, Hogar, Papelería, Alimentos, Tecnología, Servicios) that are missing.
 
 | App        | URL                          |
 | ---------- | ---------------------------- |
@@ -42,7 +42,7 @@ Run one app with `pnpm dev:web` or `pnpm dev:api`.
 | `pnpm db:up`          | Start local PostgreSQL and Meilisearch         |
 | `pnpm db:down`        | Stop local PostgreSQL and Meilisearch          |
 | `pnpm db:migrate`     | Apply database migrations                      |
-| `pnpm db:seed`        | Create the local super admin                   |
+| `pnpm db:seed`        | Seed super admin and store categories                |
 | `pnpm search:reindex` | Rebuild the product search index from Postgres |
 | `pnpm build`          | Build both apps                                |
 | `pnpm start`          | Run the production builds                      |
@@ -111,6 +111,7 @@ Uploading and processing are separate steps: nothing is read until the user asks
   - `GET /api/stores/:id/catalog/products` searches it through Meilisearch (see Search below). It accepts `page`, `pageSize` (default 24, maximum 100), `q` (up to 200 characters, typo-tolerant, matching name, category, SKU, description and store name), `categoryId`, and `sort`: `relevance` (the default with `q`), `name` (the default without), `newest`, `updated`, `price_asc` or `price_desc`. Price sorts compare the number and ignore the currency. Each item has only `id`, `name`, `price`, `currency`, `imageUrl` and `categoryId`. The response adds `facets`: `total`, the matches in every category, and `categories`, the matches per category id, both for the same `q` without the category filter. If Meilisearch cannot be reached, it answers `503 SEARCH_UNAVAILABLE`.
   - `GET /api/catalog/products` searches every store's public products through Meilisearch. It accepts the same `page`, `pageSize`, `q` and `sort` as a store catalog. `category` is a category name, so two stores that use the same name share one filter. `priceMin` and `priceMax` are inclusive bounds on the stored number and ignore the currency; a product with no price stays in the results only when neither is set. Each item adds `categoryName`, `storeName` and `storeSlug`. `facets.categories` counts matches per category name, ignoring the selected category but keeping the price bounds. `facets.price` is `{ min, max }` for the same search and category, ignoring the slider, or `null` when no match has a price. An unknown `sort`, a bound that is not a price, or a `priceMin` above `priceMax` answers `400`.
   - `GET /api/catalog/products/suggest?q=` returns `{ items }` with at most 10 of those matches, for a search box preview. `q` is required.
+  - Reviews: `GET /api/catalog/products/:id/reviews` (public) takes `page`, `pageSize` (default 10, maximum 50) and `sort`: `recent` (the default), `highest` or `lowest`, and returns the page with `total`, `avgRating` and a star `distribution`. `GET` and `PUT /api/catalog/products/:id/reviews/me` need a session: `GET` says whether the user can review (`canReview`, `reason` `ORDER_REQUIRED`) and returns their review; `PUT` saves `{ rating: 1-5, comment? }`, creating the review (`201`) or replacing the user's earlier one (`200`). Only a customer with a `completed` order that includes the product can review it; anyone else gets `403 ORDER_REQUIRED`. In the same transaction the product's `avg_rating` and `review_count` are recalculated, and so are its store's, as the average of all reviews of the store's products. Public product and store responses include `avgRating` (null until a first review) and `reviewCount`.
   - `GET /api/catalog/products/:id` is one product's public page: `id`, `name`, `description`, `price`, `currency`, `images` (main image first), `category` (`id`, `name`) or `null`, and `store` with the contact details a visitor orders through (`id`, `name`, `slug`, `logoUrl`, `whatsapp`, `phone`, `email`). A draft, archived or deleted product, or one of a deleted store, answers `404`, the same as a missing one.
   - `GET /api/stores/:id/catalog/categories` lists, from Postgres, the store's categories that have active products, with `productCount`, in their display order.
 - `POST /api/imports/:id/confirm` takes `{ "itemIds"?: string[] }`. Without `itemIds`, it confirms every item not marked `skip`.

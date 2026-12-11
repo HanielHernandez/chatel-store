@@ -3,6 +3,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   numeric,
   pgTable,
   text,
@@ -27,6 +28,9 @@ export const orderStatuses = [
 ] as const;
 
 export type OrderStatus = (typeof orderStatuses)[number];
+
+/** One step of an order's life: the status it moved to and when (ISO time). */
+export type OrderStatusChange = { status: OrderStatus; at: string };
 
 export const fulfillmentKinds = ["pickup", "delivery"] as const;
 
@@ -63,6 +67,13 @@ export const orders = pgTable(
     contactName: varchar("contact_name", { length: 120 }).notNull(),
     contactPhone: varchar("contact_phone", { length: 30 }).notNull(),
     notes: text("notes"),
+    /** Every status the order has had, oldest first, starting with pending. */
+    statusHistory: jsonb("status_history")
+      .$type<OrderStatusChange[]>()
+      .notNull()
+      .default(sql`'[]'::jsonb`),
+    /** Set when the store archives a finished order; it leaves the board. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
     /** The client's key for this checkout, so a retried submit returns the same order. */
     idempotencyKey: varchar("idempotency_key", { length: 100 }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
@@ -79,6 +90,7 @@ export const orders = pgTable(
       table.idempotencyKey,
     ),
     index("orders_store_created_idx").on(table.storeId, table.createdAt),
+    index("orders_store_status_idx").on(table.storeId, table.status),
     index("orders_customer_created_idx").on(table.customerId, table.createdAt),
     check(
       "orders_status_check",

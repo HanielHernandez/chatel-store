@@ -4,6 +4,7 @@ import {
   type FulfillmentKind,
   fulfillmentKinds,
   type OrderStatus,
+  type OrderStatusChange,
   orderStatuses,
 } from "../../db/schema/orders.js";
 
@@ -39,7 +40,8 @@ export const createOrderSchema = z
       .max(maxOrderItems),
     fulfillment: z.enum(fulfillmentKinds),
     deliveryAddress: optionalText(500),
-    contactName: z.string().trim().min(1).max(120),
+    /** Defaults to the signed-in user's account name. */
+    contactName: z.string().trim().min(1).max(120).optional(),
     contactPhone: z
       .string()
       .trim()
@@ -83,6 +85,13 @@ export const listOrdersQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
   status: z.enum(orderStatuses).optional(),
+  /** Store board only: matches the client's name, phone or email. */
+  q: z.string().trim().max(100).optional(),
+  /** Store board only: include archived orders. They are hidden by default. */
+  archived: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
 });
 
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
@@ -113,8 +122,19 @@ export type OrderResponse = {
   contactName: string;
   contactPhone: string;
   notes: string | null;
-  store: { id: string; name: string; slug: string; logoUrl: string | null };
+  store: {
+    id: string;
+    name: string;
+    slug: string;
+    logoUrl: string | null;
+    phone: string | null;
+    email: string;
+    address: string | null;
+  };
+  /** Oldest first. Orders from before history was kept get what is known. */
+  statusHistory: OrderStatusChange[];
   items: OrderItemResponse[];
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
 };

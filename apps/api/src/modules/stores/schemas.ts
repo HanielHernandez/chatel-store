@@ -135,6 +135,9 @@ export type StoreResponse = {
   openingHours: OpeningHours | null;
   currency: Currency;
   status: StoreStatus;
+  /** Average stars of its products' reviews; null until it has one. */
+  avgRating: number | null;
+  reviewCount: number;
   categoryId: string;
   category: {
     id: string;

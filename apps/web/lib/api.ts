@@ -138,6 +138,7 @@ export type SessionUser = {
   name: string;
   email: string;
   role: string;
+  image?: string | null;
 };
 
 function readUser(payload: unknown): SessionUser | null {
@@ -150,7 +151,7 @@ function readUser(payload: unknown): SessionUser | null {
     record.user && typeof record.user === "object"
       ? (record.user as Record<string, unknown>)
       : record;
-  const { id, name, email, role } = source;
+  const { id, name, email, role, image } = source;
 
   if (
     typeof id !== "string" ||
@@ -166,6 +167,7 @@ function readUser(payload: unknown): SessionUser | null {
     name,
     email,
     role: typeof role === "string" ? role : "",
+    image: typeof image === "string" ? image : null,
   };
 }
 

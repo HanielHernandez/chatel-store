@@ -100,6 +100,13 @@ export const stores = pgTable(
       .$type<StoreStatus>()
       .notNull()
       .default("DRAFT"),
+    /** Average of the stars of its reviews; null until it has one. */
+    avgRating: numeric("avg_rating", {
+      precision: 3,
+      scale: 2,
+      mode: "number",
+    }),
+    reviewCount: integer("review_count").default(0).notNull(),
     categoryId: text("category_id")
       .notNull()
       .references(() => categories.id, { onDelete: "restrict" }),
@@ -201,6 +208,13 @@ export const products = pgTable(
     categoryId: text("category_id").references(() => productCategories.id, {
       onDelete: "set null",
     }),
+    /** Average of the stars of its reviews; null until it has one. */
+    avgRating: numeric("avg_rating", {
+      precision: 3,
+      scale: 2,
+      mode: "number",
+    }),
+    reviewCount: integer("review_count").default(0).notNull(),
     imageUrl: text("image_url"),
     status: varchar("status", { length: 20 })
       .$type<ProductStatus>()

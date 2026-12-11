@@ -8,6 +8,7 @@ export default defineConfig({
     "./src/db/schema/catalog.ts",
     "./src/db/schema/imports.ts",
     "./src/db/schema/orders.ts",
+    "./src/db/schema/reviews.ts",
     "./src/db/schema/search.ts",
   ],
   out: "./src/db/migrations",

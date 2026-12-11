@@ -48,6 +48,8 @@ export type StoreRow = {
   openingHours: OpeningHours | null;
   currency: Currency;
   status: StoreStatus;
+  avgRating: number | null;
+  reviewCount: number;
   categoryId: string;
   categoryName: string;
   ownerUserId: string;
@@ -73,6 +75,8 @@ const selection = {
   openingHours: stores.openingHours,
   currency: stores.currency,
   status: stores.status,
+  avgRating: stores.avgRating,
+  reviewCount: stores.reviewCount,
   categoryId: stores.categoryId,
   categoryName: categories.name,
   ownerUserId: stores.ownerUserId,

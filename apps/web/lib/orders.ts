@@ -1,0 +1,171 @@
+import { apiRequest } from "@/lib/api";
+import type { ProductCurrency } from "@/lib/products";
+
+export type OrderStatus =
+  | "pending"
+  | "accepted"
+  | "ready"
+  | "completed"
+  | "rejected"
+  | "cancelled";
+
+export type FulfillmentKind = "pickup" | "delivery";
+
+export type Order = {
+  id: string;
+  status: OrderStatus;
+  currency: ProductCurrency;
+  subtotal: number;
+  fulfillment: FulfillmentKind;
+  deliveryAddress: string | null;
+  contactName: string;
+  contactPhone: string;
+  notes: string | null;
+  store: {
+    id: string;
+    name: string;
+    slug: string;
+    logoUrl: string | null;
+    phone: string | null;
+    email: string;
+    address: string | null;
+  };
+  /** Every status the order has had, oldest first. */
+  statusHistory: { status: OrderStatus; at: string }[];
+  items: {
+    productId: string | null;
+    name: string;
+    imageUrl: string | null;
+    unitPrice: number;
+    quantity: number;
+    lineTotal: number;
+  }[];
+  createdAt: string;
+  archivedAt: string | null;
+  updatedAt: string;
+};
+
+export type OrderPage = {
+  items: Order[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+
+export const orderStatusLabels: Record<OrderStatus, string> = {
+  pending: "Pendiente",
+  accepted: "Aceptado",
+  ready: "Listo",
+  completed: "Completado",
+  rejected: "Rechazado",
+  cancelled: "Cancelado",
+};
+
+/** What each status means for the customer, shown in a tooltip. */
+export const orderStatusDescriptions: Record<OrderStatus, string> = {
+  pending: "Enviaste el pedido. Esperamos que la tienda lo acepte.",
+  accepted: "La tienda aceptó tu pedido y lo está preparando.",
+  ready: "Tu pedido está listo para retirar o recibir.",
+  completed: "Pedido entregado. ¡Ya podés reseñar los productos!",
+  rejected: "La tienda no pudo atender este pedido.",
+  cancelled: "Cancelaste este pedido.",
+};
+
+export const orderStatusClass: Record<OrderStatus, string> = {
+  pending: "bg-amber-100 text-amber-900",
+  accepted: "bg-sky-100 text-sky-900",
+  ready: "bg-emerald-100 text-emerald-900",
+  completed: "bg-brand text-white",
+  rejected: "bg-red-100 text-red-900",
+  cancelled: "bg-muted text-muted-foreground",
+};
+
+export type CreateOrderInput = {
+  storeId: string;
+  items: { productId: string; quantity: number }[];
+  fulfillment: FulfillmentKind;
+  deliveryAddress?: string;
+  contactName?: string;
+  contactPhone: string;
+  notes?: string;
+};
+
+/** The key makes a retried submit return the first order instead of a copy. */
+export function createOrder(input: CreateOrderInput, idempotencyKey: string) {
+  return apiRequest<Order>("/api/orders", {
+    method: "POST",
+    headers: { "idempotency-key": idempotencyKey },
+    body: JSON.stringify(input),
+  });
+}
+
+export function listMyOrders(page: number, pageSize = 10) {
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+  });
+  return apiRequest<OrderPage>(`/api/orders?${params}`);
+}
+
+export function getOrder(orderId: string) {
+  return apiRequest<Order>(`/api/orders/${encodeURIComponent(orderId)}`);
+}
+
+export function cancelOrder(orderId: string) {
+  return apiRequest<Order>(
+    `/api/orders/${encodeURIComponent(orderId)}/status`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ status: "cancelled" }),
+    },
+  );
+}
+
+export type StoreOrdersQuery = {
+  status?: OrderStatus;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+};
+
+/** One page of a store's orders (archived ones excluded), optionally by status or client. */
+export function listStoreOrders(storeId: string, query: StoreOrdersQuery) {
+  const params = new URLSearchParams({
+    page: String(query.page ?? 1),
+    pageSize: String(query.pageSize ?? 20),
+  });
+  if (query.status) {
+    params.set("status", query.status);
+  }
+  if (query.q?.trim()) {
+    params.set("q", query.q.trim());
+  }
+  return apiRequest<OrderPage>(
+    `/api/orders/stores/${encodeURIComponent(storeId)}?${params}`,
+  );
+}
+
+export function updateOrderStatus(orderId: string, status: OrderStatus) {
+  return apiRequest<Order>(
+    `/api/orders/${encodeURIComponent(orderId)}/status`,
+    { method: "PATCH", body: JSON.stringify({ status }) },
+  );
+}
+
+/** Takes every completed order off the store's board. */
+export function archiveCompletedOrders(storeId: string) {
+  return apiRequest<{ archived: number }>(
+    `/api/orders/stores/${encodeURIComponent(storeId)}/archive-completed`,
+    { method: "POST" },
+  );
+}
+
+/** The moves a store can make from each status; mirrors the API. */
+export const storeOrderMoves: Record<OrderStatus, OrderStatus[]> = {
+  pending: ["accepted", "rejected"],
+  accepted: ["ready", "completed"],
+  ready: ["completed"],
+  completed: [],
+  rejected: [],
+  cancelled: [],
+};

@@ -1,6 +1,6 @@
 export const maxImageBytes = 5 * 1024 * 1024;
 
-export const imageKinds = ["logo", "cover", "product"] as const;
+export const imageKinds = ["logo", "cover", "product", "avatar"] as const;
 
 export type ImageKind = (typeof imageKinds)[number];
 
@@ -54,9 +54,15 @@ export function imageObjectKey(
   if (kind === "product") {
     return `${productImagePrefix}${id}.${extension}`;
   }
+  if (kind === "avatar") {
+    return `${avatarImagePrefix}${id}.${extension}`;
+  }
   const folder = kind === "logo" ? "logos" : "covers";
   return `stores/${folder}/${id}.${extension}`;
 }
+
+/** Where profile pictures are stored; a profile only accepts URLs under it. */
+export const avatarImagePrefix = "avatars/";
 
 /** Where product images are stored; a product only accepts URLs under it. */
 export const productImagePrefix = "products/";
