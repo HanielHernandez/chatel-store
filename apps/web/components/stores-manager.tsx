@@ -2,39 +2,53 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import {
+  type Column,
+  DataTable,
+  Pagination,
+} from "@/components/dashboard/data-table";
+import { allValue, FilterPills } from "@/components/dashboard/filters";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { InviteOwnerDialog } from "@/components/invite-owner-dialog";
+import {
+  type StoreStatusChange,
+  StoreStatusDialog,
+  StoreStatusMenu,
+} from "@/components/store-status-actions";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import {
   listStores,
   type PageResult,
   type StoreListQuery,
   type StoreRecord,
+  type StoreStatus,
 } from "@/lib/catalog";
 
 const pageSize = 10;
 
-const statusLabels: Record<string, string> = {
+const statusLabels: Record<StoreStatus, string> = {
   DRAFT: "Borrador",
   ACTIVE: "Activa",
   SUSPENDED: "Suspendida",
   CLOSED: "Cerrada",
 };
+
+const statusTone: Record<StoreStatus, string> = {
+  DRAFT: "border-amber-200 bg-amber-50 text-amber-900",
+  ACTIVE: "border-emerald-200 bg-emerald-50 text-emerald-800",
+  SUSPENDED: "border-red-200 bg-red-50 text-red-800",
+  CLOSED: "border-border bg-muted text-muted-foreground",
+};
+
+type StatusFilter = StoreStatus | typeof allValue;
+
+const statusOptions: { value: StatusFilter; label: string }[] = [
+  { value: allValue, label: "Todas" },
+  { value: "DRAFT", label: "Borradores" },
+  { value: "ACTIVE", label: "Activas" },
+  { value: "SUSPENDED", label: "Suspendidas" },
+  { value: "CLOSED", label: "Cerradas" },
+];
 
 export function StoresManager() {
   const [list, setList] = useState<PageResult<StoreRecord> | null>(null);
@@ -44,11 +58,23 @@ export function StoresManager() {
   const [sort, setSort] = useState<StoreListQuery["sort"]>("order");
   const [order, setOrder] = useState<StoreListQuery["order"]>("asc");
 
+  const [status, setStatus] = useState<StatusFilter>(allValue);
+  const [change, setChange] = useState<StoreStatusChange | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  // reloadKey re-runs this after a store is approved or suspended.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reloadKey only re-runs the effect.
   useEffect(() => {
     let active = true;
     setLoading(true);
 
-    listStores({ page, pageSize, sort, order })
+    listStores({
+      page,
+      pageSize,
+      sort,
+      order,
+      status: status === allValue ? undefined : status,
+    })
       .then((result) => {
         if (!active) {
           return;
@@ -77,7 +103,7 @@ export function StoresManager() {
     return () => {
       active = false;
     };
-  }, [order, page, sort]);
+  }, [order, page, sort, status, reloadKey]);
 
   function toggleSort(next: "name" | "order") {
     setPage(1);
@@ -89,154 +115,141 @@ export function StoresManager() {
     setOrder("asc");
   }
 
-  const total = list?.total ?? 0;
-  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
-  const to = Math.min(page * pageSize, total);
+  const columns: Column<StoreRecord>[] = [
+    {
+      id: "name",
+      header: "Tienda",
+      sort: {
+        direction: sort === "name" ? order : null,
+        onToggle: () => toggleSort("name"),
+      },
+      cell: (store) => (
+        <div className="max-w-64">
+          {store.status === "ACTIVE" || store.status === "SUSPENDED" ? (
+            <Link
+              href={`/stores/${store.slug}`}
+              className="block truncate font-medium text-brand-ink underline-offset-4 hover:underline"
+            >
+              {store.name}
+            </Link>
+          ) : (
+            <p className="truncate font-medium text-brand-ink">{store.name}</p>
+          )}
+          <p className="truncate text-xs text-muted-foreground">
+            {store.description}
+          </p>
+        </div>
+      ),
+    },
+    {
+      id: "category",
+      header: "Categoría",
+      cell: (store) => store.category.name,
+    },
+    {
+      id: "status",
+      header: "Estado",
+      cell: (store) => (
+        <div className="space-y-1">
+          <Badge variant="outline" className={statusTone[store.status]}>
+            {statusLabels[store.status]}
+          </Badge>
+          {store.statusReason ? (
+            <p className="max-w-52 text-xs whitespace-normal text-muted-foreground">
+              {store.statusReason}
+            </p>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      id: "contact",
+      header: "Contacto",
+      cell: (store) => (
+        <div>
+          <p>{store.email}</p>
+          <p className="text-xs text-muted-foreground">{store.phone}</p>
+        </div>
+      ),
+    },
+    {
+      id: "address",
+      header: "Dirección",
+      className: "min-w-48 whitespace-normal",
+      cell: (store) => store.address ?? "—",
+    },
+    {
+      id: "order",
+      header: "Orden",
+      className: "text-right tabular-nums",
+      sort: {
+        direction: sort === "order" ? order : null,
+        onToggle: () => toggleSort("order"),
+      },
+      cell: (store) => store.sortOrder,
+    },
+    {
+      id: "actions",
+      header: "Acciones",
+      hideHeader: true,
+      className: "w-14 text-right",
+      cell: (store) => (
+        <StoreStatusMenu store={store} onPick={(next) => setChange(next)} />
+      ),
+    },
+  ];
 
   return (
     <section className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-serif text-4xl">Tiendas</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Invitá a un dueño para que cree su tienda.
-          </p>
-        </div>
-        <InviteOwnerDialog />
-      </div>
-
-      <Card className="border-brand-line">
-        <CardHeader>
-          <CardTitle>Listado</CardTitle>
-          <CardDescription>
-            {loading && !list
-              ? "Cargando tiendas…"
-              : `${from}–${to} de ${total}`}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {listError ? (
-            <p role="alert" className="mb-4 text-sm text-destructive">
-              {listError}
-            </p>
-          ) : null}
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead
-                  aria-sort={sort === "name" ? sortState(order) : "none"}
-                >
-                  <SortButton
-                    label="Tienda"
-                    active={sort === "name"}
-                    order={order}
-                    onClick={() => toggleSort("name")}
-                  />
-                </TableHead>
-                <TableHead>Categoría</TableHead>
-                <TableHead>Estado</TableHead>
-                <TableHead>Teléfono</TableHead>
-                <TableHead>Correo</TableHead>
-                <TableHead>Dirección</TableHead>
-                <TableHead
-                  aria-sort={sort === "order" ? sortState(order) : "none"}
-                >
-                  <SortButton
-                    label="Orden"
-                    active={sort === "order"}
-                    order={order}
-                    onClick={() => toggleSort("order")}
-                  />
-                </TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {list && list.items.length > 0 ? (
-                list.items.map((store) => (
-                  <TableRow key={store.id}>
-                    <TableCell className="whitespace-normal">
-                      <Link
-                        href={`/stores/${store.slug}`}
-                        className="font-medium hover:text-brand"
-                      >
-                        {store.name}
-                      </Link>
-                      <p className="max-w-xs truncate text-muted-foreground">
-                        {store.description}
-                      </p>
-                    </TableCell>
-                    <TableCell>{store.category.name}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline">
-                        {statusLabels[store.status] ?? store.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{store.phone}</TableCell>
-                    <TableCell>{store.email}</TableCell>
-                    <TableCell className="max-w-56 whitespace-normal">
-                      {store.address}
-                    </TableCell>
-                    <TableCell>{store.sortOrder}</TableCell>
-                  </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={7} className="h-24 text-center">
-                    {loading ? "Cargando tiendas…" : "Todavía no hay tiendas."}
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-          <div className="mt-4 flex items-center justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={page <= 1 || loading}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-            >
-              Anterior
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={loading || page * pageSize >= total}
-              onClick={() => setPage((current) => current + 1)}
-            >
-              Siguiente
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-    </section>
-  );
-}
-
-function sortState(order: "asc" | "desc"): "ascending" | "descending" {
-  return order === "asc" ? "ascending" : "descending";
-}
-
-function SortButton({
-  label,
-  active,
-  order,
-  onClick,
-}: {
-  label: string;
-  active: boolean;
-  order: "asc" | "desc";
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="inline-flex items-center gap-1 font-medium"
-      onClick={onClick}
-    >
-      {label}
-      {active ? (
-        <span aria-hidden="true">{order === "asc" ? "↑" : "↓"}</span>
+      <PageHeader
+        title="Tiendas"
+        description="Invitá a un dueño para que cree y publique su tienda."
+        actions={<InviteOwnerDialog />}
+      />
+      <FilterPills
+        label="Estado"
+        value={status}
+        options={statusOptions}
+        onChange={(value) => {
+          setStatus(value);
+          setPage(1);
+        }}
+      />
+      {listError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {listError}
+        </p>
       ) : null}
-    </button>
+      <DataTable
+        label="Tiendas"
+        columns={columns}
+        rows={list?.items ?? null}
+        rowKey={(store) => store.id}
+        loading={loading}
+        empty={
+          status === allValue
+            ? "Todavía no hay tiendas."
+            : "Ninguna tienda tiene este estado."
+        }
+      />
+      {list ? (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={list.total}
+          noun={{ one: "tienda", many: "tiendas" }}
+          disabled={loading}
+          onPage={setPage}
+        />
+      ) : null}
+      <StoreStatusDialog
+        change={change}
+        onClose={() => setChange(null)}
+        onSaved={() => {
+          setChange(null);
+          setReloadKey((key) => key + 1);
+        }}
+      />
+    </section>
   );
 }

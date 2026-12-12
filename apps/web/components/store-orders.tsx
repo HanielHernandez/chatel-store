@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AdminOrders } from "@/components/admin-orders";
 import { CustomerOrders } from "@/components/customer-orders";
-import { DashboardPlaceholder } from "@/components/dashboard-placeholder";
+import { PageHeader } from "@/components/dashboard/page-header";
+import { StoreFilter } from "@/components/dashboard/store-filter";
 import { OrderBoard } from "@/components/order-board";
 import { listMyStores, type StoreRecord } from "@/lib/catalog";
 import { isAdminRole, isCustomerOnly } from "@/lib/roles";
@@ -50,22 +52,15 @@ export function StoreOrders() {
   }
 
   if (admin) {
-    return (
-      <DashboardPlaceholder
-        title="Pedidos"
-        description="Acá vas a seguir los pedidos que confirman las tiendas."
-      />
-    );
+    return <AdminOrders />;
   }
 
   return (
     <section className="space-y-4">
-      <div>
-        <h1 className="font-serif text-4xl">Pedidos</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Arrastrá cada pedido a su siguiente etapa o usá los botones.
-        </p>
-      </div>
+      <PageHeader
+        title="Pedidos"
+        description="Arrastrá cada pedido a su siguiente etapa o usá los botones."
+      />
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -74,19 +69,12 @@ export function StoreOrders() {
       {stores === null && !error ? (
         <p className="text-sm text-muted-foreground">Cargando…</p>
       ) : null}
-      {stores && stores.length > 1 ? (
-        <select
-          aria-label="Tienda"
-          value={selected?.id}
-          onChange={(event) => setStoreId(event.target.value)}
-          className="h-10 rounded-full border border-input bg-white px-4 text-sm"
-        >
-          {stores.map((store) => (
-            <option key={store.id} value={store.id}>
-              {store.name}
-            </option>
-          ))}
-        </select>
+      {stores && stores.length > 1 && selected ? (
+        <StoreFilter
+          stores={stores}
+          value={selected.id}
+          onChange={setStoreId}
+        />
       ) : null}
       {stores && stores.length === 0 ? (
         <p className="text-sm text-muted-foreground">

@@ -137,7 +137,7 @@ Imports are processed by `createImportJobHandler` (`src/modules/imports/process.
    - A SKU repeated in the file makes the later item invalid.
 4. The items are saved in chunks of 100 in one transaction, and the job moves to `review` with `total_items`.
 
-A failure the API may recover from (rate limit, overload, server error, storage or database trouble) puts the job back to `queued`. It is retried after about 30 seconds, then 60, for up to 3 attempts. Any other failure, or the third attempt, sets the job to `failed` with a message for the owner in `error`. Claiming a job records `claimed_at` (migration `0022`). A job still `processing` 16 minutes after its claim was cut off (a Worker consumer runs for at most 15), so a later delivery may take it over. In Node, jobs left `queued` or `processing` are queued again when the API starts; on Cloudflare a cron does it every 10 minutes. Processing a job again replaces its items, so it never duplicates them.
+A failure the API may recover from (rate limit, overload, server error, storage or database trouble) puts the job back to `queued`. It is retried after about 30 seconds, then 60, for up to 3 attempts. Any other failure, or the third attempt, sets the job to `failed` with a message for the owner in `error`. Claiming a job records `claimed_at` (migration `0023`). A job still `processing` 16 minutes after its claim was cut off (a Worker consumer runs for at most 15), so a later delivery may take it over. In Node, jobs left `queued` or `processing` are queued again when the API starts; on Cloudflare a cron does it every 10 minutes. Processing a job again replaces its items, so it never duplicates them.
 
 ### Import queue
 
@@ -160,6 +160,20 @@ To deploy: create the queues (`wrangler queues create chatel-imports` and `chate
 An admin invites a store owner with `POST /api/owner-invites`. The email contains a link to `/onboarding?token=...`. The token is signed with the invited email address and expires after 24 hours. The invited person creates a `BUSINESS_OWNER` account, then finishes the store in the same wizard through `POST /api/stores/onboarding`. After the store is saved, the owner is sent to the dashboard, where they see that store, its orders, a blank products page, and their profile. `GET /api/stores/mine` returns only the signed-in user's stores. The location step can save `latitude` and `longitude` from the map. Both may be omitted. An update that does not send coordinates leaves the saved point unchanged. Updating or deleting a store requires an admin, a super admin, or that owner user. Delete sets `deletedAt`, and those records leave the public lists. A category that still has stores cannot be deleted. New stores default to status `DRAFT`. Creating, updating, and deleting a category requires an admin or super admin.
 
 Successful JSON responses use `{ "data": ... }`. Errors use `{ "error": { "code", "message" } }`. Better Auth keeps its own response shape on `/api/auth/*`. The API allows the web origin to call `/api/*` with credentials.
+
+## Admin views
+
+- `GET /api/products` (admin or super admin) lists the products of every store that is not deleted, with `storeName`. It takes the same parameters as a store's list, plus `storeId`.
+- `GET /api/orders/admin` (admin or super admin) lists the orders of every store, archived ones included. It accepts `page`, `pageSize` (maximum 50), `status`, `storeId`, and `q` to search the client's name, phone or email.
+- `GET /api/users` (super admin only) lists accounts with the stores each one owns. It accepts `page`, `pageSize` (maximum 100), `role`, and `q` to search the name or email. Roles and blocking use Better Auth's `/api/auth/admin/set-role`, `ban-user` and `unban-user`.
+
+## Store approval and suspension
+
+Only `ACTIVE` stores are public: their page, products, search results, featured lists and new orders. A new store is a `DRAFT` until its owner publishes it.
+
+- `PATCH /api/stores/:id/status` takes `{"status":"ACTIVE"}` to publish or reactivate, or `{"status":"SUSPENDED","reason":"..."}` to suspend. The reason is public. A store's owner can only publish their own draft; everything else needs an admin or super admin. `PATCH /api/stores/:id` no longer changes the status.
+- `GET /api/stores/slug/:slug` answers `403` `STORE_SUSPENDED` with `details.name` and `details.reason` for a suspended store, and `404` for a draft or closed one.
+- `GET /api/stores` returns only active stores, except to admins, who can filter with `status`.
 
 ## Search
 

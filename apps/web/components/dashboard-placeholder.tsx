@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/dashboard/page-header";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -15,7 +16,7 @@ export function DashboardPlaceholder({
 }) {
   return (
     <section className="space-y-4">
-      <h1 className="font-serif text-4xl">{title}</h1>
+      <PageHeader title={title} />
       <Card className="max-w-xl border-brand-line">
         <CardHeader>
           <Badge variant="secondary" className="w-fit">

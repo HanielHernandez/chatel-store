@@ -327,6 +327,15 @@ describe("stores and categories", {
     assert.equal(account.role, ROLES.BUSINESS_OWNER);
     assert.equal(store.ownerUserId, account.id);
 
+    // A draft is public only after an admin approves it.
+    const approved = await send(
+      `/api/stores/${store.id}/status`,
+      "PATCH",
+      adminCookie,
+      { status: "ACTIVE" },
+    );
+    assert.equal(approved.status, 200);
+
     const listed = await send(
       `/api/stores?categoryId=${category.id}&sort=order&order=asc`,
       "GET",
@@ -409,6 +418,7 @@ describe("stores and categories", {
     const page = await send(
       `/api/stores?categoryId=${category.id}&page=1&pageSize=1&sort=order&order=asc`,
       "GET",
+      adminCookie,
     );
     const pageBody = (await page.json()) as ListBody<StoreBody>;
     assert.equal(pageBody.data.total, 2);
@@ -418,6 +428,7 @@ describe("stores and categories", {
     const nextPage = await send(
       `/api/stores?categoryId=${category.id}&page=2&pageSize=1&sort=order&order=asc`,
       "GET",
+      adminCookie,
     );
     const nextBody = (await nextPage.json()) as ListBody<StoreBody>;
     assert.equal(nextBody.data.items[0]?.id, extra.id);
@@ -447,6 +458,7 @@ describe("stores and categories", {
     const afterDelete = (await send(
       `/api/stores?categoryId=${category.id}`,
       "GET",
+      adminCookie,
     ).then((response) => response.json())) as ListBody<StoreBody>;
     assert.equal(afterDelete.data.total, 1);
     assert.equal(afterDelete.data.items[0]?.id, extra.id);

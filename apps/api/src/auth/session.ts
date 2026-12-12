@@ -31,6 +31,18 @@ export async function requireUser(c: Context): Promise<AuthUser> {
   };
 }
 
+/** The signed-in user on a route anyone may call, or null. */
+export async function optionalUser(c: Context): Promise<AuthUser | null> {
+  try {
+    return await requireUser(c);
+  } catch (error) {
+    if (error instanceof ApiError) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 export const authenticate = createMiddleware<{
   Variables: { actor: AuthUser };
 }>(async (c, next) => {

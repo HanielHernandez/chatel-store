@@ -4,6 +4,7 @@ import { idParamSchema } from "../../http/list-query.js";
 import { ok } from "../../http/respond.js";
 import { validate } from "../../http/validate.js";
 import {
+  listAllProductsQuerySchema,
   searchProductsQuerySchema,
   suggestProductsQuerySchema,
   updateProductSchema,
@@ -12,6 +13,7 @@ import {
   deleteProduct,
   getProduct,
   getPublicProduct,
+  listAllProducts,
   searchCatalog,
   suggestCatalog,
   updateProduct,
@@ -52,6 +54,16 @@ catalogRoutes.get(
  * under the store: `GET` and `POST /api/stores/:id/products`.
  */
 export const productRoutes = new Hono();
+
+// Admins only: every store's products.
+productRoutes.get(
+  "/",
+  authenticate,
+  validate("query", listAllProductsQuerySchema),
+  async (c) => {
+    return ok(c, await listAllProducts(c.get("actor"), c.req.valid("query")));
+  },
+);
 
 productRoutes.get(
   "/:id",

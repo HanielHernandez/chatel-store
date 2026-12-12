@@ -4,6 +4,7 @@ import { Lock, MapPin, Pencil, Phone, User } from "lucide-react";
 import Link from "next/link";
 import { type ComponentType, type FormEvent, useEffect, useState } from "react";
 import { AvatarEditor } from "@/components/avatar-editor";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -278,12 +279,10 @@ export function MyProfile({ roleLabel }: { roleLabel?: string }) {
 
   return (
     <section className="space-y-6">
-      <div>
-        <h1 className="font-serif text-4xl">Mi perfil</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Tus datos de contacto. Los usamos para completar tus pedidos.
-        </p>
-      </div>
+      <PageHeader
+        title="Mi perfil"
+        description="Tus datos de contacto. Los usamos para completar tus pedidos."
+      />
 
       {!profile && !error ? (
         <Skeleton className="h-72 w-full rounded-3xl" />

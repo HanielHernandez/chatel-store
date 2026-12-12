@@ -16,6 +16,7 @@ import { reviewRoutes } from "./modules/reviews/routes.js";
 import { storeRoutes } from "./modules/stores/routes.js";
 import { systemRoutes } from "./modules/system/routes.js";
 import { uploadRoutes } from "./modules/uploads/routes.js";
+import { userRoutes } from "./modules/users/routes.js";
 
 export const app = new Hono();
 
@@ -48,5 +49,6 @@ app.route("/api/catalog", catalogRoutes);
 app.route("/api/catalog/products", reviewRoutes);
 app.route("/api/orders", orderRoutes);
 app.route("/api/me", profileRoutes);
+app.route("/api/users", userRoutes);
 app.route("/api/featured", featuredRoutes);
 app.route("/api/product-categories", productCategoryRoutes);

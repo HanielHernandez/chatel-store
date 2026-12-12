@@ -32,6 +32,7 @@ import {
 import { canManageStore } from "../stores/access.js";
 import type {
   CreateOrderInput,
+  ListAllOrdersQuery,
   ListOrdersQuery,
   OrderResponse,
   UpdateOrderStatusInput,
@@ -249,7 +250,13 @@ export async function placeOrder(
           ownerUserId: stores.ownerUserId,
         })
         .from(stores)
-        .where(and(eq(stores.id, input.storeId), isNull(stores.deletedAt)))
+        .where(
+          and(
+            eq(stores.id, input.storeId),
+            eq(stores.status, "ACTIVE"),
+            isNull(stores.deletedAt),
+          ),
+        )
         .limit(1);
       if (!store) {
         throw new ApiError(404, "NOT_FOUND", "Esta tienda no está disponible.");
@@ -387,7 +394,7 @@ export async function placeOrder(
 
 async function listWhere(
   where: ReturnType<typeof and>,
-  query: ListOrdersQuery,
+  query: Pick<ListOrdersQuery, "page" | "pageSize">,
 ): Promise<Page<OrderResponse>> {
   const [rows, [total]] = await Promise.all([
     db
@@ -430,6 +437,47 @@ async function managedStoreOwner(storeId: string): Promise<string | null> {
   return store?.ownerUserId ?? null;
 }
 
+/** Matches the client's name, phone or email. */
+function matchesClient(q: string | undefined) {
+  if (!q) {
+    return undefined;
+  }
+  const term = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+  return or(
+    ilike(orders.contactName, term),
+    ilike(orders.contactPhone, term),
+    exists(
+      db
+        .select({ one: user.id })
+        .from(user)
+        .where(
+          and(
+            eq(user.id, orders.customerId),
+            or(ilike(user.name, term), ilike(user.email, term)),
+          ),
+        ),
+    ),
+  );
+}
+
+/** Orders of every store, newest first, archived ones included, for admins. */
+export async function listAllOrders(
+  actor: AuthUser,
+  query: ListAllOrdersQuery,
+): Promise<Page<OrderResponse>> {
+  if (!isAdminRole(actor.role)) {
+    throw new ApiError(403, "FORBIDDEN", "Only admins can see every order.");
+  }
+  return listWhere(
+    and(
+      query.storeId ? eq(orders.storeId, query.storeId) : undefined,
+      query.status ? eq(orders.status, query.status) : undefined,
+      matchesClient(query.q),
+    ),
+    query,
+  );
+}
+
 /** A store's orders, newest first, for its owner or an admin. */
 export async function listStoreOrders(
   actor: AuthUser,
@@ -443,29 +491,12 @@ export async function listStoreOrders(
   if (!canManageStore(actor, owner)) {
     throw new ApiError(403, "FORBIDDEN", "You cannot see this store's orders.");
   }
-  const term = query.q ? `%${query.q.replace(/[\\%_]/g, "\\$&")}%` : null;
   return listWhere(
     and(
       eq(orders.storeId, storeId),
       query.status ? eq(orders.status, query.status) : undefined,
       query.archived ? undefined : isNull(orders.archivedAt),
-      term
-        ? or(
-            ilike(orders.contactName, term),
-            ilike(orders.contactPhone, term),
-            exists(
-              db
-                .select({ one: user.id })
-                .from(user)
-                .where(
-                  and(
-                    eq(user.id, orders.customerId),
-                    or(ilike(user.name, term), ilike(user.email, term)),
-                  ),
-                ),
-            ),
-          )
-        : undefined,
+      matchesClient(query.q),
     ),
     query,
   );

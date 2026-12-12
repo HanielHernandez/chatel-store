@@ -100,6 +100,8 @@ export const stores = pgTable(
       .$type<StoreStatus>()
       .notNull()
       .default("DRAFT"),
+    /** Why an admin suspended it, shown to the public; null otherwise. */
+    statusReason: text("status_reason"),
     /** Average of the stars of its reviews; null until it has one. */
     avgRating: numeric("avg_rating", {
       precision: 3,

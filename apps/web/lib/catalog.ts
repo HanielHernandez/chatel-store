@@ -42,6 +42,8 @@ export type StoreRecord = {
   longitude: number | null;
   openingHours: OpeningHours | null;
   status: StoreStatus;
+  /** Why it is suspended; null otherwise. */
+  statusReason: string | null;
   avgRating: number | null;
   reviewCount: number;
   categoryId: string;
@@ -68,6 +70,8 @@ export type StoreListQuery = {
   pageSize: number;
   sort: "order" | "name" | "createdAt" | "updatedAt";
   order: "asc" | "desc";
+  /** Admins only; everyone else always gets active stores. */
+  status?: StoreStatus;
 };
 
 export type CreateStoreInput = {
@@ -105,8 +109,43 @@ export function listStores(query: StoreListQuery) {
     sort: query.sort,
     order: query.order,
   });
+  if (query.status) {
+    params.set("status", query.status);
+  }
 
   return apiRequest<PageResult<StoreRecord>>(`/api/stores?${params}`);
+}
+
+/** Every store, by name, for admin filters. */
+export async function listAllStores(): Promise<StoreRecord[]> {
+  const items: StoreRecord[] = [];
+  let page = 1;
+  let total = 0;
+
+  do {
+    const result = await listStores({
+      page,
+      pageSize: 100,
+      sort: "name",
+      order: "asc",
+    });
+    total = result.total;
+    items.push(...result.items);
+    page += 1;
+  } while (items.length < total && page <= 20);
+
+  return items;
+}
+
+/** Approves or reactivates a store, or suspends it with a public reason. */
+export function setStoreStatus(
+  id: string,
+  change: { status: "ACTIVE" } | { status: "SUSPENDED"; reason: string },
+) {
+  return apiRequest<StoreRecord>(`/api/stores/${id}/status`, {
+    method: "PATCH",
+    body: JSON.stringify(change),
+  });
 }
 
 export async function listCategories(): Promise<CategoryRecord[]> {

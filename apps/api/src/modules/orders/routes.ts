@@ -6,12 +6,14 @@ import { validate } from "../../http/validate.js";
 import {
   createOrderSchema,
   idempotencyHeaderSchema,
+  listAllOrdersQuerySchema,
   listOrdersQuerySchema,
   updateOrderStatusSchema,
 } from "./schemas.js";
 import {
   archiveCompletedOrders,
   getOrder,
+  listAllOrders,
   listMyOrders,
   listStoreOrders,
   placeOrder,
@@ -42,6 +44,16 @@ orderRoutes.get(
   validate("query", listOrdersQuerySchema),
   async (c) => {
     return ok(c, await listMyOrders(c.get("actor"), c.req.valid("query")));
+  },
+);
+
+// Before "/:id", which would take "admin" as an order id.
+orderRoutes.get(
+  "/admin",
+  authenticate,
+  validate("query", listAllOrdersQuerySchema),
+  async (c) => {
+    return ok(c, await listAllOrders(c.get("actor"), c.req.valid("query")));
   },
 );
 

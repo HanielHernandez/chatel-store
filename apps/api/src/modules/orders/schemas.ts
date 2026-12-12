@@ -96,6 +96,13 @@ export const listOrdersQuerySchema = z.object({
 
 export type ListOrdersQuery = z.infer<typeof listOrdersQuerySchema>;
 
+/** Every store's orders, for admins; `storeId` narrows them to one. */
+export const listAllOrdersQuerySchema = listOrdersQuerySchema
+  .pick({ page: true, pageSize: true, status: true, q: true })
+  .extend({ storeId: z.uuid().optional() });
+
+export type ListAllOrdersQuery = z.infer<typeof listAllOrdersQuerySchema>;
+
 /** The statuses a store can move an order to; a customer can only cancel. */
 export const updateOrderStatusSchema = z.object({
   status: z.enum(["accepted", "ready", "completed", "rejected", "cancelled"]),

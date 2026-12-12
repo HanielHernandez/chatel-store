@@ -159,8 +159,15 @@
     {
       "idx": 22,
       "version": "7",
-      "when": 1797048829244,
-      "tag": "0022_import_jobs_claimed_at",
+      "when": 1797049718773,
+      "tag": "0022_store_status_reason",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797051033573,
+      "tag": "0023_import_jobs_claimed_at",
       "breakpoints": true
     }
   ]

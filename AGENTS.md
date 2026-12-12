@@ -268,7 +268,7 @@ Done:
   - Spreadsheets go to private storage behind `PrivateFileStorage` (`services/file-storage/private.ts`): local disk in development, a private R2 bucket in production.
   - Images are uploaded by the browser straight to the private R2 bucket with a signed URL (`POST /api/imports/image-uploads`), then checked by `POST /api/imports/:id/upload-complete`. R2 is required for images even locally.
   - Uploading does not process: a job waits as `uploaded` until `POST /api/imports/:id/process` (statuses `uploading` and `uploaded`, migration `0009`). The same endpoint requeues a failed job.
-  - Jobs go to `ImportQueue` (`modules/imports/queue.ts`). The Node server runs the handler in the same process; the Cloudflare Worker entry (`src/worker.ts`, `wrangler.jsonc`, requested by the owner) sends jobs to Cloudflare Queues and consumes them with the same handler, with a dead letter queue and a 10-minute cron for stale jobs. The `queued` row is the durable record; `claimed_at` (migration `0022`) lets a delivery take over a job whose consumer died.
+  - Jobs go to `ImportQueue` (`modules/imports/queue.ts`). The Node server runs the handler in the same process; the Cloudflare Worker entry (`src/worker.ts`, `wrangler.jsonc`, requested by the owner) sends jobs to Cloudflare Queues and consumes them with the same handler, with a dead letter queue and a 10-minute cron for stale jobs. The `queued` row is the durable record; `claimed_at` (migration `0023`) lets a delivery take over a job whose consumer died.
   - In the Worker, `db` (`db/client.ts`) is a per-invocation connection through `withDatabase`, and private files use the `IMPORTS_BUCKET` R2 binding.
   - The limit of 20 imports per user per 24 hours is counted in Postgres under a per-user advisory lock.
 
@@ -310,5 +310,10 @@ Done:
 - Product page `/products/<id>` (server-rendered, with title, description and Open Graph image): image gallery, name, price, category, description and the store. Catalog cards link to it. Ordering has no checkout yet: the order button opens WhatsApp with a prefilled message (8-digit numbers get the 505 prefix), else calls the store, else emails it. Data comes from the public `GET /api/catalog/products/:id`.
 
 - Cart page `/cart` (`components/cart-view.tsx`): the browser cart (`lib/cart.ts`, saved in local storage) grouped by store, with quantity, remove, store subtotals and a summary column with totals per currency. Signed in, the column shows "Crear pedido", which only shows a notice: sending orders is not built yet. Signed out, it shows a message and a login button to `/login?callbackURL=/cart`; the login and sign-up forms return to any same-site `callbackURL` (`safeCallbackPath` in `lib/roles.ts`).
+
+- Admin dashboard views: `/dashboard/users` (super admin only: search, role filter, change role, block), and for admins `/dashboard/orders` and `/dashboard/products` across all stores with a store filter (see the README). Owners keep the order board.
+  - Dashboard views share `apps/web/components/dashboard/`: `PageHeader`, `DataTable` and `Pagination`, the filter controls, `StoreFilter` and `usePagedList`. Build new dashboard lists from these.
+
+- Store publishing and suspension (migration `0022_store_status_reason`, see the README): only `ACTIVE` stores are public, and an owner publishes their own draft from the dashboard, and only admins suspend or reactivate, from `/dashboard/stores`. New public queries over stores or their products must filter by `status = 'ACTIVE'`; search does it in `refresh_product_search`.
 
 Next: not decided.

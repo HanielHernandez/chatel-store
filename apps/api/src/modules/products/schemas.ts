@@ -100,6 +100,13 @@ export type ListStoreProductsQuery = z.infer<
   typeof listStoreProductsQuerySchema
 >;
 
+/** Every store's products, for admins; `storeId` narrows them to one. */
+export const listAllProductsQuerySchema = listStoreProductsQuerySchema.extend({
+  storeId: z.uuid().optional(),
+});
+
+export type ListAllProductsQuery = z.infer<typeof listAllProductsQuerySchema>;
+
 /**
  * A store's public catalog: its active products, by name, optionally of
  * one category.
@@ -265,6 +272,9 @@ export type ProductResponse = {
   createdAt: string;
   updatedAt: string;
 };
+
+/** A product in the admin list, with the store that sells it. */
+export type AdminProductResponse = ProductResponse & { storeName: string };
 
 /** A product with its images in order; the first is the main image. */
 export type ProductDetailResponse = ProductResponse & { images: string[] };

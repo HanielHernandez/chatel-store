@@ -48,6 +48,7 @@ export type StoreRow = {
   openingHours: OpeningHours | null;
   currency: Currency;
   status: StoreStatus;
+  statusReason: string | null;
   avgRating: number | null;
   reviewCount: number;
   categoryId: string;
@@ -75,6 +76,7 @@ const selection = {
   openingHours: stores.openingHours,
   currency: stores.currency,
   status: stores.status,
+  statusReason: stores.statusReason,
   avgRating: stores.avgRating,
   reviewCount: stores.reviewCount,
   categoryId: stores.categoryId,
@@ -86,8 +88,12 @@ const selection = {
   deletedAt: stores.deletedAt,
 };
 
-function storeFilters(categoryId?: string) {
+function storeFilters(categoryId?: string, status?: StoreStatus) {
   const filters = [isNull(stores.deletedAt)];
+
+  if (status) {
+    filters.push(eq(stores.status, status));
+  }
 
   if (categoryId) {
     filters.push(eq(stores.categoryId, categoryId));
@@ -100,7 +106,7 @@ export async function listStores(query: ListStoresQuery): Promise<{
   items: StoreRow[];
   total: number;
 }> {
-  const where = storeFilters(query.categoryId);
+  const where = storeFilters(query.categoryId, query.status);
   const [rows, totals] = await Promise.all([
     db
       .select(selection)
@@ -261,6 +267,27 @@ export async function hasPricesInOtherCurrency(
   return row !== undefined;
 }
 
+/**
+ * Makes a draft store public. The status is checked in the same statement, so
+ * a store suspended a moment ago is never reactivated. False if it was not a
+ * draft.
+ */
+export async function publishDraftStore(id: string): Promise<boolean> {
+  const rows = await db
+    .update(stores)
+    .set({ status: "ACTIVE", updatedAt: new Date() })
+    .where(
+      and(
+        eq(stores.id, id),
+        eq(stores.status, "DRAFT"),
+        isNull(stores.deletedAt),
+      ),
+    )
+    .returning({ id: stores.id });
+
+  return rows.length > 0;
+}
+
 export async function updateStore(
   id: string,
   values: Partial<{
@@ -278,6 +305,7 @@ export async function updateStore(
     openingHours: OpeningHours | null;
     currency: Currency;
     status: StoreStatus;
+    statusReason: string | null;
     categoryId: string;
     ownerUserId: string;
     sortOrder: number;

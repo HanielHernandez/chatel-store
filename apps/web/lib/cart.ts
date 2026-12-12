@@ -19,7 +19,9 @@ export type CartItem = {
 
 type CartState = {
   items: CartItem[];
-  addItem: (item: Omit<CartItem, "quantity">, quantity: number) => void;
+  /** False, leaving the cart as it was, when it holds another store's products. */
+  addItem: (item: Omit<CartItem, "quantity">, quantity: number) => boolean;
+  clear: () => void;
   setQuantity: (productId: string, quantity: number) => void;
   removeItem: (productId: string) => void;
 };
@@ -32,9 +34,13 @@ function clampQuantity(quantity: number): number {
 
 export const useCartStore = create<CartState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       items: [],
       addItem: (item, quantity) => {
+        // A cart is one order, and an order belongs to one store.
+        if (otherCartStore(get().items, item.storeId)) {
+          return false;
+        }
         const amount = clampQuantity(quantity);
         set((state) => {
           const existing = state.items.find(
@@ -55,7 +61,9 @@ export const useCartStore = create<CartState>()(
             ),
           };
         });
+        return true;
       },
+      clear: () => set({ items: [] }),
       setQuantity: (productId, quantity) => {
         const amount = clampQuantity(quantity);
         set((state) => ({
@@ -75,6 +83,24 @@ export const useCartStore = create<CartState>()(
     { name: "chatel-cart" },
   ),
 );
+
+// Another tab changed the cart (it placed the order, say): read it again, so
+// this tab does not show, or save back, what is no longer there.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === useCartStore.persist.getOptions().name) {
+      void useCartStore.persist.rehydrate();
+    }
+  });
+}
+
+/** The name of a store in the cart other than `storeId`, or null. */
+export function otherCartStore(
+  items: CartItem[],
+  storeId: string,
+): string | null {
+  return items.find((item) => item.storeId !== storeId)?.storeName ?? null;
+}
 
 export function cartItemCount(items: CartItem[]): number {
   return items.reduce((total, item) => total + item.quantity, 0);

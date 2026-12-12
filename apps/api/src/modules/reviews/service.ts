@@ -29,14 +29,14 @@ function toReview(row: ReviewRow): ReviewResponse {
   };
 }
 
-/** A product anyone can see: active, undeleted, in a store that is not deleted. */
+/** A product anyone can see: active, undeleted, in an active store. */
 async function publicProduct(productId: string) {
   const product = await findProduct(productId);
   const store =
     product?.status === "ACTIVE"
       ? await findActiveStore(product.storeId)
       : null;
-  if (!product || !store) {
+  if (!product || store?.status !== "ACTIVE") {
     throw new ApiError(404, "NOT_FOUND", "Product was not found.");
   }
   return product;
