@@ -31,7 +31,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { avatarUrl } from "@/lib/avatar";
-import { useCartStore } from "@/lib/cart";
+import { otherCartStore, useCartStore } from "@/lib/cart";
 import { formatProductPrice, type PublicProduct } from "@/lib/products";
 import { cn } from "@/lib/utils";
 
@@ -288,10 +288,18 @@ function AddToCartButton({
   className?: string;
 }) {
   const addItem = useCartStore((state) => state.addItem);
+  const items = useCartStore((state) => state.items);
   const [notice, setNotice] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  // The saved cart is read in the browser, after the server's render.
+  useEffect(() => {
+    setReady(useCartStore.persist.hasHydrated());
+    return useCartStore.persist.onFinishHydration(() => setReady(true));
+  }, []);
+  const blockedBy = ready ? otherCartStore(items, product.store.id) : null;
 
   function add() {
-    addItem(
+    const added = addItem(
       {
         productId: product.id,
         name: product.name,
@@ -304,6 +312,10 @@ function AddToCartButton({
       },
       quantity,
     );
+    if (!added) {
+      setNotice(null);
+      return;
+    }
     setNotice(
       quantity === 1
         ? "Se agregó 1 al carrito."
@@ -318,11 +330,20 @@ function AddToCartButton({
         size="lg"
         className="h-12 w-full rounded-full px-6 text-base"
         onClick={add}
+        disabled={blockedBy !== null}
       >
         <ShoppingCart aria-hidden data-icon="inline-start" />
         Agregar al carrito
       </Button>
-      {notice ? (
+      {blockedBy ? (
+        <p role="status" className="text-center text-sm text-brand-ink">
+          Tu carrito tiene productos de {blockedBy}. Creá ese pedido o{" "}
+          <Link href="/cart" className="font-medium underline">
+            vaciá el carrito
+          </Link>{" "}
+          para comprar en otra tienda.
+        </p>
+      ) : notice ? (
         <p role="status" className="text-center text-sm text-brand-ink">
           {notice}
         </p>

@@ -27,7 +27,6 @@ const whatsapp = z.string().trim().min(1).max(30).nullable();
 const email = z.email();
 const sortOrder = z.number().int().min(0).max(1_000_000);
 const ownerUserId = z.string().trim().min(1).max(128);
-const status = z.enum(storeStatuses);
 
 function coordinatesTogether(value: {
   latitude?: number | null;
@@ -42,7 +41,21 @@ export const slugParamSchema = z.object({
 
 export const listStoresQuerySchema = listQuerySchema.extend({
   categoryId: z.uuid().optional(),
+  /** For admins. Everyone else only ever gets active stores. */
+  status: z.enum(storeStatuses).optional(),
 });
+
+/** Publishes (or reactivates) a store, or suspends it with a reason. */
+export const storeStatusSchema = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("ACTIVE") }),
+  z.strictObject({
+    status: z.literal("SUSPENDED"),
+    /** Shown to anyone who visits the store's page. */
+    reason: z.string().trim().min(1).max(500),
+  }),
+]);
+
+export type StoreStatusInput = z.infer<typeof storeStatusSchema>;
 
 export const createStoreSchema = z
   .object({
@@ -57,7 +70,8 @@ export const createStoreSchema = z
     openingHours: openingHoursSchema.optional(),
     /** Every price in the store, and every order, uses it. */
     currency: z.enum(currencies).optional(),
-    status: status.optional(),
+    /** Only an admin's choice counts; anyone else's store starts as a draft. */
+    status: z.enum(["DRAFT", "ACTIVE"]).optional(),
     categoryId,
     phone: phone.optional(),
     whatsapp: whatsapp.optional(),
@@ -99,7 +113,6 @@ export const updateStoreSchema = z
     openingHours: openingHoursSchema.optional(),
     /** Every price in the store, and every order, uses it. */
     currency: z.enum(currencies).optional(),
-    status: status.optional(),
     categoryId: categoryId.optional(),
     phone: phone.optional(),
     whatsapp: whatsapp.optional(),
@@ -135,6 +148,8 @@ export type StoreResponse = {
   openingHours: OpeningHours | null;
   currency: Currency;
   status: StoreStatus;
+  /** Why it is suspended; null otherwise. */
+  statusReason: string | null;
   /** Average stars of its products' reviews; null until it has one. */
   avgRating: number | null;
   reviewCount: number;

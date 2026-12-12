@@ -58,6 +58,25 @@ export function listStoreProducts(storeId: string, query: StoreProductsQuery) {
   );
 }
 
+export type AdminProductRecord = ProductRecord & { storeName: string };
+
+/** Products of every store, or of one. Admins only. */
+export function listAllProducts(
+  query: StoreProductsQuery & { storeId?: string },
+) {
+  const params = new URLSearchParams({
+    page: String(query.page),
+    pageSize: String(query.pageSize),
+  });
+  for (const key of ["storeId", "status", "q", "categoryId"] as const) {
+    const value = query[key];
+    if (value) {
+      params.set(key, value);
+    }
+  }
+  return apiRequest<PageResult<AdminProductRecord>>(`/api/products?${params}`);
+}
+
 /** An active product as anyone visiting the store sees it. */
 export type CatalogProduct = {
   id: string;

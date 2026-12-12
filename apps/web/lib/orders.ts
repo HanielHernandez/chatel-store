@@ -145,6 +145,24 @@ export function listStoreOrders(storeId: string, query: StoreOrdersQuery) {
   );
 }
 
+/** One page of every store's orders, or of one store's. Admins only. */
+export function listAllOrders(query: StoreOrdersQuery & { storeId?: string }) {
+  const params = new URLSearchParams({
+    page: String(query.page ?? 1),
+    pageSize: String(query.pageSize ?? 20),
+  });
+  if (query.storeId) {
+    params.set("storeId", query.storeId);
+  }
+  if (query.status) {
+    params.set("status", query.status);
+  }
+  if (query.q?.trim()) {
+    params.set("q", query.q.trim());
+  }
+  return apiRequest<OrderPage>(`/api/orders/admin?${params}`);
+}
+
 export function updateOrderStatus(orderId: string, status: OrderStatus) {
   return apiRequest<Order>(
     `/api/orders/${encodeURIComponent(orderId)}/status`,

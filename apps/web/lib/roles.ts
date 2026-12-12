@@ -16,6 +16,10 @@ export function isAdminRole(role: string | null | undefined): boolean {
   return role.split(",").some((part) => adminRoles.has(part.trim()));
 }
 
+export function isSuperAdminRole(role: string | null | undefined): boolean {
+  return hasRole(role, "SUPER_ADMIN");
+}
+
 export function isBusinessOwnerRole(role: string | null | undefined): boolean {
   return hasRole(role, "BUSINESS_OWNER");
 }

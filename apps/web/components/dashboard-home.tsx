@@ -11,13 +11,15 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { PageHeader } from "@/components/dashboard/page-header";
+import { OwnerStoreNotices } from "@/components/store-status-notice";
 import {
   Card,
   CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { isAdminRole } from "@/lib/roles";
+import { isAdminRole, isSuperAdminRole } from "@/lib/roles";
 import { useSessionStore } from "@/lib/session";
 
 const adminSections: {
@@ -31,6 +33,12 @@ const adminSections: {
     title: "Tiendas",
     description: "Crear y revisar las tiendas del marketplace.",
     icon: Store,
+  },
+  {
+    href: "/dashboard/products",
+    title: "Productos",
+    description: "Revisar los productos de todas las tiendas.",
+    icon: Package,
   },
   {
     href: "/dashboard/banners",
@@ -88,16 +96,21 @@ export function DashboardHome() {
   const created = useSearchParams().get("created") === "1";
   const user = useSessionStore((state) => state.user);
   const admin = user ? isAdminRole(user.role) : false;
-  const sections = admin ? adminSections : ownerSections;
+  const superAdmin = user ? isSuperAdminRole(user.role) : false;
+  const sections = admin
+    ? adminSections.filter(
+        (section) => superAdmin || section.href !== "/dashboard/users",
+      )
+    : ownerSections;
 
   return (
     <section className="space-y-6">
-      <div>
-        <h1 className="font-serif text-4xl">Resumen</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {admin ? "Administración del marketplace." : "Tu tienda en Chatel."}
-        </p>
-      </div>
+      <PageHeader
+        title="Resumen"
+        description={
+          admin ? "Administración del marketplace." : "Tu tienda en Chatel."
+        }
+      />
       {created ? (
         <p
           role="status"
@@ -106,6 +119,7 @@ export function DashboardHome() {
           Tu tienda quedó creada y guardada como borrador.
         </p>
       ) : null}
+      {user && !admin ? <OwnerStoreNotices /> : null}
       <ul className="grid gap-4 sm:grid-cols-2">
         {sections.map((section) => {
           const Icon = section.icon;

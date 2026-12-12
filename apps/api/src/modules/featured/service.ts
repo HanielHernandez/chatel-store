@@ -16,7 +16,7 @@ const bestRated = (
   created: AnyColumn,
 ) => [sql`${rating} desc nulls last`, desc(reviews), desc(created)];
 
-/** The best reviewed stores that are not deleted, like the public store list. */
+/** The best reviewed active stores. */
 export async function listFeaturedStores(
   limit: number,
 ): Promise<FeaturedStoreResponse[]> {
@@ -36,7 +36,7 @@ export async function listFeaturedStores(
     })
     .from(stores)
     .innerJoin(categories, eq(stores.categoryId, categories.id))
-    .where(isNull(stores.deletedAt))
+    .where(and(eq(stores.status, "ACTIVE"), isNull(stores.deletedAt)))
     .orderBy(
       ...bestRated(stores.avgRating, stores.reviewCount, stores.createdAt),
     )
@@ -48,7 +48,7 @@ export async function listFeaturedStores(
   }));
 }
 
-/** The best reviewed products that anyone can see: active, in a store that is not deleted. */
+/** The best reviewed products that anyone can see: active, in an active store. */
 export async function listFeaturedProducts(
   limit: number,
 ): Promise<FeaturedProductResponse[]> {
@@ -71,6 +71,7 @@ export async function listFeaturedProducts(
       and(
         eq(products.status, "ACTIVE"),
         isNull(products.deletedAt),
+        eq(stores.status, "ACTIVE"),
         isNull(stores.deletedAt),
       ),
     )

@@ -155,6 +155,13 @@
       "when": 1797047133626,
       "tag": "0021_postgres_search",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797049718773,
+      "tag": "0022_store_status_reason",
+      "breakpoints": true
     }
   ]
 }

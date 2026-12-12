@@ -112,6 +112,7 @@ describe("product categories", {
         email: `cat-${id.slice(0, 8)}@chatel.test`,
         categoryId: storeCategoryId,
         ownerUserId,
+        status: "ACTIVE",
       });
     }
   });

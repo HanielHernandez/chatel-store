@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { auth } from "../../auth/auth.js";
-import { isBusinessOwnerRole, ROLES } from "../../auth/roles.js";
+import { isAdminRole, isBusinessOwnerRole, ROLES } from "../../auth/roles.js";
 import type { AuthUser } from "../../auth/session.js";
 import { isUniqueViolation } from "../../db/postgres.js";
 import { ApiError } from "../../http/errors.js";
@@ -24,6 +24,7 @@ import {
   insertStore,
   listStores,
   listStoresByOwner,
+  publishDraftStore,
   type StoreRow,
   slugExists,
   softDeleteStore,
@@ -35,6 +36,7 @@ import type {
   ListStoresQuery,
   OwnerStoreInput,
   StoreResponse,
+  StoreStatusInput,
   UpdateStoreInput,
 } from "./schemas.js";
 import { slugify } from "./slug.js";
@@ -60,6 +62,7 @@ function toStore(row: StoreRow): StoreResponse {
     openingHours: row.openingHours,
     currency: row.currency,
     status: row.status,
+    statusReason: row.statusReason,
     avgRating: row.avgRating,
     reviewCount: row.reviewCount,
     categoryId: row.categoryId,
@@ -106,10 +109,34 @@ export async function getOwnedStores(
   return rows.map(toStore);
 }
 
+/**
+ * A store as `actor` may see it. Only active stores are public: a suspended
+ * one answers with its reason, and any other looks like it doesn't exist.
+ * Its owner and admins always see it.
+ */
+function visibleStore(store: StoreRow, actor: AuthUser | null): StoreResponse {
+  if (
+    store.status === "ACTIVE" ||
+    (actor && canManageStore(actor, store.ownerUserId))
+  ) {
+    return toStore(store);
+  }
+  if (store.status === "SUSPENDED") {
+    throw new ApiError(403, "STORE_SUSPENDED", "Esta tienda fue suspendida.", {
+      name: store.name,
+      reason: store.statusReason,
+    });
+  }
+  throw new ApiError(404, "NOT_FOUND", "Store was not found.");
+}
+
 export async function getStores(
+  actor: AuthUser | null,
   query: ListStoresQuery,
 ): Promise<Page<StoreResponse>> {
-  const result = await listStores(query);
+  const result = await listStores(
+    actor && isAdminRole(actor.role) ? query : { ...query, status: "ACTIVE" },
+  );
 
   return {
     items: result.items.map(toStore),
@@ -119,10 +146,14 @@ export async function getStores(
   };
 }
 
-export async function getStore(id: string): Promise<StoreResponse> {
-  return toStore(await requireStore(id));
+export async function getStore(
+  actor: AuthUser | null,
+  id: string,
+): Promise<StoreResponse> {
+  return visibleStore(await requireStore(id), actor);
 }
 
+/** The public store page: what anyone sees, signed in or not. */
 export async function getStoreBySlug(slug: string): Promise<StoreResponse> {
   const store = await findActiveStoreBySlug(slug);
 
@@ -130,7 +161,45 @@ export async function getStoreBySlug(slug: string): Promise<StoreResponse> {
     throw new ApiError(404, "NOT_FOUND", "Store was not found.");
   }
 
-  return toStore(store);
+  return visibleStore(store, null);
+}
+
+/**
+ * Changes whether a store is public. Its owner can only publish a draft;
+ * admins activate and suspend any store.
+ */
+export async function setStoreStatus(
+  actor: AuthUser,
+  id: string,
+  input: StoreStatusInput,
+): Promise<StoreResponse> {
+  if (!isAdminRole(actor.role)) {
+    const current = await requireStore(id);
+    if (
+      actor.id !== current.ownerUserId ||
+      input.status !== "ACTIVE" ||
+      (current.status !== "ACTIVE" &&
+        (current.status !== "DRAFT" || !(await publishDraftStore(id))))
+    ) {
+      throw new ApiError(
+        403,
+        "FORBIDDEN",
+        "You cannot change this store's status.",
+      );
+    }
+    return toStore(await requireStore(id));
+  }
+
+  const saved = await updateStore(id, {
+    status: input.status,
+    statusReason: input.status === "SUSPENDED" ? input.reason : null,
+    updatedAt: new Date(),
+  });
+  if (!saved) {
+    throw new ApiError(404, "NOT_FOUND", "Store was not found.");
+  }
+
+  return toStore(await requireStore(id));
 }
 
 async function availableSlug(source: string, excludeId?: string) {
@@ -202,7 +271,7 @@ export async function createStore(
       longitude: input.longitude ?? null,
       openingHours: input.openingHours ?? null,
       currency: input.currency ?? "NIO",
-      status: input.status ?? "DRAFT",
+      status: isAdminRole(actor.role) ? (input.status ?? "DRAFT") : "DRAFT",
       categoryId: input.categoryId,
       ownerUserId: owner.id,
       sortOrder: input.sortOrder ?? 0,

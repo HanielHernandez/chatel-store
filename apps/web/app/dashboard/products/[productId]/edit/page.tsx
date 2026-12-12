@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { EditProductView } from "@/components/product-editor";
 
 export const metadata: Metadata = {
@@ -13,7 +14,7 @@ export default async function EditProductPage({
   const { productId } = await params;
   return (
     <section className="space-y-6">
-      <h1 className="font-serif text-4xl">Editar producto</h1>
+      <PageHeader title="Editar producto" />
       <EditProductView productId={productId} />
     </section>
   );

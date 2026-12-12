@@ -310,4 +310,9 @@ Done:
 
 - Cart page `/cart` (`components/cart-view.tsx`): the browser cart (`lib/cart.ts`, saved in local storage) grouped by store, with quantity, remove, store subtotals and a summary column with totals per currency. Signed in, the column shows "Crear pedido", which only shows a notice: sending orders is not built yet. Signed out, it shows a message and a login button to `/login?callbackURL=/cart`; the login and sign-up forms return to any same-site `callbackURL` (`safeCallbackPath` in `lib/roles.ts`).
 
+- Admin dashboard views: `/dashboard/users` (super admin only: search, role filter, change role, block), and for admins `/dashboard/orders` and `/dashboard/products` across all stores with a store filter (see the README). Owners keep the order board.
+  - Dashboard views share `apps/web/components/dashboard/`: `PageHeader`, `DataTable` and `Pagination`, the filter controls, `StoreFilter` and `usePagedList`. Build new dashboard lists from these.
+
+- Store publishing and suspension (migration `0022_store_status_reason`, see the README): only `ACTIVE` stores are public, and an owner publishes their own draft from the dashboard, and only admins suspend or reactivate, from `/dashboard/stores`. New public queries over stores or their products must filter by `status = 'ACTIVE'`; search does it in `refresh_product_search`.
+
 Next: not decided.

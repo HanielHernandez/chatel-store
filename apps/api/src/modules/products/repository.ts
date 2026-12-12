@@ -18,6 +18,7 @@ import {
   productCategories,
   productImages,
   products,
+  stores,
 } from "../../db/schema/catalog.js";
 
 export type ProductRow = typeof products.$inferSelect;
@@ -32,17 +33,14 @@ function likePattern(text: string): string {
   return `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 }
 
-/** A store's products that are not deleted, of any status unless one is given. */
-export async function listProductsByStore(
-  storeId: string,
-  filter: { status?: ProductStatus; q?: string; categoryId?: string },
-  page: number,
-  pageSize: number,
-): Promise<{ items: ProductRow[]; total: number }> {
-  const conditions: SQL[] = [
-    eq(products.storeId, storeId),
-    isNull(products.deletedAt),
-  ];
+type ProductFilter = {
+  status?: ProductStatus;
+  q?: string;
+  categoryId?: string;
+};
+
+function productConditions(filter: ProductFilter): SQL[] {
+  const conditions: SQL[] = [isNull(products.deletedAt)];
   if (filter.status) {
     conditions.push(eq(products.status, filter.status));
   }
@@ -59,7 +57,20 @@ export async function listProductsByStore(
       conditions.push(search);
     }
   }
-  const where = and(...conditions);
+  return conditions;
+}
+
+/** A store's products that are not deleted, of any status unless one is given. */
+export async function listProductsByStore(
+  storeId: string,
+  filter: ProductFilter,
+  page: number,
+  pageSize: number,
+): Promise<{ items: ProductRow[]; total: number }> {
+  const where = and(
+    eq(products.storeId, storeId),
+    ...productConditions(filter),
+  );
 
   const [items, totals] = await Promise.all([
     db
@@ -70,6 +81,38 @@ export async function listProductsByStore(
       .limit(pageSize)
       .offset((page - 1) * pageSize),
     db.select({ total: count() }).from(products).where(where),
+  ]);
+  return { items, total: totals[0]?.total ?? 0 };
+}
+
+/** Products of every store that is not deleted, or of one, with its name. */
+export async function listProductsOfAllStores(
+  filter: ProductFilter & { storeId?: string },
+  page: number,
+  pageSize: number,
+): Promise<{
+  items: { product: ProductRow; storeName: string }[];
+  total: number;
+}> {
+  const where = and(
+    isNull(stores.deletedAt),
+    filter.storeId ? eq(products.storeId, filter.storeId) : undefined,
+    ...productConditions(filter),
+  );
+  const [items, totals] = await Promise.all([
+    db
+      .select({ product: products, storeName: stores.name })
+      .from(products)
+      .innerJoin(stores, eq(products.storeId, stores.id))
+      .where(where)
+      .orderBy(desc(products.updatedAt), desc(products.id))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize),
+    db
+      .select({ total: count() })
+      .from(products)
+      .innerJoin(stores, eq(products.storeId, stores.id))
+      .where(where),
   ]);
   return { items, total: totals[0]?.total ?? 0 };
 }

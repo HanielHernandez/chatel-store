@@ -144,6 +144,20 @@ An admin invites a store owner with `POST /api/owner-invites`. The email contain
 
 Successful JSON responses use `{ "data": ... }`. Errors use `{ "error": { "code", "message" } }`. Better Auth keeps its own response shape on `/api/auth/*`. The API allows the web origin to call `/api/*` with credentials.
 
+## Admin views
+
+- `GET /api/products` (admin or super admin) lists the products of every store that is not deleted, with `storeName`. It takes the same parameters as a store's list, plus `storeId`.
+- `GET /api/orders/admin` (admin or super admin) lists the orders of every store, archived ones included. It accepts `page`, `pageSize` (maximum 50), `status`, `storeId`, and `q` to search the client's name, phone or email.
+- `GET /api/users` (super admin only) lists accounts with the stores each one owns. It accepts `page`, `pageSize` (maximum 100), `role`, and `q` to search the name or email. Roles and blocking use Better Auth's `/api/auth/admin/set-role`, `ban-user` and `unban-user`.
+
+## Store approval and suspension
+
+Only `ACTIVE` stores are public: their page, products, search results, featured lists and new orders. A new store is a `DRAFT` until its owner publishes it.
+
+- `PATCH /api/stores/:id/status` takes `{"status":"ACTIVE"}` to publish or reactivate, or `{"status":"SUSPENDED","reason":"..."}` to suspend. The reason is public. A store's owner can only publish their own draft; everything else needs an admin or super admin. `PATCH /api/stores/:id` no longer changes the status.
+- `GET /api/stores/slug/:slug` answers `403` `STORE_SUSPENDED` with `details.name` and `details.reason` for a suspended store, and `404` for a draft or closed one.
+- `GET /api/stores` returns only active stores, except to admins, who can filter with `status`.
+
 ## Search
 
 Public product search runs on Postgres full-text search (migration `0021`). The `product_search` table holds one row per product anyone may see: active, undeleted products of stores that are not deleted.

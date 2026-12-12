@@ -100,8 +100,8 @@ export function CartView() {
           </h1>
           {items.length > 0 ? (
             <p className="text-sm text-muted-foreground">
-              Los productos quedan agrupados por tienda. Cada negocio confirma
-              su parte.
+              Cada pedido es de una sola tienda. El negocio lo revisa y lo
+              confirma.
             </p>
           ) : null}
         </div>
@@ -415,6 +415,7 @@ function SummaryAction({
 
     setPending(false);
     if (failed.length === 0) {
+      useCartStore.getState().clear();
       onPlaced(created);
       return;
     }
@@ -577,8 +578,7 @@ function EmptyCart() {
       </span>
       <p className="font-medium text-brand-ink">Tu carrito está vacío</p>
       <p className="max-w-sm text-sm text-muted-foreground">
-        Agregá productos desde las tiendas y aparecen aquí, agrupados por
-        tienda.
+        Agregá productos de una tienda y aparecen aquí.
       </p>
       <Link
         href="/products"

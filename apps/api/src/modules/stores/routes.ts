@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { authenticate } from "../../auth/session.js";
+import { authenticate, optionalUser } from "../../auth/session.js";
 import { idParamSchema } from "../../http/list-query.js";
 import { ok } from "../../http/respond.js";
 import { validate } from "../../http/validate.js";
@@ -24,6 +24,7 @@ import {
   listStoresQuerySchema,
   ownerStoreSchema,
   slugParamSchema,
+  storeStatusSchema,
   updateStoreSchema,
 } from "./schemas.js";
 import {
@@ -35,12 +36,13 @@ import {
   getStoreBySlug,
   getStores,
   removeStore,
+  setStoreStatus,
 } from "./service.js";
 
 export const storeRoutes = new Hono();
 
 storeRoutes.get("/", validate("query", listStoresQuerySchema), async (c) => {
-  return ok(c, await getStores(c.req.valid("query")));
+  return ok(c, await getStores(await optionalUser(c), c.req.valid("query")));
 });
 
 storeRoutes.get("/mine", authenticate, async (c) => {
@@ -56,7 +58,7 @@ storeRoutes.get(
 );
 
 storeRoutes.get("/:id", validate("param", idParamSchema), async (c) => {
-  return ok(c, await getStore(c.req.valid("param").id));
+  return ok(c, await getStore(await optionalUser(c), c.req.valid("param").id));
 });
 
 // The public catalog: active products only, no sign-in needed.
@@ -176,6 +178,23 @@ storeRoutes.patch(
     return ok(
       c,
       await editStore(
+        c.get("actor"),
+        c.req.valid("param").id,
+        c.req.valid("json"),
+      ),
+    );
+  },
+);
+
+storeRoutes.patch(
+  "/:id/status",
+  authenticate,
+  validate("param", idParamSchema),
+  validate("json", storeStatusSchema),
+  async (c) => {
+    return ok(
+      c,
+      await setStoreStatus(
         c.get("actor"),
         c.req.valid("param").id,
         c.req.valid("json"),

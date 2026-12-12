@@ -38,8 +38,6 @@ import { scheduleError, toApiHours } from "@/lib/opening-hours";
 const statuses: { value: StoreStatus; label: string }[] = [
   { value: "DRAFT", label: "Borrador" },
   { value: "ACTIVE", label: "Activa" },
-  { value: "SUSPENDED", label: "Suspendida" },
-  { value: "CLOSED", label: "Cerrada" },
 ];
 const newCategory = "new";
 const fieldClass = "h-12 rounded-xl bg-brand-cream";

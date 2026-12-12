@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowLeft,
   CircleUser,
   ImageIcon,
   LayoutDashboard,
@@ -33,6 +34,7 @@ import {
   customerOrdersPath,
   isAdminRole,
   isCustomerOnly,
+  isSuperAdminRole,
 } from "@/lib/roles";
 import { useSessionStore } from "@/lib/session";
 import { cn } from "@/lib/utils";
@@ -55,6 +57,7 @@ const adminItems: NavItem[] = [
     icon: Store,
     activePaths: ["/dashboard/stores", "/stores/new"],
   },
+  { href: "/dashboard/products", label: "Productos", icon: Package },
   { href: "/dashboard/banners", label: "Banners", icon: ImageIcon },
   { href: "/dashboard/users", label: "Usuarios", icon: Users },
   { href: "/dashboard/orders", label: "Pedidos", icon: ShoppingBag },
@@ -89,6 +92,15 @@ const adminOnlyPaths = [
   "/stores/new",
 ];
 
+/** Product pages that act on the signed-in owner's own store. */
+const ownerProductPaths = [
+  "/dashboard/products/new",
+  "/dashboard/products/import",
+  "/dashboard/products/categories",
+];
+
+const superAdminPath = "/dashboard/users";
+
 export function DashboardShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -104,7 +116,12 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const admin = user ? isAdminRole(user.role) : false;
   const customer = user ? isCustomerOnly(user.role) : false;
   const onCustomerPage = pathname.startsWith(customerOrdersPath);
-  const items = admin ? adminItems : customer ? customerItems : ownerItems;
+  const superAdmin = user ? isSuperAdminRole(user.role) : false;
+  const items = admin
+    ? adminItems.filter((item) => superAdmin || item.href !== superAdminPath)
+    : customer
+      ? customerItems
+      : ownerItems;
   const areaLabel = admin
     ? "Administración"
     : customer
@@ -134,6 +151,22 @@ export function DashboardShell({ children }: { children: ReactNode }) {
       adminOnlyPaths.some((path) => pathname.startsWith(path))
     ) {
       router.replace("/dashboard");
+      return;
+    }
+    if (
+      user &&
+      !isSuperAdminRole(user.role) &&
+      pathname.startsWith(superAdminPath)
+    ) {
+      router.replace("/dashboard");
+      return;
+    }
+    if (
+      user &&
+      isAdminRole(user.role) &&
+      ownerProductPaths.some((path) => pathname.startsWith(path))
+    ) {
+      router.replace("/dashboard/products");
     }
   }, [loadSession, onCustomerPage, pathname, router, status, user]);
 
@@ -205,7 +238,20 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <div className="mt-auto flex items-center gap-3 border-t border-white/10 px-4 py-4">
+        <div className="mt-auto px-3 pb-3">
+          <Link
+            href="/"
+            onClick={onNavigate}
+            className={cn(
+              buttonVariants({ variant: "outline" }),
+              "h-10 w-full justify-start gap-2 border-white/20 bg-transparent px-3 text-brand-cream hover:bg-white/10 hover:text-white",
+            )}
+          >
+            <ArrowLeft aria-hidden="true" />
+            Volver a la tienda
+          </Link>
+        </div>
+        <div className="flex items-center gap-3 border-t border-white/10 px-4 py-4">
           <Image
             src={avatarUrl(userName)}
             alt=""

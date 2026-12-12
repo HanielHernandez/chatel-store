@@ -1,3 +1,4 @@
+import { isAdminRole } from "../../auth/roles.js";
 import type { AuthUser } from "../../auth/session.js";
 import { env } from "../../config/env.js";
 import { isUniqueViolation } from "../../db/postgres.js";
@@ -22,16 +23,19 @@ import {
   listCatalogCategories,
   listProductImages,
   listProductsByStore,
+  listProductsOfAllStores,
   type ProductRow,
   skuTaken,
   softDeleteProduct,
   updateProductRow,
 } from "./repository.js";
 import type {
+  AdminProductResponse,
   CatalogCategoryResponse,
   CatalogPageResponse,
   CatalogProductResponse,
   CreateProductInput,
+  ListAllProductsQuery,
   ListCatalogProductsQuery,
   ListStoreProductsQuery,
   ProductDetailResponse,
@@ -229,10 +233,42 @@ export async function listStoreProducts(
   };
 }
 
-/** A store anyone may browse: one that exists and is not deleted. */
+/** The products of every store, or of one, for admins. */
+export async function listAllProducts(
+  actor: AuthUser,
+  query: ListAllProductsQuery,
+): Promise<Page<AdminProductResponse>> {
+  if (!isAdminRole(actor.role)) {
+    throw new ApiError(403, "FORBIDDEN", "Only admins can see every product.");
+  }
+  const { items, total } = await listProductsOfAllStores(
+    {
+      storeId: query.storeId,
+      status: query.status,
+      q: query.q || undefined,
+      categoryId: query.categoryId,
+    },
+    query.page,
+    query.pageSize,
+  );
+  const names = await findCategoryNames(
+    items.map((item) => item.product.categoryId),
+  );
+  return {
+    items: items.map((item) => ({
+      ...toProductResponse(item.product, names),
+      storeName: item.storeName,
+    })),
+    page: query.page,
+    pageSize: query.pageSize,
+    total,
+  };
+}
+
+/** A store anyone may browse: an active one that is not deleted. */
 async function publicStore(storeId: string) {
   const store = await findActiveStore(storeId);
-  if (!store) {
+  if (store?.status !== "ACTIVE") {
     throw new ApiError(404, "NOT_FOUND", "Store was not found.");
   }
   return store;
@@ -380,7 +416,7 @@ export async function getPublicProduct(
     product?.status === "ACTIVE"
       ? await findActiveStore(product.storeId)
       : null;
-  if (!product || !store) {
+  if (!product || store?.status !== "ACTIVE") {
     throw new ApiError(404, "NOT_FOUND", "Product was not found.");
   }
   const [images, categoryNames] = await Promise.all([

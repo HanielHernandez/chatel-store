@@ -1,8 +1,10 @@
 "use client";
 
-import { Check, Pencil, Plus, Tags, Trash2, X } from "lucide-react";
+import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useEffect, useState } from "react";
+import { DataTable } from "@/components/dashboard/data-table";
+import { StoreFilter } from "@/components/dashboard/store-filter";
 import { EmptyProducts } from "@/components/empty-products";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -13,13 +15,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { listMyStores, type StoreRecord } from "@/lib/catalog";
 import {
   categoryErrorMessage,
@@ -38,8 +33,8 @@ function productCount(count: number): string {
     : `${count.toLocaleString("es-NI")} productos`;
 }
 
-/** One category row: its name and count, renamed in place or deleted. */
-function CategoryRow({
+/** A category's name, renamed in place, and its delete button. */
+function CategoryName({
   category,
   onRenamed,
   onDelete,
@@ -76,8 +71,8 @@ function CategoryRow({
   }
 
   return (
-    <li className="space-y-1 px-4 py-3">
-      <div className="flex items-center gap-3">
+    <div className="space-y-1">
+      <div className="flex items-center gap-2">
         {editing ? (
           <Input
             aria-label={`Nuevo nombre de ${category.name}`}
@@ -99,13 +94,8 @@ function CategoryRow({
             className="h-10 flex-1 rounded-lg bg-brand-cream"
           />
         ) : (
-          <span className="min-w-0 flex-1">
-            <span className="block truncate font-medium text-brand-ink">
-              {category.name}
-            </span>
-            <span className="text-sm text-muted-foreground">
-              {productCount(category.productCount)}
-            </span>
+          <span className="min-w-0 flex-1 truncate font-medium text-brand-ink">
+            {category.name}
           </span>
         )}
         {editing ? (
@@ -159,7 +149,7 @@ function CategoryRow({
         )}
       </div>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
-    </li>
+    </div>
   );
 }
 
@@ -280,38 +270,12 @@ export function ProductCategoriesManager() {
   }
 
   return (
-    <div className="max-w-2xl space-y-4">
-      {stores && stores.length > 1 ? (
-        <Select
-          value={storeId}
-          onValueChange={(value) => {
-            if (value) {
-              setStoreId(value);
-            }
-          }}
-        >
-          <SelectTrigger
-            aria-label="Tienda"
-            className="h-10 w-full rounded-full bg-white sm:w-64"
-          >
-            <SelectValue>
-              {(value: string | null) =>
-                stores.find((store) => store.id === value)?.name ??
-                "Elegí una tienda"
-              }
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            {stores.map((store) => (
-              <SelectItem key={store.id} value={store.id}>
-                {store.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+    <div className="space-y-4">
+      {stores && stores.length > 1 && storeId ? (
+        <StoreFilter stores={stores} value={storeId} onChange={setStoreId} />
       ) : null}
 
-      <form onSubmit={create} className="space-y-1.5">
+      <form onSubmit={create} className="max-w-xl space-y-1.5">
         <div className="flex gap-2">
           <Input
             aria-label="Nombre de la nueva categoría"
@@ -342,32 +306,40 @@ export function ProductCategoriesManager() {
         </p>
       ) : null}
 
-      {categories === null ? (
-        <p className="text-sm text-muted-foreground">Cargando…</p>
-      ) : categories.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-2xl border border-brand-line bg-white px-4 py-10 text-center text-sm text-muted-foreground">
-          <Tags aria-hidden="true" className="size-6 text-brand" />
-          Todavía no tenés categorías. Creá una aquí, o importá tu catálogo y
-          las tomamos de sus secciones.
-        </div>
-      ) : (
-        <ul className="divide-y divide-brand-line rounded-2xl border border-brand-line bg-white">
-          {categories.map((category) => (
-            <CategoryRow
-              key={category.id}
-              category={category}
-              onRenamed={(renamed) =>
-                setCategories((current) =>
-                  (current ?? []).map((item) =>
-                    item.id === renamed.id ? renamed : item,
-                  ),
-                )
-              }
-              onDelete={() => setDeleting(category)}
-            />
-          ))}
-        </ul>
-      )}
+      <DataTable
+        label="Categorías"
+        columns={[
+          {
+            id: "name",
+            header: "Categoría",
+            cell: (category: ProductCategory) => (
+              <CategoryName
+                key={category.id}
+                category={category}
+                onRenamed={(renamed) =>
+                  setCategories((current) =>
+                    (current ?? []).map((item) =>
+                      item.id === renamed.id ? renamed : item,
+                    ),
+                  )
+                }
+                onDelete={() => setDeleting(category)}
+              />
+            ),
+          },
+          {
+            id: "count",
+            header: "Productos",
+            className: "w-32 text-right tabular-nums",
+            cell: (category: ProductCategory) =>
+              category.productCount.toLocaleString("es-NI"),
+          },
+        ]}
+        rows={categories}
+        rowKey={(category) => category.id}
+        loading={categories === null && !error}
+        empty="Todavía no tenés categorías. Creá una aquí, o importá tu catálogo y las tomamos de sus secciones."
+      />
 
       <Dialog
         open={deleting !== null}
