@@ -29,6 +29,7 @@ import {
   sendNewOrderEmail,
   sendOrderReceivedEmail,
 } from "../../services/email/new-order.js";
+import { sendNewOrderWhatsApp } from "../../services/whatsapp/new-order.js";
 import { canManageStore } from "../stores/access.js";
 import type {
   CreateOrderInput,
@@ -172,25 +173,28 @@ async function findByIdempotencyKey(
   return row ?? null;
 }
 
-/** Emails the store owner and the customer about a new order. Never throws. */
-async function notifyOwner(
-  ownerUserId: string,
-  storeName: string,
+/** Who hears about a new order, read in the order's transaction. */
+type OrderRecipients = {
+  storeName: string;
+  storeWhatsApp: string | null;
+  ownerEmail: string | null;
+};
+
+/**
+ * Tells the store (email and WhatsApp) and the customer (email) about a new
+ * order. Needs no database, so it can finish after the response is sent.
+ * Never throws: each channel catches its own failures and logs them.
+ */
+export async function notifyNewOrder(
+  recipients: OrderRecipients,
   order: OrderResponse,
   customer: { name: string; email: string },
 ): Promise<void> {
-  try {
-    const [owner] = await db
-      .select({ email: user.email })
-      .from(user)
-      .where(eq(user.id, ownerUserId))
-      .limit(1);
-    if (!owner) {
-      return;
-    }
+  const tasks: Promise<unknown>[] = [];
+  if (recipients.ownerEmail) {
     const email = {
-      to: owner.email,
-      storeName,
+      to: recipients.ownerEmail,
+      storeName: recipients.storeName,
       orderId: order.id,
       customerName: customer.name,
       customerEmail: customer.email,
@@ -203,14 +207,41 @@ async function notifyOwner(
       subtotal: order.subtotal,
       items: order.items,
     };
-    await Promise.allSettled([
-      sendNewOrderEmail(email),
-      sendOrderReceivedEmail(email),
-    ]);
-  } catch {
-    console.error(`New order email failed for order ${order.id}.`);
+    tasks.push(sendNewOrderEmail(email), sendOrderReceivedEmail(email));
+  }
+  if (recipients.storeWhatsApp) {
+    tasks.push(
+      sendNewOrderWhatsApp({
+        to: recipients.storeWhatsApp,
+        storeName: recipients.storeName,
+        orderId: order.id,
+        contactName: order.contactName,
+        contactPhone: order.contactPhone,
+        fulfillment: order.fulfillment,
+        deliveryAddress: order.deliveryAddress,
+        notes: order.notes,
+        currency: order.currency,
+        subtotal: order.subtotal,
+        items: order.items,
+      }),
+    );
+  }
+  const results = await Promise.allSettled(tasks);
+  if (results.some((result) => result.status === "rejected")) {
+    console.error(`A new order notification failed for order ${order.id}.`);
   }
 }
+
+/**
+ * Runs work that must not delay or fail the response. The Worker passes
+ * `ctx.waitUntil`, so the work finishes after the response is sent; the
+ * Node server just lets the promise run.
+ */
+export type RunInBackground = (work: Promise<unknown>) => void;
+
+const runDetached: RunInBackground = (work) => {
+  void work.catch(() => undefined);
+};
 
 export type PlacedOrder = { order: OrderResponse; created: boolean };
 
@@ -225,6 +256,7 @@ export async function placeOrder(
   actor: AuthUser,
   input: CreateOrderInput,
   idempotencyKey: string,
+  runInBackground: RunInBackground = runDetached,
 ): Promise<PlacedOrder> {
   const existing = await findByIdempotencyKey(actor.id, idempotencyKey);
   if (existing) {
@@ -247,9 +279,11 @@ export async function placeOrder(
           id: stores.id,
           name: stores.name,
           currency: stores.currency,
-          ownerUserId: stores.ownerUserId,
+          whatsapp: stores.whatsapp,
+          ownerEmail: user.email,
         })
         .from(stores)
+        .leftJoin(user, eq(user.id, stores.ownerUserId))
         .where(
           and(
             eq(stores.id, input.storeId),
@@ -367,18 +401,17 @@ export async function placeOrder(
       return {
         order: await toResponse(tx, row),
         created: true,
-        storeName: store.name,
-        ownerUserId: store.ownerUserId,
+        recipients: {
+          storeName: store.name,
+          storeWhatsApp: store.whatsapp,
+          ownerEmail: store.ownerEmail,
+        },
       };
     });
 
-    // The order is committed; telling the owner must never undo it.
-    void notifyOwner(
-      placed.ownerUserId,
-      placed.storeName,
-      placed.order,
-      customer,
-    );
+    // The order is committed. Notifications (email, WhatsApp) run after
+    // the response and can never undo or delay it.
+    runInBackground(notifyNewOrder(placed.recipients, placed.order, customer));
     return { order: placed.order, created: true };
   } catch (error) {
     // A simultaneous submit with the same key saved its order first.

@@ -66,6 +66,7 @@ describe("order placement", {
       name: `Orders ${stamp}`,
       slug: `orders-${stamp}`,
       email: `orders-${stamp}@chatel.test`,
+      whatsapp: "8888 7777",
       categoryId,
       ownerUserId: ownerId,
       status: "ACTIVE",

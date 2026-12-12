@@ -316,4 +316,6 @@ Done:
 
 - Store publishing and suspension (migration `0022_store_status_reason`, see the README): only `ACTIVE` stores are public, and an owner publishes their own draft from the dashboard, and only admins suspend or reactivate, from `/dashboard/stores`. New public queries over stores or their products must filter by `status = 'ACTIVE'`; search does it in `refresh_product_search`.
 
+- WhatsApp order notifications (see the README): placing an order sends the store an approved WhatsApp template through the Cloud API in the same request, after the order commits, via `ctx.waitUntil` on Workers, with a timeout. A WhatsApp failure never fails or delays the order. The recipients (owner email, store WhatsApp) are read in the order's transaction, so the notification needs no database after the response.
+
 Next: not decided.
