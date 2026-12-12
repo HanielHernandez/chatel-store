@@ -19,24 +19,5 @@ services:
       timeout: 5s
       retries: 10
 
-  meilisearch:
-    image: getmeili/meilisearch:v1.59.0
-    container_name: chatel-meilisearch
-    environment:
-      # Local development only. Production needs its own long, random key.
-      MEILI_MASTER_KEY: chatel-local-meilisearch-master-key
-      MEILI_ENV: development
-      MEILI_NO_ANALYTICS: "true"
-    ports:
-      - "127.0.0.1:7700:7700"
-    volumes:
-      - meilisearch_data:/meili_data
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:7700/health || exit 1"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
 volumes:
   postgres_data:
-  meilisearch_data:

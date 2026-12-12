@@ -6,13 +6,9 @@ import {
   requeueUnfinishedImports,
 } from "./modules/imports/process.js";
 import { importQueue } from "./modules/imports/queue.js";
-import { startSearchSync } from "./services/search/sync.js";
 
 // The import queue's consumer runs in this process, next to the HTTP server.
 importQueue.setHandler(createImportJobHandler({ env }));
-
-// Copies product changes from Postgres to the search index, every second.
-startSearchSync();
 
 serve(
   {
