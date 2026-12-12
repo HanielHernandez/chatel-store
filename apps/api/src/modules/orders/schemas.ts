@@ -108,6 +108,38 @@ export const updateOrderStatusSchema = z.object({
   status: z.enum(["accepted", "ready", "completed", "rejected", "cancelled"]),
 });
 
+/** A money amount with at most two decimals. */
+const money = (min: number) =>
+  z
+    .number()
+    .min(min)
+    .max(9_999_999)
+    .refine((value) => Math.abs(Math.round(value * 100) - value * 100) < 1e-6, {
+      error: "Usá como máximo dos decimales.",
+    });
+
+/**
+ * What the store sets before accepting an order: a delivery fee and an
+ * adjustment (negative for a discount), with a note for the customer.
+ */
+export const updateOrderPricingSchema = z
+  .object({
+    deliveryFee: money(0).default(0),
+    adjustment: money(-9_999_999).default(0),
+    adjustmentNote: optionalText(200),
+  })
+  .superRefine((pricing, ctx) => {
+    if (pricing.adjustment !== 0 && !pricing.adjustmentNote) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["adjustmentNote"],
+        message: "Explicale al cliente el motivo del ajuste.",
+      });
+    }
+  });
+
+export type UpdateOrderPricingInput = z.infer<typeof updateOrderPricingSchema>;
+
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
 
 export type OrderItemResponse = {
@@ -123,7 +155,15 @@ export type OrderResponse = {
   id: string;
   status: OrderStatus;
   currency: Currency;
+  /** Sum of the lines, at the prices of when the order was placed. */
   subtotal: number;
+  /** Set by the store before accepting; 0 until then. */
+  deliveryFee: number;
+  /** Discount (negative) or extra charge (positive) set by the store. */
+  adjustment: number;
+  adjustmentNote: string | null;
+  /** subtotal + deliveryFee + adjustment. Final once the order is accepted. */
+  total: number;
   fulfillment: FulfillmentKind;
   deliveryAddress: string | null;
   contactName: string;

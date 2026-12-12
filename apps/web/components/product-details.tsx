@@ -330,12 +330,12 @@ function AddToCartButton({
         size="lg"
         className="h-12 w-full rounded-full px-6 text-base"
         onClick={add}
-        disabled={blockedBy !== null}
+        disabled={product.soldOut || blockedBy !== null}
       >
         <ShoppingCart aria-hidden data-icon="inline-start" />
-        Agregar al carrito
+        {product.soldOut ? "Agotado" : "Agregar al carrito"}
       </Button>
-      {blockedBy ? (
+      {product.soldOut ? null : blockedBy ? (
         <p role="status" className="text-center text-sm text-brand-ink">
           Tu carrito tiene productos de {blockedBy}. Creá ese pedido o{" "}
           <Link href="/cart" className="font-medium underline">
@@ -353,6 +353,20 @@ function AddToCartButton({
 }
 
 function Price({ product }: { product: PublicProduct }) {
+  if (product.soldOut) {
+    return (
+      <div className="flex flex-col gap-1">
+        {product.price === null ? null : (
+          <p className="font-semibold text-3xl text-muted-foreground tabular-nums tracking-tight">
+            {formatProductPrice(product.price, product.currency)}
+          </p>
+        )}
+        <p className="text-base font-semibold text-brand-ink">
+          Agotado: la tienda no tiene unidades por ahora.
+        </p>
+      </div>
+    );
+  }
   return product.price === null ? (
     <p className="text-lg font-medium text-muted-foreground">
       Consultá el precio con la tienda
@@ -442,7 +456,12 @@ export function ProductDetails({ product }: { product: PublicProduct }) {
           </header>
 
           <div className="hidden flex-col gap-3 md:flex">
-            <div className="flex items-center justify-between gap-4">
+            <div
+              className={cn(
+                "flex items-center justify-between gap-4",
+                product.soldOut && "hidden",
+              )}
+            >
               <QuantityStepper value={quantity} onChange={setQuantity} />
               {total ? (
                 <p className="text-right text-sm text-muted-foreground">
@@ -501,11 +520,13 @@ export function ProductDetails({ product }: { product: PublicProduct }) {
               {product.name}
             </span>
             <span className="shrink-0 font-semibold text-brand tabular-nums">
-              {total ?? "Consultar precio"}
+              {product.soldOut ? "Agotado" : (total ?? "Consultar precio")}
             </span>
           </div>
           <div className="flex items-center gap-3">
-            <QuantityStepper value={quantity} onChange={setQuantity} />
+            {product.soldOut ? null : (
+              <QuantityStepper value={quantity} onChange={setQuantity} />
+            )}
             <AddToCartButton
               product={product}
               quantity={quantity}

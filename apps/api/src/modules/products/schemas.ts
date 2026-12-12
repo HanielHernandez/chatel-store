@@ -175,6 +175,8 @@ export type CatalogProductResponse = {
   currency: Currency | null;
   imageUrl: string | null;
   categoryId: string | null;
+  /** The store tracks stock and has none left. */
+  soldOut: boolean;
 };
 
 /** A page of the public catalog, with counts for the category filter. */
@@ -198,6 +200,8 @@ export type SearchProductResponse = {
   categoryName: string | null;
   storeName: string;
   storeSlug: string;
+  /** The store tracks stock and has none left. */
+  soldOut: boolean;
 };
 
 /** A page of products from every store, with category counts and price bounds. */
@@ -229,6 +233,8 @@ export type PublicProductResponse = {
   currency: Currency | null;
   /** Image URLs, main image first. */
   images: string[];
+  /** The store tracks stock and has none left. */
+  soldOut: boolean;
   /** Average stars of its reviews; null until it has one. */
   avgRating: number | null;
   reviewCount: number;

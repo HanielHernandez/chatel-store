@@ -20,6 +20,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { OrderPricingDialog } from "@/components/order-pricing-dialog";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -30,13 +31,16 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ApiRequestError } from "@/lib/api";
 import {
   archiveCompletedOrders,
   listStoreOrders,
   type Order,
+  type OrderPricingInput,
   type OrderStatus,
   orderStatusLabels,
   storeOrderMoves,
+  updateOrderPricing,
   updateOrderStatus,
 } from "@/lib/orders";
 import { formatProductPrice } from "@/lib/products";
@@ -203,7 +207,7 @@ function OrderTicket({
           </p>
         </div>
         <span className="shrink-0 text-sm font-semibold text-brand tabular-nums">
-          {formatProductPrice(order.subtotal, order.currency)}
+          {formatProductPrice(order.total, order.currency)}
         </span>
       </div>
 
@@ -257,6 +261,20 @@ function OrderTicket({
             <div>
               <dt className="text-muted-foreground">Dirección</dt>
               <dd className="text-brand-ink">{order.deliveryAddress}</dd>
+            </div>
+          ) : null}
+          {order.deliveryFee > 0 || order.adjustment !== 0 ? (
+            <div>
+              <dt className="text-muted-foreground">Total</dt>
+              <dd className="text-brand-ink tabular-nums">
+                {formatProductPrice(order.subtotal, order.currency)} productos
+                {order.deliveryFee > 0
+                  ? ` + ${formatProductPrice(order.deliveryFee, order.currency)} envío`
+                  : ""}
+                {order.adjustment !== 0
+                  ? ` ${order.adjustment < 0 ? "−" : "+"} ${formatProductPrice(Math.abs(order.adjustment), order.currency)} (${order.adjustmentNote ?? "ajuste"})`
+                  : ""}
+              </dd>
             </div>
           ) : null}
           {order.notes ? (
@@ -437,6 +455,10 @@ export function OrderBoard({ storeId }: { storeId: string }) {
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // A pending order the store is accepting: it confirms the total first.
+  const [pricing, setPricing] = useState<Order | null>(null);
+  const [pricingSaving, setPricingSaving] = useState(false);
+  const [pricingError, setPricingError] = useState<string | null>(null);
   const generation = useRef(0);
 
   // Wait for the owner to stop typing before asking the API.
@@ -553,7 +575,36 @@ export function OrderBoard({ storeId }: { storeId: string }) {
     });
   }
 
-  async function move(order: Order, status: OrderStatus) {
+  /** Accepting a pending order first asks the store to confirm its total. */
+  function move(order: Order, status: OrderStatus) {
+    if (order.status === "pending" && status === "accepted") {
+      setDragged(null);
+      setPricingError(null);
+      setPricing(order);
+      return;
+    }
+    void moveNow(order, status);
+  }
+
+  async function confirmAndAccept(order: Order, input: OrderPricingInput) {
+    setPricingSaving(true);
+    setPricingError(null);
+    try {
+      const priced = await updateOrderPricing(order.id, input);
+      setPricing(null);
+      await moveNow(priced, "accepted");
+    } catch (caught) {
+      setPricingError(
+        caught instanceof ApiRequestError && caught.serverMessage
+          ? caught.serverMessage
+          : messageFrom(caught, "No se pudo guardar el total."),
+      );
+    } finally {
+      setPricingSaving(false);
+    }
+  }
+
+  async function moveNow(order: Order, status: OrderStatus) {
     setDragged(null);
     setError(null);
     setNotice(null);
@@ -658,10 +709,10 @@ export function OrderBoard({ storeId }: { storeId: string }) {
               dragged={dragged}
               busyIds={busyIds}
               searching={query !== ""}
-              onMove={(order, next) => void move(order, next)}
+              onMove={(order, next) => move(order, next)}
               onDragStart={setDragged}
               onDragEnd={() => setDragged(null)}
-              onDrop={(next) => dragged && void move(dragged, next)}
+              onDrop={(next) => dragged && move(dragged, next)}
               onMore={(next) => void loadMore(next)}
               action={
                 status === "completed" ? (
@@ -683,6 +734,14 @@ export function OrderBoard({ storeId }: { storeId: string }) {
           ))}
         </div>
       </div>
+
+      <OrderPricingDialog
+        order={pricing}
+        saving={pricingSaving}
+        error={pricingError}
+        onConfirm={(order, input) => void confirmAndAccept(order, input)}
+        onClose={() => setPricing(null)}
+      />
 
       <Dialog open={confirmArchive} onOpenChange={setConfirmArchive}>
         <DialogContent>

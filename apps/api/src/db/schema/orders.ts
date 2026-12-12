@@ -60,6 +60,31 @@ export const orders = pgTable(
       scale: 2,
       mode: "number",
     }).notNull(),
+    /** What the store charges to deliver, set before it accepts the order. */
+    deliveryFee: numeric("delivery_fee", {
+      precision: 12,
+      scale: 2,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    /**
+     * Any other change the store makes to the total before accepting: a
+     * discount (negative) or an extra charge (positive), explained in
+     * `adjustmentNote`.
+     */
+    adjustment: numeric("adjustment", {
+      precision: 12,
+      scale: 2,
+      mode: "number",
+    })
+      .notNull()
+      .default(0),
+    adjustmentNote: varchar("adjustment_note", { length: 200 }),
+    /** Subtotal plus delivery and adjustment. Final once the store accepts. */
+    total: numeric("total", { precision: 12, scale: 2, mode: "number" })
+      .notNull()
+      .generatedAlwaysAs(sql`subtotal + delivery_fee + adjustment`),
     fulfillment: varchar("fulfillment", { length: 10 })
       .$type<FulfillmentKind>()
       .notNull(),
@@ -106,6 +131,11 @@ export const orders = pgTable(
       sql`${table.fulfillment} <> 'delivery' or ${table.deliveryAddress} is not null`,
     ),
     check("orders_subtotal_nonnegative", sql`${table.subtotal} >= 0`),
+    check("orders_delivery_fee_nonnegative", sql`${table.deliveryFee} >= 0`),
+    check(
+      "orders_total_nonnegative",
+      sql`${table.subtotal} + ${table.deliveryFee} + ${table.adjustment} >= 0`,
+    ),
   ],
 );
 
@@ -130,6 +160,12 @@ export const orderItems = pgTable(
       mode: "number",
     }).notNull(),
     quantity: integer("quantity").notNull(),
+    /**
+     * Units taken from the product's stock when the order was placed: the
+     * quantity when the store tracked stock, otherwise 0. Given back, and
+     * reset to 0, when the order is rejected or cancelled.
+     */
+    reservedQuantity: integer("reserved_quantity").notNull().default(0),
     lineTotal: numeric("line_total", {
       precision: 12,
       scale: 2,

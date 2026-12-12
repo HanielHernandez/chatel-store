@@ -389,6 +389,7 @@ describe("product categories", {
       "imageUrl",
       "name",
       "price",
+      "soldOut",
     ]);
 
     const all = await data<{ items: { name: string }[] }>(

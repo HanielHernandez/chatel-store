@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import {
   LineImage,
   OrderStatusBadge,
+  OrderTotals,
   ReviewProductButton,
   StoreLogo,
 } from "@/components/order-parts";
@@ -97,7 +98,6 @@ function Timeline({ order }: { order: Order }) {
 }
 
 function Invoice({ order }: { order: Order }) {
-  const units = order.items.reduce((sum, item) => sum + item.quantity, 0);
   return (
     <article className="overflow-hidden rounded-3xl border border-brand-line bg-white shadow-[0_1px_2px_rgb(38_58_53/0.05)] print:border-0 print:shadow-none">
       <header className="flex flex-wrap items-start gap-4 border-b border-brand-line bg-brand-cream/50 p-6">
@@ -224,22 +224,11 @@ function Invoice({ order }: { order: Order }) {
           </tbody>
         </table>
 
-        <dl className="mt-4 ml-auto flex max-w-xs flex-col gap-1.5 border-t border-brand-line pt-4 text-sm">
-          <div className="flex justify-between">
-            <dt className="text-muted-foreground">
-              Subtotal ({units} {units === 1 ? "unidad" : "unidades"})
-            </dt>
-            <dd className="tabular-nums">
-              {formatProductPrice(order.subtotal, order.currency)}
-            </dd>
-          </div>
-          <div className="flex items-baseline justify-between border-t border-dashed border-brand-line pt-2">
-            <dt className="font-semibold">Total</dt>
-            <dd className="text-xl font-semibold text-brand tabular-nums">
-              {formatProductPrice(order.subtotal, order.currency)}
-            </dd>
-          </div>
-        </dl>
+        <OrderTotals
+          order={order}
+          forCustomer
+          className="mt-4 ml-auto max-w-xs border-t border-brand-line pt-4"
+        />
 
         {order.notes ? (
           <p className="mt-6 rounded-2xl bg-brand-cream/60 p-3 text-sm">

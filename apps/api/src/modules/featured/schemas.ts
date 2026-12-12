@@ -42,5 +42,7 @@ export type FeaturedProductResponse = {
   imageUrl: string | null;
   avgRating: number | null;
   reviewCount: number;
+  /** The store tracks stock and has none left. */
+  soldOut: boolean;
   store: { id: string; name: string; slug: string };
 };

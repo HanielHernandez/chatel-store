@@ -11,6 +11,7 @@ import {
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { SoldOutBadge } from "@/components/sold-out-badge";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -121,7 +122,7 @@ function ProductCard({ product }: { product: SearchProduct }) {
         href={`/products/${encodeURIComponent(product.id)}`}
         className="group flex h-full flex-col overflow-hidden rounded-2xl border border-brand-line bg-white shadow-[0_8px_24px_rgba(38,58,53,0.05)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_36px_rgba(38,58,53,0.12)] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-reduce:transition-none motion-reduce:hover:translate-y-0"
       >
-        <div className="flex aspect-square items-center justify-center overflow-hidden bg-brand-cream text-brand">
+        <div className="relative flex aspect-square items-center justify-center overflow-hidden bg-brand-cream text-brand">
           {product.imageUrl ? (
             // biome-ignore lint/performance/noImgElement: images come from the storage host
             <img
@@ -133,6 +134,7 @@ function ProductCard({ product }: { product: SearchProduct }) {
           ) : (
             <Package aria-hidden="true" className="size-8 opacity-60" />
           )}
+          {product.soldOut ? <SoldOutBadge /> : null}
         </div>
         <div className="flex flex-1 flex-col gap-1 p-3 sm:p-4">
           <h3 className="line-clamp-2 text-sm leading-snug font-medium text-brand-ink group-hover:text-brand">

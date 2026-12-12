@@ -21,11 +21,14 @@ import {
 } from "@/components/ui/tooltip";
 import { avatarUrl } from "@/lib/avatar";
 import {
+  type Order,
   type OrderStatus,
   orderStatusClass,
   orderStatusDescriptions,
   orderStatusLabels,
+  orderTotalLabel,
 } from "@/lib/orders";
+import { formatProductPrice } from "@/lib/products";
 import {
   getReviewEligibility,
   type ReviewEligibility,
@@ -256,5 +259,68 @@ export function ReviewProductButton({
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/**
+ * Subtotal, delivery, adjustment and total of an order, as a list of terms.
+ * While the order is pending the total is labelled as not yet confirmed.
+ */
+export function OrderTotals({
+  order,
+  forCustomer = false,
+  className,
+}: {
+  order: Order;
+  /** Tells the customer the store still has to confirm a pending total. */
+  forCustomer?: boolean;
+  className?: string;
+}) {
+  const units = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  return (
+    <dl className={cn("flex flex-col gap-1.5 text-sm", className)}>
+      <div className="flex justify-between gap-4">
+        <dt className="text-muted-foreground">
+          Subtotal ({units} {units === 1 ? "unidad" : "unidades"})
+        </dt>
+        <dd className="tabular-nums">
+          {formatProductPrice(order.subtotal, order.currency)}
+        </dd>
+      </div>
+      {order.deliveryFee > 0 ? (
+        <div className="flex justify-between gap-4">
+          <dt className="text-muted-foreground">Envío</dt>
+          <dd className="tabular-nums">
+            {formatProductPrice(order.deliveryFee, order.currency)}
+          </dd>
+        </div>
+      ) : null}
+      {order.adjustment !== 0 ? (
+        <div className="flex justify-between gap-4">
+          <dt className="min-w-0 text-muted-foreground">
+            {order.adjustment < 0 ? "Descuento" : "Cargo extra"}
+            {order.adjustmentNote ? (
+              <span className="block text-xs">{order.adjustmentNote}</span>
+            ) : null}
+          </dt>
+          <dd className="shrink-0 tabular-nums">
+            {order.adjustment < 0 ? "− " : ""}
+            {formatProductPrice(Math.abs(order.adjustment), order.currency)}
+          </dd>
+        </div>
+      ) : null}
+      <div className="flex items-baseline justify-between gap-4 border-t border-dashed border-brand-line pt-2">
+        <dt className="font-semibold">{orderTotalLabel(order)}</dt>
+        <dd className="text-xl font-semibold text-brand tabular-nums">
+          {formatProductPrice(order.total, order.currency)}
+        </dd>
+      </div>
+      {forCustomer && order.status === "pending" ? (
+        <p className="text-xs text-muted-foreground">
+          La tienda confirma el total final, con el envío si aplica, al aceptar
+          tu pedido.
+        </p>
+      ) : null}
+    </dl>
   );
 }

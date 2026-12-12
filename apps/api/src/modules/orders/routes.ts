@@ -9,6 +9,7 @@ import {
   idempotencyHeaderSchema,
   listAllOrdersQuerySchema,
   listOrdersQuerySchema,
+  updateOrderPricingSchema,
   updateOrderStatusSchema,
 } from "./schemas.js";
 import {
@@ -18,6 +19,7 @@ import {
   listMyOrders,
   listStoreOrders,
   placeOrder,
+  updateOrderPricing,
   updateOrderStatus,
 } from "./service.js";
 
@@ -106,6 +108,23 @@ orderRoutes.patch(
     return ok(
       c,
       await updateOrderStatus(
+        c.get("actor"),
+        c.req.valid("param").id,
+        c.req.valid("json"),
+      ),
+    );
+  },
+);
+
+orderRoutes.patch(
+  "/:id/pricing",
+  authenticate,
+  validate("param", idParamSchema),
+  validate("json", updateOrderPricingSchema),
+  async (c) => {
+    return ok(
+      c,
+      await updateOrderPricing(
         c.get("actor"),
         c.req.valid("param").id,
         c.req.valid("json"),
