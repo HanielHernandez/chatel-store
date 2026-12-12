@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { eq, inArray } from "drizzle-orm";
-import { ensureProductIndex } from "../src/services/search/products.js";
-import { drainSearchOutbox } from "../src/services/search/sync.js";
 
 process.env.NODE_ENV = "test";
 
@@ -98,7 +96,6 @@ describe("product categories", {
   }
 
   before(async () => {
-    await ensureProductIndex();
     Object.assign(owner, await account("cat-owner"));
     Object.assign(other, await account("cat-other"));
     await db
@@ -129,8 +126,6 @@ describe("product categories", {
     await db.delete(stores).where(inArray(stores.id, [storeId, otherStoreId]));
     await db.delete(categories).where(eq(categories.id, storeCategoryId));
     await db.delete(user).where(inArray(user.id, userIds));
-    // Removes this test's products from the search index too.
-    await drainSearchOutbox();
   });
 
   it("creates a category and refuses the same name in another case or accent", async () => {
@@ -362,8 +357,6 @@ describe("product categories", {
       },
     ]);
 
-    await drainSearchOutbox();
-
     const categoriesResponse = await app.request(
       `/api/stores/${storeId}/catalog/categories`,
     );
@@ -449,7 +442,6 @@ describe("product categories", {
         updatedAt: at(5),
       },
     ]);
-    await drainSearchOutbox();
     const names = async (sort: string) =>
       (
         await data<{ items: { name: string }[] }>(
@@ -523,7 +515,6 @@ describe("product categories", {
         status: "ACTIVE",
       },
     ]);
-    await drainSearchOutbox();
 
     type Result = {
       items: { id: string; name: string }[];
@@ -583,7 +574,6 @@ describe("product categories", {
       { name: "Refrescos" },
     );
     assert.equal(renamed.status, 200);
-    await drainSearchOutbox();
     assert.deepEqual(
       (await search("q=fresa")).items.map((item) => item.name),
       ["Galleta de fresa"],
@@ -616,7 +606,6 @@ describe("product categories", {
         categoryId: category.id,
       },
     ]);
-    await drainSearchOutbox();
 
     type Result = {
       items: { id: string; name: string; storeName: string }[];
@@ -694,6 +683,104 @@ describe("product categories", {
       (await app.request("/api/catalog/products/suggest")).status,
       400,
     );
+  });
+  it("matches Spanish plurals, prefixes, accents and swapped letters", async () => {
+    const clothes = await data<Category>(await createCategory("Ropa"));
+    const shirt = randomUUID();
+    await db.insert(products).values([
+      {
+        id: shirt,
+        storeId,
+        name: "Camisa de algodón",
+        price: 300,
+        currency: "NIO",
+        status: "ACTIVE",
+        categoryId: clothes.id,
+      },
+      {
+        id: randomUUID(),
+        storeId,
+        name: "Pantalón vaquero",
+        price: 600,
+        currency: "NIO",
+        status: "ACTIVE",
+        categoryId: clothes.id,
+      },
+      {
+        id: randomUUID(),
+        storeId,
+        name: "Zapatos de cuero",
+        price: 900,
+        currency: "NIO",
+        status: "ACTIVE",
+        categoryId: clothes.id,
+      },
+      {
+        id: randomUUID(),
+        storeId,
+        name: "Bolso tejido",
+        description: "Combina con cualquier camisa.",
+        price: 400,
+        currency: "NIO",
+        status: "ACTIVE",
+        categoryId: clothes.id,
+      },
+    ]);
+    const names = async (q: string) =>
+      (
+        await data<{ items: { name: string }[] }>(
+          await app.request(
+            `/api/stores/${storeId}/catalog/products?categoryId=${clothes.id}&q=${encodeURIComponent(q)}`,
+          ),
+        )
+      ).items.map((item) => item.name);
+
+    assert.deepEqual(
+      await names("camisas"),
+      ["Camisa de algodón", "Bolso tejido"],
+      "a plural finds the singular, a name match ranks first",
+    );
+    assert.deepEqual(await names("CAMI"), [
+      "Camisa de algodón",
+      "Bolso tejido",
+    ]);
+    assert.deepEqual(await names("zapato"), ["Zapatos de cuero"]);
+    assert.deepEqual(await names("pantalon"), ["Pantalón vaquero"]);
+    assert.deepEqual(await names("panatlon"), ["Pantalón vaquero"]);
+    assert.deepEqual(
+      await names("camisa de algodon"),
+      ["Camisa de algodón"],
+      "every word must match",
+    );
+    assert.deepEqual(await names("¿¡!?"), [
+      "Bolso tejido",
+      "Camisa de algodón",
+      "Pantalón vaquero",
+      "Zapatos de cuero",
+    ]);
+
+    // A renamed store is searchable under its new name right away.
+    const [store] = await db
+      .select({ name: stores.name })
+      .from(stores)
+      .where(eq(stores.id, storeId));
+    await db
+      .update(stores)
+      .set({ name: `Renombrada ${stamp}` })
+      .where(eq(stores.id, storeId));
+    const found = await data<{ items: { id: string; storeName: string }[] }>(
+      await app.request(
+        `/api/catalog/products?q=${encodeURIComponent(`renombrada ${stamp} algodon`)}`,
+      ),
+    );
+    assert.deepEqual(
+      found.items.map((item) => [item.id, item.storeName]),
+      [[shirt, `Renombrada ${stamp}`]],
+    );
+    await db
+      .update(stores)
+      .set({ name: store?.name ?? "" })
+      .where(eq(stores.id, storeId));
   });
   it("shows an active product's public page, and hides drafts", async () => {
     const shelf = await data<Category>(await createCategory("Estante"));

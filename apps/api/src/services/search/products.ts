@@ -1,35 +1,37 @@
 import {
-  MeilisearchApiError,
-  type MultiSearchParams,
-  type Settings,
-} from "meilisearch";
-import { filterValue, indexName, searchClient } from "./client.js";
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  max,
+  min,
+  type SQL,
+  sql,
+} from "drizzle-orm";
+import { db } from "../../db/client.js";
+import { productSearch } from "../../db/schema/search.js";
 
 /**
- * One public product in the search index: an active, undeleted product of
- * a store that is not deleted. Everything here is shown to anyone, so the
- * index never holds drafts, archived products or private fields.
+ * Public product search on Postgres full-text search. `product_search` holds
+ * only public products (active, undeleted, of a store that is not deleted),
+ * kept in step by triggers (migration `0021`), so nothing here filters by
+ * status. The database functions do the Spanish work: accents and case never
+ * matter, words match as prefixes or by stem, and longer words allow a typo.
  */
-export type ProductSearchDocument = {
+
+/** One public product as search returns it. */
+export type ProductSearchHit = {
   id: string;
   storeId: string;
   storeName: string;
   storeSlug: string;
-  /** The admin category of the store, such as "Moda". */
-  storeCategoryId: string;
   categoryId: string | null;
   categoryName: string | null;
   name: string;
-  /** The name lowercased without accents, for sorting A to Z. */
-  nameSort: string;
-  description: string | null;
-  sku: string | null;
   price: number | null;
   currency: string | null;
   imageUrl: string | null;
-  /** Milliseconds since the epoch, for sorting. */
-  createdAt: number;
-  updatedAt: number;
 };
 
 export const productSearchSorts = [
@@ -43,64 +45,81 @@ export const productSearchSorts = [
 
 export type ProductSearchSort = (typeof productSearchSorts)[number];
 
-export function productIndex() {
-  return searchClient.index<ProductSearchDocument>(indexName("products"));
-}
-
-const productIndexSettings: Settings = {
-  // Earlier attributes weigh more when ranking matches.
-  searchableAttributes: [
-    "name",
-    "categoryName",
-    "sku",
-    "description",
-    "storeName",
-  ],
-  filterableAttributes: [
-    "storeId",
-    "storeCategoryId",
-    "categoryId",
-    "categoryName",
-    "currency",
-    "price",
-  ],
-  sortableAttributes: ["nameSort", "price", "createdAt", "updatedAt"],
-  displayedAttributes: ["*"],
-  // Catalogs are in Spanish: stemming and tokenizing follow it.
-  localizedAttributes: [{ attributePatterns: ["*"], locales: ["spa"] }],
-  // A store has at most 200 categories; the marketplace counts more names.
-  faceting: { maxValuesPerFacet: 1_000 },
-  pagination: { maxTotalHits: 10_000 },
+const hitColumns = {
+  id: productSearch.productId,
+  storeId: productSearch.storeId,
+  storeName: productSearch.storeName,
+  storeSlug: productSearch.storeSlug,
+  categoryId: productSearch.categoryId,
+  categoryName: productSearch.categoryName,
+  name: productSearch.name,
+  price: productSearch.price,
+  currency: productSearch.currency,
+  imageUrl: productSearch.imageUrl,
 };
 
+/** A to Z by bytes, like the old index, so "a" and "á" never interleave. */
+const byName = sql`${productSearch.nameSort} collate "C"`;
+
 /**
- * Creates the product index if needed and applies its settings. Safe to run
- * at every start: unchanged settings cost Meilisearch nothing.
+ * The parsed query for `q`, or null when it has no words left to search
+ * (empty, or only punctuation). Parsed once per request: typo lookups read
+ * the word list, and every query of a request reuses the result.
  */
-export async function ensureProductIndex(): Promise<void> {
-  await productIndex().updateSettings(productIndexSettings).waitTask();
+async function parseQuery(q: string): Promise<string | null> {
+  if (q.trim() === "") {
+    return null;
+  }
+  const result = await db.execute<{ query: string | null }>(
+    sql`select product_search_query(${q})::text as query`,
+  );
+  return result.rows[0]?.query ?? null;
 }
 
-/** Lowercase, without accents: "Ñandú Éxito" becomes "nandu exito". */
-export function sortKey(value: string): string {
-  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+/** Matches the parsed query; with no query, every product matches. */
+function matches(query: string | null): SQL | undefined {
+  return query === null
+    ? undefined
+    : sql`${productSearch.document} @@ ${query}::tsquery`;
 }
 
-function sortRules(sort: ProductSearchSort): string[] | undefined {
+function orderBy(sort: ProductSearchSort, query: string | null): SQL[] {
+  const tieBreak = [asc(byName), asc(productSearch.productId)];
   switch (sort) {
     case "relevance":
-      return undefined;
+      return query === null
+        ? tieBreak
+        : [
+            desc(sql`ts_rank_cd(${productSearch.document}, ${query}::tsquery)`),
+            ...tieBreak,
+          ];
     case "newest":
-      return ["createdAt:desc"];
+      return [desc(productSearch.createdAt), asc(productSearch.productId)];
     case "updated":
-      return ["updatedAt:desc"];
+      return [desc(productSearch.updatedAt), asc(productSearch.productId)];
     case "price_asc":
-      return ["price:asc", "nameSort:asc"];
+      return [sql`${productSearch.price} asc nulls last`, ...tieBreak];
     case "price_desc":
-      return ["price:desc", "nameSort:asc"];
+      return [sql`${productSearch.price} desc nulls last`, ...tieBreak];
     default:
-      return ["nameSort:asc"];
+      return tieBreak;
   }
+}
+
+async function hitsPage(
+  where: SQL | undefined,
+  sort: ProductSearchSort,
+  query: string | null,
+  page: number,
+  pageSize: number,
+): Promise<ProductSearchHit[]> {
+  return db
+    .select(hitColumns)
+    .from(productSearch)
+    .where(where)
+    .orderBy(...orderBy(sort, query))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
 }
 
 export type ProductSearchQuery = {
@@ -113,7 +132,7 @@ export type ProductSearchQuery = {
 };
 
 export type ProductSearchResult = {
-  hits: ProductSearchDocument[];
+  hits: ProductSearchHit[];
   /** Matches with the category filter applied. */
   total: number;
   /** Matches in every category, ignoring the category filter. */
@@ -130,53 +149,44 @@ export type ProductSearchResult = {
 export async function searchStoreProducts(
   query: ProductSearchQuery,
 ): Promise<ProductSearchResult> {
-  const uid = indexName("products");
-  const storeFilter = `storeId = ${filterValue(query.storeId)}`;
-  const hitsFilter = query.categoryId
-    ? `${storeFilter} AND categoryId = ${filterValue(query.categoryId)}`
-    : storeFilter;
+  const parsed = await parseQuery(query.q);
+  const storeMatches = and(
+    eq(productSearch.storeId, query.storeId),
+    matches(parsed),
+  );
+  const [hits, facets] = await Promise.all([
+    hitsPage(
+      query.categoryId
+        ? and(storeMatches, eq(productSearch.categoryId, query.categoryId))
+        : storeMatches,
+      query.sort,
+      parsed,
+      query.page,
+      query.pageSize,
+    ),
+    db
+      .select({ categoryId: productSearch.categoryId, total: count() })
+      .from(productSearch)
+      .where(storeMatches)
+      .groupBy(productSearch.categoryId),
+  ]);
 
-  try {
-    const { results } = await searchClient.multiSearch<
-      MultiSearchParams,
-      ProductSearchDocument
-    >({
-      queries: [
-        {
-          indexUid: uid,
-          q: query.q,
-          filter: hitsFilter,
-          sort: sortRules(query.sort),
-          page: query.page,
-          hitsPerPage: query.pageSize,
-        },
-        {
-          indexUid: uid,
-          q: query.q,
-          filter: storeFilter,
-          facets: ["categoryId"],
-          page: 1,
-          hitsPerPage: 0,
-        },
-      ],
-    });
-    const [hits, facets] = results;
-    return {
-      hits: (hits?.hits ?? []) as ProductSearchDocument[],
-      total: hits?.totalHits ?? 0,
-      allTotal: facets?.totalHits ?? 0,
-      categoryCounts: facets?.facetDistribution?.categoryId ?? {},
-    };
-  } catch (error) {
-    // An index nothing was written to yet holds no products.
-    if (
-      error instanceof MeilisearchApiError &&
-      error.cause?.code === "index_not_found"
-    ) {
-      return { hits: [], total: 0, allTotal: 0, categoryCounts: {} };
+  let allTotal = 0;
+  const categoryCounts: Record<string, number> = {};
+  for (const row of facets) {
+    allTotal += row.total;
+    if (row.categoryId) {
+      categoryCounts[row.categoryId] = row.total;
     }
-    throw error;
   }
+  return {
+    hits,
+    total: query.categoryId
+      ? (categoryCounts[query.categoryId] ?? 0)
+      : allTotal,
+    allTotal,
+    categoryCounts,
+  };
 }
 
 export type MarketplaceSearchQuery = {
@@ -198,35 +208,12 @@ export type MarketplaceSearchResult = ProductSearchResult & {
   priceBounds: { min: number; max: number } | null;
 };
 
-function andFilter(parts: (string | undefined)[]): string | undefined {
-  const present = parts.filter((part) => part !== undefined);
-  return present.length > 0 ? present.join(" AND ") : undefined;
-}
-
 /** Inclusive price bounds. A missing bound leaves that side open. */
-function priceSpanFilter(min?: number, max?: number): string | undefined {
-  const parts: string[] = [];
-  if (min !== undefined) {
-    parts.push(`price >= ${min}`);
-  }
-  if (max !== undefined) {
-    parts.push(`price <= ${max}`);
-  }
-  return parts.length > 0 ? parts.join(" AND ") : undefined;
-}
-
-function readPriceBounds(
-  stats: { min: number; max: number } | undefined,
-): { min: number; max: number } | null {
-  if (
-    !stats ||
-    !Number.isFinite(stats.min) ||
-    !Number.isFinite(stats.max) ||
-    stats.min > stats.max
-  ) {
-    return null;
-  }
-  return { min: stats.min, max: stats.max };
+function priceSpan(min?: number, max?: number): SQL | undefined {
+  return and(
+    min === undefined ? undefined : sql`${productSearch.price} >= ${min}`,
+    max === undefined ? undefined : sql`${productSearch.price} <= ${max}`,
+  );
 }
 
 /**
@@ -237,99 +224,89 @@ function readPriceBounds(
 export async function searchProducts(
   query: MarketplaceSearchQuery,
 ): Promise<MarketplaceSearchResult> {
-  const uid = indexName("products");
-  const categoryFilter = query.categoryName
-    ? `categoryName = ${filterValue(query.categoryName)}`
+  const parsed = await parseQuery(query.q);
+  const base = and(
+    matches(parsed),
+    query.storeCategoryId
+      ? eq(productSearch.storeCategoryId, query.storeCategoryId)
+      : undefined,
+  );
+  const category = query.categoryName
+    ? eq(productSearch.categoryName, query.categoryName)
     : undefined;
-  const priceFilter = priceSpanFilter(query.priceMin, query.priceMax);
-  const storeCategoryFilter = query.storeCategoryId
-    ? `storeCategoryId = ${filterValue(query.storeCategoryId)}`
-    : undefined;
+  const price = priceSpan(query.priceMin, query.priceMax);
 
-  try {
-    const { results } = await searchClient.multiSearch<
-      MultiSearchParams,
-      ProductSearchDocument
-    >({
-      queries: [
-        {
-          indexUid: uid,
-          q: query.q,
-          filter: andFilter([storeCategoryFilter, categoryFilter, priceFilter]),
-          sort: sortRules(query.sort),
-          page: query.page,
-          hitsPerPage: query.pageSize,
-        },
-        {
-          indexUid: uid,
-          q: query.q,
-          // Category counts keep the price, so the other categories stay visible.
-          filter: andFilter([storeCategoryFilter, priceFilter]),
-          facets: ["categoryName"],
-          page: 1,
-          hitsPerPage: 0,
-        },
-        {
-          indexUid: uid,
-          q: query.q,
-          // Bounds keep the category and ignore the slider, so the track stays put.
-          filter: andFilter([storeCategoryFilter, categoryFilter]),
-          facets: ["price"],
-          page: 1,
-          hitsPerPage: 0,
-        },
-      ],
-    });
-    const [hits, categories, prices] = results;
-    const categoryCounts: Record<string, number> = {};
-    for (const [name, count] of Object.entries(
-      categories?.facetDistribution?.categoryName ?? {},
-    )) {
-      if (name) {
-        categoryCounts[name] = count;
-      }
+  const [hits, facets, bounds] = await Promise.all([
+    hitsPage(
+      and(base, category, price),
+      query.sort,
+      parsed,
+      query.page,
+      query.pageSize,
+    ),
+    // Category counts keep the price, so the other categories stay visible.
+    db
+      .select({ categoryName: productSearch.categoryName, total: count() })
+      .from(productSearch)
+      .where(and(base, price))
+      .groupBy(productSearch.categoryName),
+    // Bounds keep the category and ignore the slider, so the track stays put.
+    db
+      .select({
+        min: min(productSearch.price),
+        max: max(productSearch.price),
+      })
+      .from(productSearch)
+      .where(and(base, category)),
+  ]);
+
+  let allTotal = 0;
+  const categoryCounts: Record<string, number> = {};
+  for (const row of facets) {
+    allTotal += row.total;
+    if (row.categoryName) {
+      categoryCounts[row.categoryName] = row.total;
     }
-    return {
-      hits: (hits?.hits ?? []) as ProductSearchDocument[],
-      total: hits?.totalHits ?? 0,
-      allTotal: categories?.totalHits ?? 0,
-      categoryCounts,
-      priceBounds: readPriceBounds(prices?.facetStats?.price),
-    };
-  } catch (error) {
-    if (
-      error instanceof MeilisearchApiError &&
-      error.cause?.code === "index_not_found"
-    ) {
-      return {
-        hits: [],
-        total: 0,
-        allTotal: 0,
-        categoryCounts: {},
-        priceBounds: null,
-      };
-    }
-    throw error;
   }
+  const low = bounds[0]?.min;
+  const high = bounds[0]?.max;
+  return {
+    hits,
+    total: query.categoryName
+      ? (categoryCounts[query.categoryName] ?? 0)
+      : allTotal,
+    allTotal,
+    categoryCounts,
+    priceBounds:
+      low != null && high != null
+        ? { min: Number(low), max: Number(high) }
+        : null,
+  };
 }
 
 /** The first matches for a search box, without category counts. */
 export async function suggestProducts(
   q: string,
   limit = 10,
-): Promise<ProductSearchDocument[]> {
-  try {
-    const result = await productIndex().search(q, {
-      limit,
-    });
-    return result.hits;
-  } catch (error) {
-    if (
-      error instanceof MeilisearchApiError &&
-      error.cause?.code === "index_not_found"
-    ) {
-      return [];
-    }
-    throw error;
+): Promise<ProductSearchHit[]> {
+  const parsed = await parseQuery(q);
+  if (parsed === null) {
+    return [];
   }
+  return hitsPage(matches(parsed), "relevance", parsed, 1, limit);
+}
+
+/**
+ * Rebuilds every search row from the products. Only needed after changing
+ * how documents are built; triggers keep the rows current otherwise.
+ */
+export async function reindexAllProducts(): Promise<number> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`delete from product_search`);
+    await tx.execute(
+      sql`select refresh_product_search(array(select id from product))`,
+    );
+    const [row] = await tx.select({ total: count() }).from(productSearch);
+    return row?.total ?? 0;
+  });
 }

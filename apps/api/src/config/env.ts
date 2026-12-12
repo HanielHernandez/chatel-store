@@ -41,7 +41,6 @@ loadEnvFile(".env", false);
 loadEnvFile(".env.local", true);
 
 const localAuthSecret = "dev-only-chatel-auth-secret-change-me";
-const localMeilisearchKey = "chatel-local-meilisearch-master-key";
 
 const optionalText = z.preprocess(
   (value) => (value === "" ? undefined : value),
@@ -91,22 +90,6 @@ const envSchema = z.object({
   R2_PRIVATE_BUCKET: optionalText,
   // Catalog image extraction. Without it, image imports cannot be processed.
   ANTHROPIC_API_KEY: optionalText,
-  // Public product search. The defaults match docker-compose.yml.
-  MEILISEARCH_HOST: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.url().default("http://localhost:7700"),
-  ),
-  MEILISEARCH_API_KEY: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z.string().min(1).default(localMeilisearchKey),
-  ),
-  MEILISEARCH_INDEX_PREFIX: z.preprocess(
-    (value) => (value === undefined ? "" : value),
-    z
-      .string()
-      .regex(/^[a-zA-Z0-9_-]*$/)
-      .max(50),
-  ),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -133,16 +116,6 @@ function loadEnv(): Env {
   ) {
     console.error(
       "BETTER_AUTH_SECRET must be set to a unique value in production.",
-    );
-    process.exit(1);
-  }
-
-  if (
-    parsed.data.NODE_ENV === "production" &&
-    parsed.data.MEILISEARCH_API_KEY === localMeilisearchKey
-  ) {
-    console.error(
-      "MEILISEARCH_API_KEY must be set to a unique value in production.",
     );
     process.exit(1);
   }

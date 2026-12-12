@@ -20,7 +20,7 @@ pnpm db:seed
 pnpm dev
 ```
 
-`pnpm db:up` starts PostgreSQL 19 and Meilisearch 1.59 and waits until both are healthy. `pnpm db:down` stops them. Data stays in the `postgres_data` and `meilisearch_data` Docker volumes. Meilisearch listens on `127.0.0.1:7700` with a local-only master key. The database is published on port 5433 so it does not collide with another Postgres already using 5432.
+`pnpm db:up` starts PostgreSQL 19 and waits until it is healthy. `pnpm db:down` stops it. Data stays in the `postgres_data` Docker volume. The database is published on port 5433 so it does not collide with another Postgres already using 5432.
 
 `pnpm db:migrate` applies the Drizzle migrations, including the Better Auth tables. `pnpm db:seed` creates the local super admin when that email does not already exist, and adds the base store categories (Moda, Belleza, Hogar, Papelería, Alimentos, Tecnología, Servicios) that are missing.
 
@@ -34,29 +34,29 @@ Run one app with `pnpm dev:web` or `pnpm dev:api`.
 
 ## Scripts
 
-| Script                | Purpose                                        |
-| --------------------- | ---------------------------------------------- |
-| `pnpm dev`            | Start the web app and the API                  |
-| `pnpm dev:web`        | Start only the web app                         |
-| `pnpm dev:api`        | Start only the API                             |
-| `pnpm db:up`          | Start local PostgreSQL and Meilisearch         |
-| `pnpm db:down`        | Stop local PostgreSQL and Meilisearch          |
-| `pnpm db:migrate`     | Apply database migrations                      |
-| `pnpm db:seed`        | Seed super admin and store categories                |
-| `pnpm search:reindex` | Rebuild the product search index from Postgres |
-| `pnpm build`          | Build both apps                                |
-| `pnpm start`          | Run the production builds                      |
-| `pnpm lint`           | Check formatting and lint with Biome           |
-| `pnpm format`         | Format the repo with Biome                     |
-| `pnpm typecheck`      | Typecheck both apps                            |
-| `pnpm test`           | Test the API                                   |
+| Script                | Purpose                                       |
+| --------------------- | --------------------------------------------- |
+| `pnpm dev`            | Start the web app and the API                 |
+| `pnpm dev:web`        | Start only the web app                        |
+| `pnpm dev:api`        | Start only the API                            |
+| `pnpm db:up`          | Start local PostgreSQL                        |
+| `pnpm db:down`        | Stop local PostgreSQL                         |
+| `pnpm db:migrate`     | Apply database migrations                     |
+| `pnpm db:seed`        | Seed super admin and store categories         |
+| `pnpm search:reindex` | Rebuild the product search rows from products |
+| `pnpm build`          | Build both apps                               |
+| `pnpm start`          | Run the production builds                     |
+| `pnpm lint`           | Check formatting and lint with Biome          |
+| `pnpm format`         | Format the repo with Biome                    |
+| `pnpm typecheck`      | Typecheck both apps                           |
+| `pnpm test`           | Test the API                                  |
 
 ## Environment
 
 Copy an example file only when you need to override a default. Do not commit real secrets.
 
 - `apps/web/.env.example` — copy to `apps/web/.env.local`. Next.js loads that file automatically. `NEXT_PUBLIC_API_URL` defaults to `http://localhost:3001`. `NEXT_PUBLIC_MAP_TILE_URL` defaults to OpenStreetMap tiles for the store location map.
-- `apps/api/.env.example` — copy to `apps/api/.env` or `apps/api/.env.local`. Values in `.env.local` override `.env`. `PORT` defaults to `3001`. `DATABASE_URL` defaults to the local Docker database, `postgresql://chatel:chatel@localhost:5433/chatel`. `BETTER_AUTH_SECRET` has a local default that must be replaced in production. The seeded super admin is `admin@chatel.local` with password `chatel-local-admin`. `RESEND_API_KEY` and `RESEND_FROM_EMAIL` are required when a new store email does not already belong to an account; the API emails that account a random password. Store logo and banner uploads use `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_BUCKET`, and `R2_PUBLIC_URL`. Imported spreadsheets use `FILE_STORAGE`: `local` (the default) writes under `UPLOADS_DIR` (default `apps/api/uploads/`, ignored by Git), and `r2` uses `R2_PRIVATE_BUCKET`, a bucket that must not be public, with the R2 credentials above. Imported images always go to R2, also in local development, because the browser uploads them there directly: to `R2_PRIVATE_BUCKET` when it is set, otherwise to `R2_BUCKET` under `imports/`. Without either, image imports answer `503 STORAGE_NOT_CONFIGURED`. The bucket needs a CORS rule allowing `PUT` with the `content-type` header from the web origin (for example `http://localhost:3000` and the production site). `ANTHROPIC_API_KEY` is the Claude API key used to read products from catalog images; set it in `apps/api/.env.local` locally and in the host's secret settings in production, never in a committed file. Without it, image extraction fails with `NOT_CONFIGURED`. Product search uses `MEILISEARCH_HOST` (default `http://localhost:7700`) and `MEILISEARCH_API_KEY` (defaults to the key in `docker-compose.yml`; the API refuses to start in production with that key). `MEILISEARCH_INDEX_PREFIX` (default empty) is put before every index name, so several environments can share one server.
+- `apps/api/.env.example` — copy to `apps/api/.env` or `apps/api/.env.local`. Values in `.env.local` override `.env`. `PORT` defaults to `3001`. `DATABASE_URL` defaults to the local Docker database, `postgresql://chatel:chatel@localhost:5433/chatel`. `BETTER_AUTH_SECRET` has a local default that must be replaced in production. The seeded super admin is `admin@chatel.local` with password `chatel-local-admin`. `RESEND_API_KEY` and `RESEND_FROM_EMAIL` are required when a new store email does not already belong to an account; the API emails that account a random password. Store logo and banner uploads use `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_BUCKET`, and `R2_PUBLIC_URL`. Imported spreadsheets use `FILE_STORAGE`: `local` (the default) writes under `UPLOADS_DIR` (default `apps/api/uploads/`, ignored by Git), and `r2` uses `R2_PRIVATE_BUCKET`, a bucket that must not be public, with the R2 credentials above. Imported images always go to R2, also in local development, because the browser uploads them there directly: to `R2_PRIVATE_BUCKET` when it is set, otherwise to `R2_BUCKET` under `imports/`. Without either, image imports answer `503 STORAGE_NOT_CONFIGURED`. The bucket needs a CORS rule allowing `PUT` with the `content-type` header from the web origin (for example `http://localhost:3000` and the production site). `ANTHROPIC_API_KEY` is the Claude API key used to read products from catalog images; set it in `apps/api/.env.local` locally and in the host's secret settings in production, never in a committed file. Without it, image extraction fails with `NOT_CONFIGURED`. Product search runs in Postgres and needs no settings of its own.
 
 Authentication lives on the API at `/api/auth/*`. Anyone can create an account at `/register` (`POST /api/auth/sign-up/email` with `{ name, email, password }`). A public sign-up always gets the `CUSTOMER` role. If the body includes `role`, the API rejects the request with `400 FIELD_NOT_ALLOWED`. A customer's dashboard shows only `/dashboard/orders` ("Mis pedidos"). Orders don't exist in the API yet, so that page shows an empty history. A super admin is created by the database seed. A super admin can create admins, customers, and business owners. An admin can create customers and business owners. Nobody can create another super admin through the API.
 
@@ -108,8 +108,8 @@ Uploading and processing are separate steps: nothing is read until the user asks
   - `GET /api/stores/:id/product-categories` lists a store's categories with `productCount`, and `POST` creates one (`name`, optional `sortOrder`), for the store's owner or an admin; anyone else gets `403`. A store has at most 200, and is not paginated.
   - `PATCH` and `DELETE /api/product-categories/:id` rename and delete one. A name another category of the store has, ignoring case and accents, answers `409 CATEGORY_NAME_TAKEN`. Deleting is a soft delete that leaves its products without a category.
 - A store's public catalog needs no sign-in. It covers any store that is not deleted, and only its `ACTIVE`, undeleted products; another id answers `404`.
-  - `GET /api/stores/:id/catalog/products` searches it through Meilisearch (see Search below). It accepts `page`, `pageSize` (default 24, maximum 100), `q` (up to 200 characters, typo-tolerant, matching name, category, SKU, description and store name), `categoryId`, and `sort`: `relevance` (the default with `q`), `name` (the default without), `newest`, `updated`, `price_asc` or `price_desc`. Price sorts compare the number and ignore the currency. Each item has only `id`, `name`, `price`, `currency`, `imageUrl` and `categoryId`. The response adds `facets`: `total`, the matches in every category, and `categories`, the matches per category id, both for the same `q` without the category filter. If Meilisearch cannot be reached, it answers `503 SEARCH_UNAVAILABLE`.
-  - `GET /api/catalog/products` searches every store's public products through Meilisearch. It accepts the same `page`, `pageSize`, `q` and `sort` as a store catalog. `category` is a category name, so two stores that use the same name share one filter. `priceMin` and `priceMax` are inclusive bounds on the stored number and ignore the currency; a product with no price stays in the results only when neither is set. Each item adds `categoryName`, `storeName` and `storeSlug`. `facets.categories` counts matches per category name, ignoring the selected category but keeping the price bounds. `facets.price` is `{ min, max }` for the same search and category, ignoring the slider, or `null` when no match has a price. An unknown `sort`, a bound that is not a price, or a `priceMin` above `priceMax` answers `400`.
+  - `GET /api/stores/:id/catalog/products` searches it with Postgres full-text search (see Search below). It accepts `page`, `pageSize` (default 24, maximum 100), `q` (up to 200 characters, typo-tolerant, matching name, category, SKU, description and store name), `categoryId`, and `sort`: `relevance` (the default with `q`), `name` (the default without), `newest`, `updated`, `price_asc` or `price_desc`. Price sorts compare the number and ignore the currency. Each item has only `id`, `name`, `price`, `currency`, `imageUrl` and `categoryId`. The response adds `facets`: `total`, the matches in every category, and `categories`, the matches per category id, both for the same `q` without the category filter. If the search query fails, it answers `503 SEARCH_UNAVAILABLE`.
+  - `GET /api/catalog/products` searches every store's public products. It accepts the same `page`, `pageSize`, `q` and `sort` as a store catalog. `category` is a category name, so two stores that use the same name share one filter. `priceMin` and `priceMax` are inclusive bounds on the stored number and ignore the currency; a product with no price stays in the results only when neither is set. Each item adds `categoryName`, `storeName` and `storeSlug`. `facets.categories` counts matches per category name, ignoring the selected category but keeping the price bounds. `facets.price` is `{ min, max }` for the same search and category, ignoring the slider, or `null` when no match has a price. An unknown `sort`, a bound that is not a price, or a `priceMin` above `priceMax` answers `400`.
   - `GET /api/catalog/products/suggest?q=` returns `{ items }` with at most 10 of those matches, for a search box preview. `q` is required.
   - Reviews: `GET /api/catalog/products/:id/reviews` (public) takes `page`, `pageSize` (default 10, maximum 50) and `sort`: `recent` (the default), `highest` or `lowest`, and returns the page with `total`, `avgRating` and a star `distribution`. `GET` and `PUT /api/catalog/products/:id/reviews/me` need a session: `GET` says whether the user can review (`canReview`, `reason` `ORDER_REQUIRED`) and returns their review; `PUT` saves `{ rating: 1-5, comment? }`, creating the review (`201`) or replacing the user's earlier one (`200`). Only a customer with a `completed` order that includes the product can review it; anyone else gets `403 ORDER_REQUIRED`. In the same transaction the product's `avg_rating` and `review_count` are recalculated, and so are its store's, as the average of all reviews of the store's products. Public product and store responses include `avgRating` (null until a first review) and `reviewCount`.
   - `GET /api/catalog/products/:id` is one product's public page: `id`, `name`, `description`, `price`, `currency`, `images` (main image first), `category` (`id`, `name`) or `null`, and `store` with the contact details a visitor orders through (`id`, `name`, `slug`, `logoUrl`, `whatsapp`, `phone`, `email`). A draft, archived or deleted product, or one of a deleted store, answers `404`, the same as a missing one.
@@ -146,13 +146,15 @@ Successful JSON responses use `{ "data": ... }`. Errors use `{ "error": { "code"
 
 ## Search
 
-Public product search runs on Meilisearch. Postgres stays the source of truth, and the `products` index (with `MEILISEARCH_INDEX_PREFIX` before it) is a copy holding only what anyone may see: active, undeleted products of stores that are not deleted.
+Public product search runs on Postgres full-text search (migration `0021`). The `product_search` table holds one row per product anyone may see: active, undeleted products of stores that are not deleted.
 
-- Triggers on `product`, `product_category` (name or deletion) and `store` (name, slug, status or deletion) add a row to `search_outbox` in the same transaction as the change (migrations `0012` and `0013`). No write path can skip the index.
-- The API process runs the sync (`services/search/sync.ts`). Every second it takes up to 500 outbox rows, turns category and store rows into their products, and loads them from Postgres. It then sends Meilisearch the public products and deletions for the rest, and deletes the rows in the same transaction. If Meilisearch is down, the transaction rolls back and the rows wait; the sync retries every 15 seconds and logs once per outage. Several API servers skip each other's rows.
-- At startup the sync applies the index settings: searchable, filterable and sortable fields (including `categoryName`, so a marketplace search can filter by category), Spanish language rules, and up to 1,000 category counts.
-- `pnpm search:reindex` empties the index and rebuilds it from every product, for when the index was lost or its document shape changed.
-- The browser never talks to Meilisearch: it searches through the API, so the key stays on the server and a future mobile app uses the same endpoint.
+- Triggers on `product` (insert, update, delete), `product_category` (name or deletion) and `store` (name, slug, category or deletion) rewrite the affected rows in the same transaction as the change, through `refresh_product_search(ids)`. No write path can skip search, there is no sync worker, and a change is searchable as soon as it commits. Product triggers run once per statement, so an import of many products refreshes them in one pass.
+- Each row has a weighted `tsvector`: name (A), category and SKU (B), store name (C), description (D). It holds both Spanish stems (`spanish` config) and the plain words, all lowercased and without accents (`unaccent`).
+- `product_search_query(q)` turns what a visitor typed into a `tsquery`. Every word must match, as a prefix (`cami` finds `camisa`), by its Spanish stem (`camisas` finds `camisa`), or as a known word within its typo allowance (`fersa` finds `fresa`): none under 5 letters, one wrong, missing, extra or swapped letter from 5, two from 9. Known words live in `search_word`, so a typo lookup reads that list rather than every product. Spanish stop words such as `de` are skipped unless the query has nothing else.
+- `relevance` sorts by `ts_rank_cd`, then by name. Category counts and price bounds are `GROUP BY` and `min`/`max` queries on the same filters.
+- It needs the `unaccent` and `fuzzystrmatch` extensions. Both are trusted, so the database owner can create them, also on managed Postgres such as Neon.
+- `pnpm search:reindex` rebuilds every row in one transaction, for when the document shape changes.
+- The browser never queries the database: it searches through the API, and a future mobile app uses the same endpoint.
 
 ## Repository
 

@@ -303,12 +303,11 @@ Done:
   - In the web app: a category picker in the product form (it can create one), a category filter and label in the product list, and `/dashboard/products/categories` to create, rename and delete them.
 
 - Public store page and search: `/stores/<slug>` has Productos and Información tabs (the dashboard store page shows only the information, to edit). Productos has a search box, a category sidebar (a select on phones) and a sort, all kept in the URL (`q`, `category`, `sort_order`).
-  - Products are searched with Meilisearch (`services/search/`, local server in Docker Compose, `meilisearch` client pinned to 0.63.0). Postgres stays the source of truth. Triggers write every product, category and store change to `search_outbox` (migrations `0012`, `0013`), and a sync loop in the API process copies them to the index.
-  - The index holds only public products: active, undeleted, of a store that is not deleted. The API answers searches with category counts; browsers never reach Meilisearch. `pnpm search:reindex` rebuilds the index.
+  - Products are searched with Postgres full-text search (`services/search/products.ts`, migration `0021`), which replaced Meilisearch to avoid paying for a search server. Triggers on product, category and store changes keep the `product_search` table in step in the same transaction; there is no outbox or sync worker.
+  - `product_search` holds only public products: active, undeleted, of a store that is not deleted. Spanish stems, prefixes, accents and typos are handled in SQL (`unaccent`, `fuzzystrmatch`, the `search_word` list). The API answers searches with category counts. `pnpm search:reindex` rebuilds the rows.
 
 - Product page `/products/<id>` (server-rendered, with title, description and Open Graph image): image gallery, name, price, category, description and the store. Catalog cards link to it. Ordering has no checkout yet: the order button opens WhatsApp with a prefilled message (8-digit numbers get the 505 prefix), else calls the store, else emails it. Data comes from the public `GET /api/catalog/products/:id`.
 
 - Cart page `/cart` (`components/cart-view.tsx`): the browser cart (`lib/cart.ts`, saved in local storage) grouped by store, with quantity, remove, store subtotals and a summary column with totals per currency. Signed in, the column shows "Crear pedido", which only shows a notice: sending orders is not built yet. Signed out, it shows a message and a login button to `/login?callbackURL=/cart`; the login and sign-up forms return to any same-site `callbackURL` (`safeCallbackPath` in `lib/roles.ts`).
 
 Next: not decided.
-

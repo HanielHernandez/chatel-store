@@ -148,6 +148,13 @@
       "when": 1797004798924,
       "tag": "0020_search_store_category",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1797047133626,
+      "tag": "0021_postgres_search",
+      "breakpoints": true
     }
   ]
 }
