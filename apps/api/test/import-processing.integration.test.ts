@@ -25,8 +25,17 @@ const {
   requeueUnfinishedImports,
   retryDelayMs,
 } = await import("../src/modules/imports/process.ts");
-const { inProcessImportQueue } = await import(
-  "../src/modules/imports/queue.ts"
+const {
+  cloudflareImportQueue,
+  importQueue,
+  inProcessImportQueue,
+  setImportQueue,
+} = await import("../src/modules/imports/queue.ts");
+const { consumeDeadImportMessages, consumeImportMessages } = await import(
+  "../src/modules/imports/consumer.ts"
+);
+const { requeueStaleImports } = await import(
+  "../src/modules/imports/process.ts"
 );
 
 type ImportJobMessage =
@@ -479,6 +488,210 @@ describe("import job processing", {
     assert.equal(
       sent.find((message) => message.jobId === cutOff.jobId)?.mime,
       "image/png",
+    );
+  });
+  it("takes over a processing job only after its claim lapses", async () => {
+    const message = await createJob("image", png, "processing");
+    let calls = 0;
+    const handler = createImportJobHandler({
+      env,
+      storage,
+      extractImage: async () => {
+        calls += 1;
+        return [{ name: "Uno", price: 1, currency: "NIO" }];
+      },
+    });
+
+    // A consumer claimed it a moment ago and may still be working.
+    await pool.query(
+      "update import_jobs set claimed_at = now() where id = $1",
+      [message.jobId],
+    );
+    await handler(message, { attempt: 2 });
+    assert.equal(calls, 0);
+    assert.equal((await jobRow(message.jobId)).status, "processing");
+
+    // That consumer died 17 minutes ago: a redelivery takes the job over.
+    await pool.query(
+      "update import_jobs set claimed_at = now() - interval '17 minutes' where id = $1",
+      [message.jobId],
+    );
+    await handler(message, { attempt: 2 });
+    assert.equal(calls, 1);
+    assert.equal((await jobRow(message.jobId)).status, "review");
+  });
+
+  it("records when a job is claimed and clears it on release", async () => {
+    const message = await createJob("image", png);
+    let claimedAt: Date | null = null;
+    const handler = createImportJobHandler({
+      env,
+      storage,
+      extractImage: async () => {
+        claimedAt = (await jobRow(message.jobId)).claimedAt;
+        throw new AiExtractionError({
+          code: "OVERLOADED",
+          message: "busy",
+          retryable: true,
+        });
+      },
+      retryDelay: () => 5,
+    });
+
+    assert.deepEqual(await handler(message, { attempt: 1 }), {
+      retryAfterMs: 5,
+    });
+    assert.ok(claimedAt);
+    const row = await jobRow(message.jobId);
+    assert.equal(row.status, "queued");
+    assert.equal(row.claimedAt, null);
+  });
+
+  it("requeues long-queued jobs and lapsed processing ones, not recent or live ones", async () => {
+    const oldQueued = await createJob("sheet", new Uint8Array([1]));
+    const recentQueued = await createJob("sheet", new Uint8Array([1]));
+    const lapsed = await createJob("image", png, "processing");
+    const live = await createJob("image", png, "processing");
+    await pool.query(
+      "update import_jobs set updated_at = now() - interval '20 minutes' where id = $1",
+      [oldQueued.jobId],
+    );
+    await pool.query(
+      "update import_jobs set claimed_at = now() - interval '20 minutes' where id = $1",
+      [lapsed.jobId],
+    );
+    await pool.query(
+      "update import_jobs set claimed_at = now() where id = $1",
+      [live.jobId],
+    );
+
+    const sent: ImportJobMessage[] = [];
+    await requeueStaleImports({
+      async enqueue(message) {
+        sent.push(message);
+      },
+    });
+
+    const sentIds = sent.map((message) => message.jobId);
+    assert.ok(sentIds.includes(oldQueued.jobId));
+    assert.ok(sentIds.includes(lapsed.jobId));
+    assert.ok(!sentIds.includes(recentQueued.jobId));
+    assert.ok(!sentIds.includes(live.jobId));
+    assert.equal((await jobRow(lapsed.jobId)).status, "queued");
+    assert.equal((await jobRow(live.jobId)).status, "processing");
+  });
+
+  it("fails unfinished jobs from the dead letter queue and leaves finished ones", async () => {
+    const stuck = await createJob("image", png, "processing");
+    const reviewed = await createJob("image", png, "review");
+    const acked: string[] = [];
+    const deliver = (body: unknown, id: string) => ({
+      id,
+      body,
+      attempts: 1,
+      ack: () => acked.push(id),
+      retry: () => assert.fail("a dead letter is never retried"),
+    });
+
+    await consumeDeadImportMessages([
+      deliver(stuck, "m1"),
+      deliver(reviewed, "m2"),
+      deliver({ nonsense: true }, "m3"),
+    ]);
+
+    assert.deepEqual(acked, ["m1", "m2", "m3"]);
+    const failed = await jobRow(stuck.jobId);
+    assert.equal(failed.status, "failed");
+    assert.ok(failed.error);
+    assert.equal((await jobRow(reviewed.jobId)).status, "review");
+  });
+});
+
+describe("cloudflare queue consumer", () => {
+  const job = {
+    jobId: randomUUID(),
+    userId: "user",
+    kind: "image" as const,
+    storageKey: "imports/user/job/a.png",
+    mime: "image/png",
+  };
+
+  function delivery(body: unknown, attempts = 1) {
+    const outcome: { acked: boolean; retry?: { delaySeconds?: number } } = {
+      acked: false,
+    };
+    return {
+      outcome,
+      message: {
+        id: randomUUID(),
+        body,
+        attempts,
+        ack: () => {
+          outcome.acked = true;
+        },
+        retry: (options: { delaySeconds?: number } = {}) => {
+          outcome.retry = options;
+        },
+      },
+    };
+  }
+
+  it("acks a finished job, retries with the handler's delay, and passes the attempt", async () => {
+    const done = delivery(job, 1);
+    const later = delivery(job, 2);
+    const attempts: number[] = [];
+
+    await consumeImportMessages(
+      [done.message, later.message],
+      async (_message, { attempt }) => {
+        attempts.push(attempt);
+        return attempt === 2 ? { retryAfterMs: 60_500 } : undefined;
+      },
+    );
+
+    assert.deepEqual(attempts, [1, 2]);
+    assert.equal(done.outcome.acked, true);
+    assert.equal(done.outcome.retry, undefined);
+    assert.equal(later.outcome.acked, false);
+    assert.deepEqual(later.outcome.retry, { delaySeconds: 61 });
+  });
+
+  it("retries a message whose handler throws, and drops one that is not a job", async () => {
+    const broken = delivery(job);
+    const garbage = delivery({ jobId: "not-a-uuid" });
+    let calls = 0;
+
+    await consumeImportMessages([broken.message, garbage.message], async () => {
+      calls += 1;
+      throw new Error("database is down");
+    });
+
+    assert.equal(calls, 1);
+    assert.deepEqual(broken.outcome.retry, {});
+    assert.equal(broken.outcome.acked, false);
+    assert.equal(garbage.outcome.acked, true);
+  });
+
+  it("sends jobs through the queue binding once the Worker switches to it", async () => {
+    const sent: unknown[] = [];
+    setImportQueue(
+      cloudflareImportQueue({
+        async send(body) {
+          sent.push(body);
+        },
+      }),
+    );
+    try {
+      await importQueue.enqueue(job);
+    } finally {
+      setImportQueue(null);
+    }
+    assert.deepEqual(sent, [job]);
+    await assert.rejects(
+      cloudflareImportQueue({ async send() {} }).enqueue({
+        ...job,
+        jobId: "nope",
+      }),
     );
   });
 });

@@ -7,6 +7,8 @@ import {
   gt,
   inArray,
   isNull,
+  lt,
+  or,
   sql,
 } from "drizzle-orm";
 import { db } from "../../db/client.js";
@@ -111,15 +113,40 @@ export type NewImportItem = typeof importItems.$inferInsert;
 export const itemInsertChunkSize = 100;
 
 /**
- * Moves a queued job to processing. Returns null when the job is not
- * queued (already taken, finished, or gone), so a message delivered twice
- * is processed once.
+ * How long a job may stay processing before another delivery may take it.
+ * A Cloudflare queue consumer runs for at most 15 minutes, so a job still
+ * processing after 16 was cut off: its worker crashed or ran out of time.
+ */
+export const claimLeaseMs = 16 * 60 * 1000;
+
+/**
+ * Moves a queued job to processing, or takes over a processing job whose
+ * lease ran out. Returns null when the job can't be taken (taken by a live
+ * consumer, finished, or gone), so a message delivered twice is processed
+ * once.
  */
 export async function claimJob(jobId: string): Promise<ImportJobRow | null> {
   const [row] = await db
     .update(importJobs)
-    .set({ status: "processing", error: null })
-    .where(and(eq(importJobs.id, jobId), eq(importJobs.status, "queued")))
+    .set({ status: "processing", error: null, claimedAt: sql`now()` })
+    .where(
+      and(
+        eq(importJobs.id, jobId),
+        or(
+          eq(importJobs.status, "queued"),
+          and(
+            eq(importJobs.status, "processing"),
+            or(
+              isNull(importJobs.claimedAt),
+              lt(
+                importJobs.claimedAt,
+                sql`now() - make_interval(secs => ${claimLeaseMs / 1000})`,
+              ),
+            ),
+          ),
+        ),
+      ),
+    )
     .returning();
   return row ?? null;
 }
@@ -128,7 +155,7 @@ export async function claimJob(jobId: string): Promise<ImportJobRow | null> {
 export async function releaseJob(jobId: string): Promise<void> {
   await db
     .update(importJobs)
-    .set({ status: "queued" })
+    .set({ status: "queued", claimedAt: null })
     .where(and(eq(importJobs.id, jobId), eq(importJobs.status, "processing")));
 }
 
@@ -197,13 +224,79 @@ export async function listMatchableProducts(
 export async function resetUnfinishedJobs(): Promise<ImportJobRow[]> {
   await db
     .update(importJobs)
-    .set({ status: "queued" })
+    .set({ status: "queued", claimedAt: null })
     .where(eq(importJobs.status, "processing"));
   return db
     .select()
     .from(importJobs)
     .where(inArray(importJobs.status, ["queued"]))
     .orderBy(asc(importJobs.createdAt));
+}
+
+/**
+ * Jobs that look forgotten, for the periodic requeue: queued and untouched
+ * for `queuedForMs`, or processing past the claim lease. A lapsed
+ * processing job goes back to queued. Sending such a job again is safe,
+ * because `claimJob` lets only one delivery take it.
+ */
+export async function findStaleJobs(
+  queuedForMs: number,
+): Promise<ImportJobRow[]> {
+  const lapsed = await db
+    .update(importJobs)
+    .set({ status: "queued", claimedAt: null })
+    .where(
+      and(
+        eq(importJobs.status, "processing"),
+        or(
+          isNull(importJobs.claimedAt),
+          lt(
+            importJobs.claimedAt,
+            sql`now() - make_interval(secs => ${claimLeaseMs / 1000})`,
+          ),
+        ),
+      ),
+    )
+    .returning();
+  const waiting = await db
+    .select()
+    .from(importJobs)
+    .where(
+      and(
+        eq(importJobs.status, "queued"),
+        lt(
+          importJobs.updatedAt,
+          sql`now() - make_interval(secs => ${queuedForMs / 1000})`,
+        ),
+      ),
+    )
+    .orderBy(asc(importJobs.createdAt));
+  // An update's rows come back unordered; keep oldest first overall.
+  return [...lapsed, ...waiting].sort(
+    (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+  );
+}
+
+/**
+ * Marks a job failed if it is still queued or processing. For messages the
+ * queue gave up on (the dead letter queue), so the owner is not left
+ * waiting on a job nothing will process.
+ */
+export async function failUnfinishedJob(
+  jobId: string,
+  error: string,
+): Promise<boolean> {
+  const rows = await db
+    .update(importJobs)
+    .set({ status: "failed", error, claimedAt: null })
+    .where(
+      and(
+        eq(importJobs.id, jobId),
+        inArray(importJobs.status, ["queued", "processing"]),
+      ),
+    )
+    .returning({ id: importJobs.id });
+  return rows.length > 0;
 }
 
 export type MatchedProductSummary = {

@@ -34,11 +34,11 @@ export type ImportQueue = {
 };
 
 /**
- * Runs the handler in this process, after the current request. A handler
+ * Runs the handler in this process, after the current request. Used by the
+ * Node server (`pnpm dev`, `pnpm start`) and by tests. A handler
  * that returns `{ retryAfterMs }` gets the message again after that delay,
  * with the attempt number raised. With no handler registered, jobs stay
- * queued. Replace with a durable queue (pg-boss, a hosted queue) when
- * imports must run on separate workers.
+ * queued. On Cloudflare, `cloudflareImportQueue` replaces it.
  */
 export function inProcessImportQueue(): ImportQueue & {
   setHandler(handler: ImportJobHandler | null): void;
@@ -80,4 +80,44 @@ export function inProcessImportQueue(): ImportQueue & {
   };
 }
 
-export const importQueue = inProcessImportQueue();
+/**
+ * The producer side of a Cloudflare queue binding (`env.IMPORT_QUEUE`).
+ * Only `send` is used; declared here so the API does not depend on the
+ * Workers types.
+ */
+export type QueueProducer<Body> = {
+  send(body: Body, options?: { delaySeconds?: number }): Promise<unknown>;
+};
+
+/**
+ * Sends jobs to a Cloudflare queue. Its consumer, in `worker.ts`, runs the
+ * same handler as the in-process queue.
+ */
+export function cloudflareImportQueue(
+  binding: QueueProducer<ImportJobMessage>,
+): ImportQueue {
+  return {
+    async enqueue(message) {
+      await binding.send(importJobMessageSchema.parse(message));
+    },
+  };
+}
+
+const inProcess = inProcessImportQueue();
+let active: ImportQueue = inProcess;
+
+/**
+ * The queue the API sends import jobs to. In-process by default; the
+ * Worker entry switches it to Cloudflare Queues with `setImportQueue`.
+ */
+export const importQueue: ImportQueue & {
+  setHandler(handler: ImportJobHandler | null): void;
+} = {
+  setHandler: inProcess.setHandler,
+  enqueue: (message) => active.enqueue(message),
+};
+
+/** Sends jobs to `queue` from now on; null goes back to in-process. */
+export function setImportQueue(queue: ImportQueue | null): void {
+  active = queue ?? inProcess;
+}

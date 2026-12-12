@@ -34,6 +34,7 @@ import type {
 import {
   claimJob,
   failJob,
+  findStaleJobs,
   type ImportJobRow,
   listMatchableProducts,
   type NewImportItem,
@@ -336,6 +337,36 @@ export async function requeueUnfinishedImports(
   queue: ImportQueue,
 ): Promise<number> {
   const jobs = await resetUnfinishedJobs();
+  for (const job of jobs) {
+    await queue.enqueue({
+      jobId: job.id,
+      userId: job.userId,
+      kind: job.kind,
+      storageKey: job.storageKey,
+      mime: mimeForStoredFile(job.storageKey),
+    });
+  }
+  return jobs.length;
+}
+
+/**
+ * How long a job may sit queued before the periodic requeue sends it
+ * again. Longer than the longest retry delay (144 s), so a job waiting for
+ * its retry is left alone.
+ */
+export const staleQueuedMs = 10 * 60 * 1000;
+
+/**
+ * Sends forgotten jobs back to the queue: queued ones no message is
+ * carrying (a send that failed, a message that expired) and processing
+ * ones whose consumer died. For a Cloudflare cron trigger; the Node server
+ * uses `requeueUnfinishedImports` at startup instead.
+ */
+export async function requeueStaleImports(
+  queue: ImportQueue,
+  queuedForMs = staleQueuedMs,
+): Promise<number> {
+  const jobs = await findStaleJobs(queuedForMs);
   for (const job of jobs) {
     await queue.enqueue({
       jobId: job.id,

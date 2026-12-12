@@ -14,3 +14,9 @@ Thumbs.db
 
 # Local private uploads (FILE_STORAGE=local)
 apps/api/uploads/
+
+# Wrangler (Cloudflare Worker) local state and secrets
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example

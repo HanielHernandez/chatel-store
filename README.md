@@ -39,6 +39,7 @@ Run one app with `pnpm dev:web` or `pnpm dev:api`.
 | `pnpm dev`            | Start the web app and the API                 |
 | `pnpm dev:web`        | Start only the web app                        |
 | `pnpm dev:api`        | Start only the API                            |
+| `pnpm dev:worker`     | Run the API as a Cloudflare Worker locally    |
 | `pnpm db:up`          | Start local PostgreSQL                        |
 | `pnpm db:down`        | Stop local PostgreSQL                         |
 | `pnpm db:migrate`     | Apply database migrations                     |
@@ -124,7 +125,7 @@ Uploading and processing are separate steps: nothing is read until the user asks
   - A SKU another product already uses, or an update whose product was deleted, answers `409 IMPORT_CONFLICTS` with the items, and nothing is written.
   - Confirming again returns the first result and writes nothing.
 
-Imports are processed in the API process (`src/modules/imports/process.ts`), registered on the in-process queue in `src/index.ts`:
+Imports are processed by `createImportJobHandler` (`src/modules/imports/process.ts`). The same handler runs in two places (see [Import queue](#import-queue)): in the Node API process, on the in-process queue registered in `src/index.ts`, or in the Cloudflare Worker, as the consumer of the `chatel-imports` queue (`src/worker.ts`). Either way:
 
 1. The job moves from `queued` to `processing`.
 2. Its file is read from private storage. An image goes to Claude with the names of the store's product categories; a spreadsheet is read in code, with Claude only mapping its columns (including a category column).
@@ -136,7 +137,23 @@ Imports are processed in the API process (`src/modules/imports/process.ts`), reg
    - A SKU repeated in the file makes the later item invalid.
 4. The items are saved in chunks of 100 in one transaction, and the job moves to `review` with `total_items`.
 
-A failure the API may recover from (rate limit, overload, server error, storage or database trouble) puts the job back to `queued`. It is retried after about 30 seconds, then 60, for up to 3 attempts. Any other failure, or the third attempt, sets the job to `failed` with a message for the owner in `error`. When the API starts, jobs left `queued` or `processing` are queued again. Processing a job again replaces its items, so it never duplicates them.
+A failure the API may recover from (rate limit, overload, server error, storage or database trouble) puts the job back to `queued`. It is retried after about 30 seconds, then 60, for up to 3 attempts. Any other failure, or the third attempt, sets the job to `failed` with a message for the owner in `error`. Claiming a job records `claimed_at` (migration `0022`). A job still `processing` 16 minutes after its claim was cut off (a Worker consumer runs for at most 15), so a later delivery may take it over. In Node, jobs left `queued` or `processing` are queued again when the API starts; on Cloudflare a cron does it every 10 minutes. Processing a job again replaces its items, so it never duplicates them.
+
+### Import queue
+
+|                | Node (`pnpm dev`, `pnpm start`)  | Cloudflare Worker (`pnpm dev:worker`, deployed)                                                                           |
+| -------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Entry          | `src/index.ts`                   | `src/worker.ts`, configured in `apps/api/wrangler.jsonc`                                                                  |
+| Queue          | In memory, same process          | Cloudflare Queues: `chatel-imports`, dead letters in `chatel-imports-dlq`                                                 |
+| Retries        | `setTimeout` in the process      | `message.retry({ delaySeconds })`; after `max_retries` the message goes to the DLQ, whose consumer marks the job `failed` |
+| Forgotten jobs | Requeued at startup              | Cron every 10 minutes (`requeueStaleImports`): jobs `queued` for 10 minutes, or `processing` past the 16-minute claim     |
+| Spreadsheets   | `FILE_STORAGE` (`local` or `r2`) | The `IMPORTS_BUCKET` R2 binding (simulated on disk by `wrangler dev`)                                                     |
+| Database       | `DATABASE_URL`, one shared pool  | `HYPERDRIVE` binding if present, else `DATABASE_URL`; one connection per invocation                                       |
+| Settings       | `.env`, `.env.local`             | `.dev.vars` locally (copy `.dev.vars.example`), `wrangler secret put` in production                                       |
+
+`pnpm dev:worker` runs `wrangler dev`: the API answers on http://localhost:8787 and the queues, the R2 bucket and the cron are simulated locally, with no Cloudflare account. It still uses the local Postgres from `DATABASE_URL`, and image imports still need real R2 credentials. Add `--test-scheduled` to trigger the cron with `curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*/10+*+*+*+*"`.
+
+To deploy: create the queues (`wrangler queues create chatel-imports` and `chatel-imports-dlq`), the private bucket (`chatel-private`, the same one as `R2_PRIVATE_BUCKET`), and a Hyperdrive config for the production database, add its binding to `wrangler.jsonc`, set each secret with `wrangler secret put`, then `wrangler deploy`. The consumer reads spreadsheets with SheetJS, which needs the Workers Paid plan's CPU time (`limits.cpu_ms`).
 
 `POST /api/uploads` accepts a logo, banner or product image (`kind`: `logo`, `cover` or `product`) for an admin, super admin, or business owner. The file must be a JPEG, PNG, or WebP of at most 5 MB. The API stores it with the S3 client in the configured R2 bucket and returns the public URL.
 
