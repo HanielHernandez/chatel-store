@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { authenticate } from "../../auth/session.js";
+import { runInBackground } from "../../http/background.js";
 import { idParamSchema } from "../../http/list-query.js";
 import { ok } from "../../http/respond.js";
 import { validate } from "../../http/validate.js";
@@ -33,6 +34,7 @@ orderRoutes.post(
       c.get("actor"),
       c.req.valid("json"),
       c.req.valid("header")["idempotency-key"],
+      (work) => runInBackground(c, work),
     );
     return ok(c, order, created ? 201 : 200);
   },

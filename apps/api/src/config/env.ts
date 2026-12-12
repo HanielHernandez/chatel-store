@@ -90,6 +90,32 @@ const envSchema = z.object({
   R2_PRIVATE_BUCKET: optionalText,
   // Catalog image extraction. Without it, image imports cannot be processed.
   ANTHROPIC_API_KEY: optionalText,
+  // New-order messages to the store's WhatsApp through Meta's WhatsApp
+  // Cloud API. Without the token and phone number id, none are sent.
+  WHATSAPP_ACCESS_TOKEN: optionalText,
+  WHATSAPP_PHONE_NUMBER_ID: optionalText,
+  WHATSAPP_API_VERSION: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^v\d+\.\d+$/)
+      .default("v23.0"),
+  ),
+  WHATSAPP_ORDER_TEMPLATE: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).default("nuevo_pedido"),
+  ),
+  WHATSAPP_TEMPLATE_LANGUAGE: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(2).default("es"),
+  ),
+  // The order never waits longer than this for WhatsApp.
+  WHATSAPP_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(500)
+    .max(15000)
+    .default(5000),
 });
 
 export type Env = z.infer<typeof envSchema>;
