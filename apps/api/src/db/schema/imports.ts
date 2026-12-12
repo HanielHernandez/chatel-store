@@ -94,6 +94,12 @@ export const importJobs = pgTable(
     confirmResult: jsonb("confirm_result").$type<ImportConfirmResult | null>(),
     /** For a sheet, the column mapping used; shown to the owner. */
     columnMapping: jsonb("column_mapping").$type<ImportColumnMapping | null>(),
+    /**
+     * When a consumer moved the job to processing. A job still processing
+     * long after this was cut off (a crashed worker), so it may be claimed
+     * again.
+     */
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

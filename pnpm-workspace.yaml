@@ -4,11 +4,13 @@ packages:
 
 onlyBuiltDependencies:
   - esbuild
+  - workerd
 
 allowBuilds:
   esbuild: true
   sharp: false
   unrs-resolver: false
+  workerd: true
 
 minimumReleaseAgeExclude:
   - "@types/node@26.6.10"

@@ -1,0 +1,112 @@
+/**
+ * Cloudflare Workers entry: the same Hono API as `src/index.ts`, plus the
+ * import queue's consumer and a cron that requeues forgotten jobs.
+ *
+ * - fetch: the API. Import jobs go to the `IMPORT_QUEUE` binding instead
+ *   of the in-process queue.
+ * - queue: batches from `chatel-imports` run the import handler; batches
+ *   from its dead letter queue mark their jobs failed.
+ * - scheduled: every 10 minutes, sends stale jobs to the queue again.
+ *
+ * Run it locally with `pnpm --filter api dev:worker` (wrangler simulates
+ * the queues, R2 and the cron). The Node server (`pnpm dev`) keeps the
+ * in-process queue. See "Import queue" in the README.
+ */
+import type { ExecutionContext } from "hono";
+import { app } from "./app.js";
+import { env as config } from "./config/env.js";
+import { withDatabase } from "./db/client.js";
+import {
+  consumeDeadImportMessages,
+  consumeImportMessages,
+  type QueueMessage,
+} from "./modules/imports/consumer.js";
+import {
+  createImportJobHandler,
+  requeueStaleImports,
+} from "./modules/imports/process.js";
+import {
+  cloudflareImportQueue,
+  type ImportJobMessage,
+  type QueueProducer,
+  setImportQueue,
+} from "./modules/imports/queue.js";
+import {
+  type R2BucketBinding,
+  r2BindingStorage,
+  setPrivateStorage,
+} from "./services/file-storage/private.js";
+
+/** The bindings declared in wrangler.jsonc. */
+export type WorkerEnv = {
+  IMPORT_QUEUE: QueueProducer<ImportJobMessage>;
+  /** Private files (spreadsheets). Images still use the R2 S3 API. */
+  IMPORTS_BUCKET?: R2BucketBinding;
+  /** Postgres through Hyperdrive; without it, DATABASE_URL is used. */
+  HYPERDRIVE?: { connectionString: string };
+};
+
+type MessageBatch = {
+  readonly queue: string;
+  readonly messages: readonly QueueMessage[];
+};
+
+const handleImportJob = createImportJobHandler({ env: config });
+
+function connectionString(env: WorkerEnv): string {
+  return env.HYPERDRIVE?.connectionString ?? config.DATABASE_URL;
+}
+
+/** Points the API's queue and private storage at this Worker's bindings. */
+function applyBindings(env: WorkerEnv): void {
+  setImportQueue(cloudflareImportQueue(env.IMPORT_QUEUE));
+  if (env.IMPORTS_BUCKET) {
+    setPrivateStorage(r2BindingStorage(env.IMPORTS_BUCKET));
+  }
+}
+
+export default {
+  async fetch(
+    request: Request,
+    env: WorkerEnv,
+    ctx: ExecutionContext,
+  ): Promise<Response> {
+    applyBindings(env);
+    return withDatabase(connectionString(env), async () =>
+      app.fetch(request, env, ctx),
+    );
+  },
+
+  async queue(
+    batch: MessageBatch,
+    env: WorkerEnv,
+    _ctx: ExecutionContext,
+  ): Promise<void> {
+    applyBindings(env);
+    await withDatabase(connectionString(env), async () => {
+      if (batch.queue.endsWith("-dlq")) {
+        await consumeDeadImportMessages(batch.messages);
+      } else {
+        await consumeImportMessages(batch.messages, handleImportJob);
+      }
+    });
+  },
+
+  async scheduled(
+    _controller: unknown,
+    env: WorkerEnv,
+    ctx: ExecutionContext,
+  ): Promise<void> {
+    applyBindings(env);
+    ctx.waitUntil(
+      withDatabase(connectionString(env), async () => {
+        const count = await requeueStaleImports(
+          cloudflareImportQueue(env.IMPORT_QUEUE),
+        );
+        if (count > 0) {
+          console.log(`Requeued ${count} stale import job(s).`);
+        }
+      }),
+    );
+  },
+};

@@ -182,6 +182,49 @@ export function r2PrivateStorage(): DirectUploadStorage {
   };
 }
 
+/**
+ * The parts of a Cloudflare R2 bucket binding this storage uses. Declared
+ * here so the API does not depend on the Workers types.
+ */
+export type R2BucketBinding = {
+  put(
+    key: string,
+    value: Uint8Array,
+    options?: { httpMetadata?: { contentType?: string } },
+  ): Promise<unknown>;
+  get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer> } | null>;
+  delete(key: string): Promise<void>;
+};
+
+/**
+ * Stores files in R2 through a Worker binding (`env.IMPORTS_BUCKET`), with
+ * no credentials. Under `wrangler dev` the bucket is simulated on disk.
+ */
+export function r2BindingStorage(bucket: R2BucketBinding): PrivateFileStorage {
+  return {
+    async put({ key, body, contentType }) {
+      assertSafeKey(key);
+      try {
+        await bucket.put(key, body, { httpMetadata: { contentType } });
+      } catch {
+        throw storageFailed();
+      }
+    },
+    async get(key) {
+      assertSafeKey(key);
+      const object = await bucket.get(key);
+      if (!object) {
+        throw new Error("Stored file not found.");
+      }
+      return new Uint8Array(await object.arrayBuffer());
+    },
+    async delete(key) {
+      assertSafeKey(key);
+      await bucket.delete(key);
+    },
+  };
+}
+
 let configured: PrivateFileStorage | null = null;
 let imageStorage: DirectUploadStorage | null = null;
 
@@ -192,6 +235,14 @@ export function privateStorage(): PrivateFileStorage {
       ? r2PrivateStorage()
       : localPrivateStorage(env.UPLOADS_DIR);
   return configured;
+}
+
+/**
+ * Replaces the private storage, as the Worker does with its R2 binding.
+ * Pass null to go back to the one FILE_STORAGE chooses.
+ */
+export function setPrivateStorage(storage: PrivateFileStorage | null) {
+  configured = storage;
 }
 
 /**

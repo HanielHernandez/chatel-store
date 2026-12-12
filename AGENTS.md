@@ -268,8 +268,9 @@ Done:
   - Spreadsheets go to private storage behind `PrivateFileStorage` (`services/file-storage/private.ts`): local disk in development, a private R2 bucket in production.
   - Images are uploaded by the browser straight to the private R2 bucket with a signed URL (`POST /api/imports/image-uploads`), then checked by `POST /api/imports/:id/upload-complete`. R2 is required for images even locally.
   - Uploading does not process: a job waits as `uploaded` until `POST /api/imports/:id/process` (statuses `uploading` and `uploaded`, migration `0009`). The same endpoint requeues a failed job.
-  - Jobs go to `ImportQueue` (`modules/imports/queue.ts`), which runs a handler in the same process. The `queued` row is the durable record.
-  - The limit of 20 imports per user per 24 hours is counted in Postgres under a per-user advisory lock. The API runs on Node, so there is no KV store or Cloudflare queue.
+  - Jobs go to `ImportQueue` (`modules/imports/queue.ts`). The Node server runs the handler in the same process; the Cloudflare Worker entry (`src/worker.ts`, `wrangler.jsonc`, requested by the owner) sends jobs to Cloudflare Queues and consumes them with the same handler, with a dead letter queue and a 10-minute cron for stale jobs. The `queued` row is the durable record; `claimed_at` (migration `0023`) lets a delivery take over a job whose consumer died.
+  - In the Worker, `db` (`db/client.ts`) is a per-invocation connection through `withDatabase`, and private files use the `IMPORTS_BUCKET` R2 binding.
+  - The limit of 20 imports per user per 24 hours is counted in Postgres under a per-user advisory lock.
 
 - Image extraction client in `apps/api/src/lib/ai/` (not yet called by the queue). `extractProductsFromImage` sends one image to `claude-sonnet-5-5` with a structured-output schema `{ products: [...] }` built from `ProductImport`'s fields and returns the products unvalidated. It throws `AiExtractionError`, whose `retryable` is true for 429, 5xx, overload, and connection failures. The API key is `ANTHROPIC_API_KEY`.
 - Spreadsheet reading in `apps/api/src/lib/import/`, also not yet called by the queue:

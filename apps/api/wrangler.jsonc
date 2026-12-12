@@ -1,0 +1,58 @@
+// The API as a Cloudflare Worker, with the import queue's consumer.
+// Local: `pnpm --filter api dev:worker` simulates the queues, R2 and the
+// cron; settings come from apps/api/.env and .env.local, as for Node.
+// Production setup: README.md, "Import queue".
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "chatel-api",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  // node:crypto, node:async_hooks, pg sockets, and process.env filled from
+  // vars and secrets, which src/config/env.ts reads.
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // Same port as the Node API, so the web app and BETTER_AUTH_URL work
+  // unchanged with either one.
+  "dev": { "port": 3001 },
+
+  "queues": {
+    "producers": [{ "binding": "IMPORT_QUEUE", "queue": "chatel-imports" }],
+    "consumers": [
+      {
+        "queue": "chatel-imports",
+        // One import per invocation: each is a long Claude call.
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        // The handler retries itself up to 3 attempts; these are spare
+        // deliveries for crashes before the message goes to the DLQ.
+        "max_retries": 4,
+        "retry_delay": 30,
+        // At most 5 imports talk to Claude at once.
+        "max_concurrency": 5,
+        "dead_letter_queue": "chatel-imports-dlq"
+      },
+      {
+        "queue": "chatel-imports-dlq",
+        "max_batch_size": 10,
+        "max_retries": 3
+      }
+    ]
+  },
+
+  // Spreadsheets and other private files. Images still go through the R2
+  // S3 API (signed upload URLs), so in production this must be the same
+  // bucket as R2_PRIVATE_BUCKET.
+  "r2_buckets": [
+    { "binding": "IMPORTS_BUCKET", "bucket_name": "chatel-private" }
+  ],
+
+  // Every 10 minutes, send forgotten jobs to the queue again.
+  "triggers": { "crons": ["*/10 * * * *"] },
+
+  // Reading a 5,000-row spreadsheet is CPU work; waiting on Claude is not.
+  "limits": { "cpu_ms": 120000 }
+
+  // Production database: create a Hyperdrive config for Neon and add
+  //   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<id from wrangler hyperdrive create>" }]
+  // Without it the Worker connects to DATABASE_URL directly.
+}

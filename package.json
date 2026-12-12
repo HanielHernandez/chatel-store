@@ -9,6 +9,7 @@
     "dev": "pnpm --parallel --filter \"./apps/*\" dev",
     "dev:web": "pnpm --filter web dev",
     "dev:api": "pnpm --filter api dev",
+    "dev:worker": "pnpm --filter api dev:worker",
     "build": "pnpm --filter \"./apps/*\" build",
     "start": "pnpm --parallel --filter \"./apps/*\" start",
     "db:up": "docker compose up -d --wait",
