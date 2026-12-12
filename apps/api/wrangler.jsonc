@@ -1,6 +1,6 @@
 // The API as a Cloudflare Worker, with the import queue's consumer.
 // Local: `pnpm --filter api dev:worker` simulates the queues, R2 and the
-// cron; secrets and settings come from .dev.vars (see .dev.vars.example).
+// cron; settings come from apps/api/.env and .env.local, as for Node.
 // Production setup: README.md, "Import queue".
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
@@ -11,6 +11,9 @@
   // vars and secrets, which src/config/env.ts reads.
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  // Same port as the Node API, so the web app and BETTER_AUTH_URL work
+  // unchanged with either one.
+  "dev": { "port": 3001 },
 
   "queues": {
     "producers": [{ "binding": "IMPORT_QUEUE", "queue": "chatel-imports" }],

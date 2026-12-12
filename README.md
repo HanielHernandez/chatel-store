@@ -149,9 +149,9 @@ A failure the API may recover from (rate limit, overload, server error, storage 
 | Forgotten jobs | Requeued at startup              | Cron every 10 minutes (`requeueStaleImports`): jobs `queued` for 10 minutes, or `processing` past the 16-minute claim     |
 | Spreadsheets   | `FILE_STORAGE` (`local` or `r2`) | The `IMPORTS_BUCKET` R2 binding (simulated on disk by `wrangler dev`)                                                     |
 | Database       | `DATABASE_URL`, one shared pool  | `HYPERDRIVE` binding if present, else `DATABASE_URL`; one connection per invocation                                       |
-| Settings       | `.env`, `.env.local`             | `.dev.vars` locally (copy `.dev.vars.example`), `wrangler secret put` in production                                       |
+| Settings       | `.env`, `.env.local`             | The same `.env`, `.env.local` locally (wrangler reads them), `wrangler secret put` in production                          |
 
-`pnpm dev:worker` runs `wrangler dev`: the API answers on http://localhost:8787 and the queues, the R2 bucket and the cron are simulated locally, with no Cloudflare account. It still uses the local Postgres from `DATABASE_URL`, and image imports still need real R2 credentials. Add `--test-scheduled` to trigger the cron with `curl "http://localhost:8787/cdn-cgi/handler/scheduled?cron=*/10+*+*+*+*"`.
+`pnpm dev:worker` runs `wrangler dev`: the API answers on http://localhost:3001, the same port as the Node API (run one at a time), and the queues, the R2 bucket and the cron are simulated locally, with no Cloudflare account. It still uses the local Postgres from `DATABASE_URL`, and image imports still need real R2 credentials. Don't create a `.dev.vars` file: when it exists, wrangler ignores `.env`. Add `--test-scheduled` to trigger the cron with `curl "http://localhost:3001/cdn-cgi/handler/scheduled?cron=*/10+*+*+*+*"`.
 
 To deploy: create the queues (`wrangler queues create chatel-imports` and `chatel-imports-dlq`), the private bucket (`chatel-private`, the same one as `R2_PRIVATE_BUCKET`), and a Hyperdrive config for the production database, add its binding to `wrangler.jsonc`, set each secret with `wrangler secret put`, then `wrangler deploy`. The consumer reads spreadsheets with SheetJS, which needs the Workers Paid plan's CPU time (`limits.cpu_ms`).
 
