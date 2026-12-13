@@ -241,6 +241,7 @@ describe("import job processing", {
             category: null,
           }),
         }),
+      categorize: async (_env, products) => products.map(() => null),
     });
     assert.equal(await handler(message, { attempt: 1 }), undefined);
 
@@ -373,6 +374,115 @@ describe("import job processing", {
       ["Bebidas", "Postres", undefined],
     );
     assert.ok(items.every((item) => item.valid));
+  });
+
+  it("gives sheet rows without a category the one the model perceives", async () => {
+    const message = await createJob("sheet", new TextEncoder().encode("x"));
+    let asked: { names: string[]; categories: string[] } | null = null;
+    const sheetRow = (
+      rowNumber: number,
+      name: string,
+      category: string | null,
+    ) => ({
+      rowNumber,
+      issues: [],
+      data: {
+        name,
+        description: null,
+        price: 10,
+        currency: "NIO" as const,
+        sku: null,
+        stock: null,
+        category,
+      },
+    });
+    const handler = createImportJobHandler({
+      env,
+      storage,
+      extractSheet: async () => ({
+        headers: ["Producto", "Precio", "Categoría"],
+        mapping: {
+          name: "Producto",
+          description: null,
+          price: "Precio",
+          currency: null,
+          sku: null,
+          stock: null,
+          category: "Categoría",
+        },
+        rows: [
+          sheetRow(2, "Leche entera", "Lácteos"),
+          sheetRow(3, "Pepsi 1 L", null),
+          sheetRow(4, "Artículo 77", null),
+        ],
+      }),
+      categorize: async (_env, products, options) => {
+        asked = {
+          names: products.map((product) => product.name),
+          categories: options.categories,
+        };
+        return ["bebidas", null];
+      },
+    });
+    await handler(message, { attempt: 1 });
+
+    assert.deepEqual(asked, {
+      names: ["Pepsi 1 L", "Artículo 77"],
+      categories: ["Bebidas"],
+    });
+    const items = await itemsOf(message.jobId);
+    assert.deepEqual(
+      items.map((item) => item.data.category),
+      ["Lácteos", "Bebidas", null],
+      "the store's spelling, and none when doubtful",
+    );
+    assert.equal((await jobRow(message.jobId)).status, "review");
+  });
+
+  it("imports sheet rows without categories when categorizing fails", async () => {
+    const message = await createJob("sheet", new TextEncoder().encode("x"));
+    const handler = createImportJobHandler({
+      env,
+      storage,
+      extractSheet: async () => ({
+        headers: ["Producto", "Precio"],
+        mapping: {
+          name: "Producto",
+          description: null,
+          price: "Precio",
+          currency: null,
+          sku: null,
+          stock: null,
+          category: null,
+        },
+        rows: [
+          {
+            rowNumber: 2,
+            issues: [],
+            data: {
+              name: "Pepsi 1 L",
+              description: null,
+              price: 10,
+              currency: null,
+              sku: null,
+              stock: null,
+              category: null,
+            },
+          },
+        ],
+      }),
+      categorize: async () => {
+        throw new AiExtractionError({
+          code: "OVERLOADED",
+          message: "busy",
+          retryable: true,
+        });
+      },
+    });
+    assert.equal(await handler(message, { attempt: 1 }), undefined);
+    assert.equal((await jobRow(message.jobId)).status, "review");
+    const [item] = await itemsOf(message.jobId);
+    assert.equal(item?.data.category, null);
   });
 
   it("retries a retryable failure with backoff, then fails on the last attempt", async () => {
