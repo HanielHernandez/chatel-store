@@ -293,3 +293,47 @@ export const productImages = pgTable(
     check("product_image_position_nonnegative", sql`${table.position} >= 0`),
   ],
 );
+
+/** The most variants one product can have. */
+export const maxProductVariants = 50;
+
+/**
+ * A choice of a product the buyer must pick, such as "Talla M" or "Rojo".
+ * When a product has variants, each one keeps its own stock and the
+ * product's own stock is not used. A variant without a price sells at the
+ * product's price. Names are unique per product, ignoring case; the API
+ * checks it, since a saved list can swap two names.
+ */
+export const productVariants = pgTable(
+  "product_variant",
+  {
+    id: text("id").primaryKey(),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    name: varchar("name", { length: 100 }).notNull(),
+    /** Null: the product's price. */
+    price: numeric("price", { precision: 12, scale: 2, mode: "number" }),
+    /** Units available; null when the store does not track stock. */
+    stock: integer("stock"),
+    position: integer("position").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .$onUpdate(() => new Date())
+      .notNull(),
+  },
+  (table) => [
+    index("product_variant_product_id_idx").on(table.productId, table.position),
+    check(
+      "product_variant_price_nonnegative",
+      sql`${table.price} is null or ${table.price} >= 0`,
+    ),
+    check(
+      "product_variant_stock_nonnegative",
+      sql`${table.stock} is null or ${table.stock} >= 0`,
+    ),
+  ],
+);

@@ -176,6 +176,13 @@
       "when": 1797098605394,
       "tag": "0024_stock_and_final_price",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797190806164,
+      "tag": "0025_product_variants",
+      "breakpoints": true
     }
   ]
 }

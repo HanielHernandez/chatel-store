@@ -8,6 +8,7 @@ import {
   ilike,
   isNull,
   ne,
+  notInArray,
   or,
   type SQL,
   sql,
@@ -18,10 +19,20 @@ import {
   productCategories,
   productImages,
   products,
+  productVariants,
   stores,
 } from "../../db/schema/catalog.js";
 
 export type ProductRow = typeof products.$inferSelect;
+export type VariantRow = typeof productVariants.$inferSelect;
+
+/** A variant to save: with the id of a saved one to change it, else new. */
+export type VariantValues = {
+  id?: string;
+  name: string;
+  price: number | null;
+  stock: number | null;
+};
 type ProductValues = Omit<
   typeof products.$inferInsert,
   "id" | "storeId" | "imageUrl" | "createdAt" | "updatedAt" | "deletedAt"
@@ -176,6 +187,26 @@ export async function listProductImages(productId: string): Promise<string[]> {
   return rows.map((row) => row.url);
 }
 
+/** A product's variants, in display order. */
+export async function listProductVariants(
+  productId: string,
+): Promise<VariantRow[]> {
+  return db
+    .select()
+    .from(productVariants)
+    .where(eq(productVariants.productId, productId))
+    .orderBy(asc(productVariants.position));
+}
+
+/** The ids of a product's saved variants. */
+export async function listVariantIds(productId: string): Promise<string[]> {
+  const rows = await db
+    .select({ id: productVariants.id })
+    .from(productVariants)
+    .where(eq(productVariants.productId, productId));
+  return rows.map((row) => row.id);
+}
+
 /** Whether another live product of the store uses this SKU, ignoring case. */
 export async function skuTaken(
   storeId: string,
@@ -216,12 +247,63 @@ async function replaceImages(
   }
 }
 
-/** Creates a product and its images in one transaction. */
+/**
+ * Makes a product's variants the given list, in its order: saved variants
+ * left out are deleted (past order lines keep their copied names), those
+ * with an id are changed in place, and the rest are added.
+ */
+async function replaceVariants(
+  tx: Transaction,
+  productId: string,
+  variants: VariantValues[],
+): Promise<VariantRow[]> {
+  const keep = variants.flatMap((variant) => (variant.id ? [variant.id] : []));
+  await tx
+    .delete(productVariants)
+    .where(
+      and(
+        eq(productVariants.productId, productId),
+        keep.length > 0 ? notInArray(productVariants.id, keep) : undefined,
+      ),
+    );
+  const saved: VariantRow[] = [];
+  for (const [position, variant] of variants.entries()) {
+    const values = {
+      name: variant.name,
+      price: variant.price,
+      stock: variant.stock,
+      position,
+    };
+    const [row] = variant.id
+      ? await tx
+          .update(productVariants)
+          .set({ ...values, updatedAt: new Date() })
+          .where(
+            and(
+              eq(productVariants.id, variant.id),
+              eq(productVariants.productId, productId),
+            ),
+          )
+          .returning()
+      : await tx
+          .insert(productVariants)
+          .values({ ...values, id: randomUUID(), productId })
+          .returning();
+    if (!row) {
+      throw new Error(`Variant ${variant.id} of ${productId} was not saved.`);
+    }
+    saved.push(row);
+  }
+  return saved;
+}
+
+/** Creates a product, its images and its variants in one transaction. */
 export async function insertProduct(
   storeId: string,
   values: ProductValues,
   images: string[],
-): Promise<ProductRow> {
+  variants: VariantValues[] = [],
+): Promise<{ row: ProductRow; variants: VariantRow[] }> {
   return db.transaction(async (tx) => {
     const [row] = await tx
       .insert(products)
@@ -236,19 +318,21 @@ export async function insertProduct(
       throw new Error("Product insert returned no row.");
     }
     await replaceImages(tx, row.id, images);
-    return row;
+    return { row, variants: await replaceVariants(tx, row.id, variants) };
   });
 }
 
 /**
  * Changes a product, and when `images` is given, replaces its images and
- * the main image copy. Returns null if the product was deleted meanwhile.
+ * the main image copy; when `variants` is given, replaces its variants.
+ * Returns null if the product was deleted meanwhile.
  */
 export async function updateProductRow(
   id: string,
   values: Partial<ProductValues>,
   images: string[] | undefined,
-): Promise<ProductRow | null> {
+  variants?: VariantValues[],
+): Promise<{ row: ProductRow; variants: VariantRow[] | null } | null> {
   return db.transaction(async (tx) => {
     const [row] = await tx
       .update(products)
@@ -265,7 +349,10 @@ export async function updateProductRow(
     if (images !== undefined) {
       await replaceImages(tx, id, images);
     }
-    return row;
+    return {
+      row,
+      variants: variants ? await replaceVariants(tx, id, variants) : null,
+    };
   });
 }
 

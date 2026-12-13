@@ -17,7 +17,7 @@ import type { AuthUser } from "../../auth/session.js";
 import { db } from "../../db/client.js";
 import { isUniqueViolation } from "../../db/postgres.js";
 import { user } from "../../db/schema/auth.js";
-import { products, stores } from "../../db/schema/catalog.js";
+import { products, productVariants, stores } from "../../db/schema/catalog.js";
 import {
   type OrderStatus,
   type OrderStatusChange,
@@ -145,7 +145,9 @@ async function toResponses(
         .filter((line) => line.orderId === row.id)
         .map((line) => ({
           productId: line.productId,
+          variantId: line.variantId,
           name: line.name,
+          variantName: line.variantName,
           imageUrl: line.imageUrl,
           unitPrice: line.unitPrice,
           quantity: line.quantity,
@@ -256,32 +258,53 @@ const runDetached: RunInBackground = (work) => {
   void work.catch(() => undefined);
 };
 
+/** A stock move: units of a variant's stock, or else of the product's. */
+type StockMove = {
+  productId: string | null;
+  variantId: string | null;
+  change: number;
+};
+
 /**
- * Adds `change` units to each product's stock (negative takes them away).
- * Products whose store stopped tracking stock (null) are left alone. Callers
- * hold the product rows' locks or checked the stock in the same transaction.
+ * Adds `change` units to each variant's stock, or to the product's for a
+ * line without a variant (negative takes them away). Stock not tracked
+ * (null) is left alone. Callers hold the product rows' locks or checked
+ * the stock in the same transaction.
  */
 async function adjustStock(
   executor: Executor,
-  changes: { productId: string | null; change: number }[],
+  changes: StockMove[],
 ): Promise<void> {
-  const moves = changes.filter(
-    (move): move is { productId: string; change: number } =>
-      move.productId !== null && move.change !== 0,
+  const moves = changes.filter((move) => move.change !== 0);
+  const variantMoves = moves.flatMap((move) =>
+    move.variantId ? [{ id: move.variantId, change: move.change }] : [],
   );
-  if (moves.length === 0) {
-    return;
-  }
+  const productMoves = moves.flatMap((move) =>
+    !move.variantId && move.productId
+      ? [{ id: move.productId, change: move.change }]
+      : [],
+  );
+  const unnest = (list: { id: string; change: number }[]) => sql`unnest(
+      ${`{${list.map((move) => move.id).join(",")}}`}::text[],
+      ${`{${list.map((move) => move.change).join(",")}}`}::int[]
+    ) as m(id, change)`;
   // Raw SQL so stock moves don't touch updated_at: only owner edits do.
-  await executor.execute(sql`
-    update product p
-    set stock = greatest(p.stock + m.change, 0)
-    from unnest(
-      ${`{${moves.map((move) => move.productId).join(",")}}`}::text[],
-      ${`{${moves.map((move) => move.change).join(",")}}`}::int[]
-    ) as m(id, change)
-    where p.id = m.id and p.stock is not null
-  `);
+  if (productMoves.length > 0) {
+    await executor.execute(sql`
+      update product p
+      set stock = greatest(p.stock + m.change, 0)
+      from ${unnest(productMoves)}
+      where p.id = m.id and p.stock is not null
+    `);
+  }
+  if (variantMoves.length > 0) {
+    await executor.execute(sql`
+      update product_variant v
+      set stock = greatest(v.stock + m.change, 0)
+      from ${unnest(variantMoves)}
+      where v.id = m.id and v.stock is not null
+    `);
+  }
 }
 
 export type PlacedOrder = { order: OrderResponse; created: boolean };
@@ -337,7 +360,7 @@ export async function placeOrder(
         throw new ApiError(404, "NOT_FOUND", "Esta tienda no está disponible.");
       }
 
-      const ids = input.items.map((item) => item.productId);
+      const ids = [...new Set(input.items.map((item) => item.productId))];
       const found = await tx
         .select({
           id: products.id,
@@ -361,39 +384,73 @@ export async function placeOrder(
         .orderBy(asc(products.id))
         .for("update");
       const byId = new Map(found.map((product) => [product.id, product]));
+      // The products' rows are locked, and variants only change with their
+      // product (owner edits) or under its lock (orders), so these hold.
+      const variantRows =
+        found.length === 0
+          ? []
+          : await tx
+              .select()
+              .from(productVariants)
+              .where(inArray(productVariants.productId, [...byId.keys()]));
+      const variantById = new Map(variantRows.map((row) => [row.id, row]));
+      const withVariants = new Set(variantRows.map((row) => row.productId));
 
-      const unavailable = ids.filter((id) => {
-        const product = byId.get(id);
-        return (
+      const unavailable = input.items.flatMap((item) => {
+        const product = byId.get(item.productId);
+        const variant = item.variantId
+          ? variantById.get(item.variantId)
+          : undefined;
+        const gone =
           !product ||
           product.price === null ||
-          product.currency !== store.currency
-        );
+          product.currency !== store.currency ||
+          (item.variantId !== null && variant?.productId !== product.id);
+        return gone ? [item.productId] : [];
       });
       if (unavailable.length > 0) {
         throw new ApiError(
           409,
           "PRODUCTS_UNAVAILABLE",
           "Algunos productos ya no están disponibles.",
-          { productIds: unavailable },
+          { productIds: [...new Set(unavailable)] },
         );
       }
 
+      const unchosen = input.items.filter(
+        (item) => item.variantId === null && withVariants.has(item.productId),
+      );
+      if (unchosen.length > 0) {
+        throw new ApiError(
+          409,
+          "VARIANT_REQUIRED",
+          "Algunos productos tienen opciones: quitalos del carrito y elegí una en su página.",
+          { productIds: unchosen.map((item) => item.productId) },
+        );
+      }
+
+      /** The stock a line draws from: its variant's, or the product's. */
+      const stockOf = (item: (typeof input.items)[number]) =>
+        item.variantId
+          ? (variantById.get(item.variantId)?.stock ?? null)
+          : (byId.get(item.productId)?.stock ?? null);
+
       const short = input.items.filter((item) => {
-        const stock = byId.get(item.productId)?.stock;
-        return stock !== null && stock !== undefined && item.quantity > stock;
+        const stock = stockOf(item);
+        return stock !== null && item.quantity > stock;
       });
       if (short.length > 0) {
         throw new ApiError(
           409,
           "OUT_OF_STOCK",
-          short.every((item) => !byId.get(item.productId)?.stock)
+          short.every((item) => !stockOf(item))
             ? "Algunos productos están agotados."
             : "La tienda no tiene suficientes unidades de algunos productos.",
           {
             items: short.map((item) => ({
               productId: item.productId,
-              available: byId.get(item.productId)?.stock ?? 0,
+              variantId: item.variantId,
+              available: stockOf(item) ?? 0,
             })),
           },
         );
@@ -402,23 +459,32 @@ export async function placeOrder(
       const orderId = randomUUID();
       let subtotalCents = 0;
       const lines = input.items.map((item, position) => {
-        // Checked above: every product exists with a price.
+        // Checked above: every product exists with a price, and every
+        // variant is the product's.
         const product = byId.get(item.productId);
+        const variant = item.variantId
+          ? variantById.get(item.variantId)
+          : undefined;
         if (!product || product.price === null) {
           throw new Error("A checked product is missing.");
         }
-        const lineCents = toCents(product.price) * item.quantity;
+        const unitPrice = variant?.price ?? product.price;
+        const lineCents = toCents(unitPrice) * item.quantity;
         subtotalCents += lineCents;
         return {
           id: randomUUID(),
           orderId,
           productId: product.id,
+          variantId: variant?.id ?? null,
           position,
-          name: product.name,
+          name: variant
+            ? `${product.name} (${variant.name})`.slice(0, 200)
+            : product.name,
+          variantName: variant?.name ?? null,
           imageUrl: product.imageUrl,
-          unitPrice: product.price,
+          unitPrice,
           quantity: item.quantity,
-          reservedQuantity: product.stock === null ? 0 : item.quantity,
+          reservedQuantity: stockOf(item) === null ? 0 : item.quantity,
           lineTotal: fromCents(lineCents),
         };
       });
@@ -449,6 +515,7 @@ export async function placeOrder(
         tx,
         lines.map((line) => ({
           productId: line.productId,
+          variantId: line.variantId,
           change: -line.reservedQuantity,
         })),
       );
@@ -652,6 +719,8 @@ async function releaseStock(executor: Executor, orderId: string) {
   const lines = await executor
     .select({
       productId: orderItems.productId,
+      variantId: orderItems.variantId,
+      variantName: orderItems.variantName,
       reserved: orderItems.reservedQuantity,
     })
     .from(orderItems)
@@ -674,7 +743,12 @@ async function releaseStock(executor: Executor, orderId: string) {
     .for("update");
   await adjustStock(
     executor,
-    lines.map((line) => ({ productId: line.productId, change: line.reserved })),
+    lines.map((line) => ({
+      productId: line.productId,
+      variantId: line.variantId,
+      // A line whose variant was deleted has nothing left to give back to.
+      change: line.variantName !== null && !line.variantId ? 0 : line.reserved,
+    })),
   );
   await executor
     .update(orderItems)

@@ -12,7 +12,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
-import { type Currency, products, stores } from "./catalog.js";
+import { type Currency, products, productVariants, stores } from "./catalog.js";
 
 /**
  * pending -> accepted -> ready -> completed. The store can reject a pending
@@ -151,8 +151,15 @@ export const orderItems = pgTable(
     productId: text("product_id").references(() => products.id, {
       onDelete: "set null",
     }),
+    /** The variant the customer chose; null when the product had none, or it is gone. */
+    variantId: text("variant_id").references(() => productVariants.id, {
+      onDelete: "set null",
+    }),
     position: integer("position").notNull(),
+    /** The product's name, with the variant's in parentheses when it had one. */
     name: varchar("name", { length: 200 }).notNull(),
+    /** The chosen variant's name, copied; null when the product had none. */
+    variantName: varchar("variant_name", { length: 100 }),
     imageUrl: text("image_url"),
     unitPrice: numeric("unit_price", {
       precision: 12,
@@ -161,7 +168,7 @@ export const orderItems = pgTable(
     }).notNull(),
     quantity: integer("quantity").notNull(),
     /**
-     * Units taken from the product's stock when the order was placed: the
+     * Units taken from the product's (or the variant's) stock when the order was placed: the
      * quantity when the store tracked stock, otherwise 0. Given back, and
      * reset to 0, when the order is rejected or cancelled.
      */

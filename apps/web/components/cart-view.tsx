@@ -23,6 +23,7 @@ import {
   type CartItem,
   type CartStoreGroup,
   cartItemCount,
+  cartLineKey,
   cartTotals,
   groupCartByStore,
   useCartStore,
@@ -92,16 +93,25 @@ function stockProblem(
     return null;
   }
   return short
-    .map((entry: { productId?: unknown; available?: unknown }) => {
-      const name =
-        items.find((item) => item.productId === entry.productId)?.name ??
-        "Un producto";
-      const available =
-        typeof entry.available === "number" ? entry.available : 0;
-      return available > 0
-        ? `${name}: quedan ${available}.`
-        : `${name}: agotado.`;
-    })
+    .map(
+      (entry: {
+        productId?: unknown;
+        variantId?: unknown;
+        available?: unknown;
+      }) => {
+        const name =
+          items.find(
+            (item) =>
+              item.productId === entry.productId &&
+              (item.variantId ?? null) === (entry.variantId ?? null),
+          )?.name ?? "Un producto";
+        const available =
+          typeof entry.available === "number" ? entry.available : 0;
+        return available > 0
+          ? `${name}: quedan ${available}.`
+          : `${name}: agotado.`;
+      },
+    )
     .join(" ");
 }
 
@@ -180,7 +190,7 @@ function StoreGroup({ group }: { group: CartStoreGroup }) {
       </h2>
       <ul className="flex flex-col divide-y divide-brand-line">
         {group.items.map((item) => (
-          <CartLine key={item.productId} item={item} />
+          <CartLine key={cartLineKey(item)} item={item} />
         ))}
       </ul>
       <div className="flex items-start justify-between gap-4 border-t border-brand-line pt-4 text-sm">
@@ -230,7 +240,7 @@ function CartLine({ item }: { item: CartItem }) {
         <div className="flex items-center justify-between gap-2 sm:justify-end sm:gap-4">
           <QuantityStepper
             value={item.quantity}
-            onChange={(quantity) => setQuantity(item.productId, quantity)}
+            onChange={(quantity) => setQuantity(cartLineKey(item), quantity)}
             label={`Cantidad de ${item.name}`}
             className="h-10 [&_button]:size-9"
           />
@@ -245,7 +255,7 @@ function CartLine({ item }: { item: CartItem }) {
             size="icon-lg"
             aria-label={`Quitar ${item.name} del carrito`}
             className="rounded-full text-muted-foreground hover:text-destructive"
-            onClick={() => removeItem(item.productId)}
+            onClick={() => removeItem(cartLineKey(item))}
           >
             <Trash2 aria-hidden />
           </Button>
@@ -324,7 +334,7 @@ function CartSummary({
 /** What the order is for: a retry of the same cart reuses the same key. */
 function checkoutSignature(group: CartStoreGroup): string {
   return `${group.storeId}:${group.items
-    .map((item) => `${item.productId}x${item.quantity}`)
+    .map((item) => `${cartLineKey(item)}x${item.quantity}`)
     .join(",")}`;
 }
 
@@ -426,6 +436,7 @@ function SummaryAction({
             storeId: group.storeId,
             items: group.items.map((item) => ({
               productId: item.productId,
+              ...(item.variantId ? { variantId: item.variantId } : {}),
               quantity: item.quantity,
             })),
             fulfillment,
@@ -437,7 +448,7 @@ function SummaryAction({
         );
         created.push(order);
         for (const item of group.items) {
-          useCartStore.getState().removeItem(item.productId);
+          useCartStore.getState().removeItem(cartLineKey(item));
         }
       } catch (caught) {
         failed.push(group.storeName);

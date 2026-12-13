@@ -43,7 +43,10 @@ export type Order = {
   statusHistory: { status: OrderStatus; at: string }[];
   items: {
     productId: string | null;
+    variantId: string | null;
+    /** The product's name, with the variant's in parentheses when it had one. */
     name: string;
+    variantName: string | null;
     imageUrl: string | null;
     unitPrice: number;
     quantity: number;
@@ -91,7 +94,7 @@ export const orderStatusClass: Record<OrderStatus, string> = {
 
 export type CreateOrderInput = {
   storeId: string;
-  items: { productId: string; quantity: number }[];
+  items: { productId: string; variantId?: string; quantity: number }[];
   fulfillment: FulfillmentKind;
   deliveryAddress?: string;
   contactName?: string;

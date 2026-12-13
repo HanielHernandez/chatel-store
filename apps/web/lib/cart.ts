@@ -4,9 +4,16 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ProductCurrency } from "@/lib/products";
 
-/** One line in the browser cart. The same product adds to its quantity. */
+/**
+ * One line in the browser cart. The same product (and variant) adds to its
+ * quantity; each variant of a product is its own line.
+ */
 export type CartItem = {
   productId: string;
+  /** The chosen variant; null (or missing, in older carts) when none. */
+  variantId?: string | null;
+  variantName?: string | null;
+  /** The product's name, with the variant's in parentheses when it has one. */
   name: string;
   price: number | null;
   currency: ProductCurrency | null;
@@ -17,13 +24,22 @@ export type CartItem = {
   quantity: number;
 };
 
+/** What tells two cart lines apart: the product and its variant. */
+export function cartLineKey(item: {
+  productId: string;
+  variantId?: string | null;
+}): string {
+  return `${item.productId}:${item.variantId ?? ""}`;
+}
+
 type CartState = {
   items: CartItem[];
   /** False, leaving the cart as it was, when it holds another store's products. */
   addItem: (item: Omit<CartItem, "quantity">, quantity: number) => boolean;
   clear: () => void;
-  setQuantity: (productId: string, quantity: number) => void;
-  removeItem: (productId: string) => void;
+  /** `key` is the line's `cartLineKey`. */
+  setQuantity: (key: string, quantity: number) => void;
+  removeItem: (key: string) => void;
 };
 
 export const maxCartQuantity = 99;
@@ -42,16 +58,17 @@ export const useCartStore = create<CartState>()(
           return false;
         }
         const amount = clampQuantity(quantity);
+        const key = cartLineKey(item);
         set((state) => {
           const existing = state.items.find(
-            (entry) => entry.productId === item.productId,
+            (entry) => cartLineKey(entry) === key,
           );
           if (!existing) {
             return { items: [...state.items, { ...item, quantity: amount }] };
           }
           return {
             items: state.items.map((entry) =>
-              entry.productId === item.productId
+              cartLineKey(entry) === key
                 ? {
                     ...entry,
                     ...item,
@@ -64,19 +81,17 @@ export const useCartStore = create<CartState>()(
         return true;
       },
       clear: () => set({ items: [] }),
-      setQuantity: (productId, quantity) => {
+      setQuantity: (key, quantity) => {
         const amount = clampQuantity(quantity);
         set((state) => ({
           items: state.items.map((entry) =>
-            entry.productId === productId
-              ? { ...entry, quantity: amount }
-              : entry,
+            cartLineKey(entry) === key ? { ...entry, quantity: amount } : entry,
           ),
         }));
       },
-      removeItem: (productId) => {
+      removeItem: (key) => {
         set((state) => ({
-          items: state.items.filter((entry) => entry.productId !== productId),
+          items: state.items.filter((entry) => cartLineKey(entry) !== key),
         }));
       },
     }),

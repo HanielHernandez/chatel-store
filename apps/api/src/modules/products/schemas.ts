@@ -3,6 +3,7 @@ import {
   type Currency,
   currencies,
   maxProductImages,
+  maxProductVariants,
   type ProductStatus,
   productStatuses,
 } from "../../db/schema/catalog.js";
@@ -233,8 +234,16 @@ export type PublicProductResponse = {
   currency: Currency | null;
   /** Image URLs, main image first. */
   images: string[];
-  /** The store tracks stock and has none left. */
+  /**
+   * The store tracks stock and has none left. With variants: every variant
+   * is sold out.
+   */
   soldOut: boolean;
+  /**
+   * The choices the buyer must pick one of, in the owner's order; empty
+   * when the product has none. `price` is what the variant sells for.
+   */
+  variants: PublicVariantResponse[];
   /** Average stars of its reviews; null until it has one. */
   avgRating: number | null;
   reviewCount: number;
@@ -251,6 +260,23 @@ export type PublicProductResponse = {
     phone: string | null;
     email: string;
   };
+};
+
+/** A variant as anyone sees it: the exact stock stays private. */
+export type PublicVariantResponse = {
+  id: string;
+  name: string;
+  price: number | null;
+  soldOut: boolean;
+};
+
+/** A variant as its store's owner edits it. */
+export type VariantResponse = {
+  id: string;
+  name: string;
+  /** Null: sells at the product's price. */
+  price: number | null;
+  stock: number | null;
 };
 
 /** A category of a store's public catalog, with its active products. */
@@ -282,8 +308,14 @@ export type ProductResponse = {
 /** A product in the admin list, with the store that sells it. */
 export type AdminProductResponse = ProductResponse & { storeName: string };
 
-/** A product with its images in order; the first is the main image. */
-export type ProductDetailResponse = ProductResponse & { images: string[] };
+/**
+ * A product with its images in order (the first is the main image) and its
+ * variants in order.
+ */
+export type ProductDetailResponse = ProductResponse & {
+  images: string[];
+  variants: VariantResponse[];
+};
 
 const productImagesField = z
   .array(z.url({ protocol: /^https?$/ }).max(2000))
@@ -291,6 +323,49 @@ const productImagesField = z
   .refine((urls) => new Set(urls).size === urls.length, {
     message: "Each image can appear once.",
   });
+
+/**
+ * A product's variants, in display order. An existing variant keeps its
+ * `id`, so carts that hold it stay valid; one without an id is new, and a
+ * saved variant left out is removed.
+ */
+const productVariantsField = z
+  .array(
+    z.strictObject({
+      id: z.uuid().optional(),
+      name: z.string().trim().min(1).max(100),
+      price: productFields.price.nullable().optional().default(null),
+      stock: productFields.stock.optional().default(null),
+    }),
+  )
+  .max(maxProductVariants)
+  .superRefine((variants, ctx) => {
+    const names = new Set<string>();
+    const ids = new Set<string>();
+    variants.forEach((variant, index) => {
+      const name = variant.name.toLocaleLowerCase("es");
+      if (names.has(name)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [index, "name"],
+          message: "Ya hay una variante con este nombre.",
+        });
+      }
+      names.add(name);
+      if (variant.id) {
+        if (ids.has(variant.id)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [index, "id"],
+            message: "Each variant can appear once.",
+          });
+        }
+        ids.add(variant.id);
+      }
+    });
+  });
+
+export type VariantInput = z.infer<typeof productVariantsField>[number];
 
 /**
  * The fields an owner edits by hand. Unlike an import, a draft may lack a
@@ -310,6 +385,8 @@ const editableProductFields = {
   status: z.enum(productStatuses),
   /** Image URLs from the product image upload, main image first. */
   images: productImagesField,
+  /** Replaces the whole list; an empty list removes every variant. */
+  variants: productVariantsField,
 };
 
 export const createProductSchema = z.strictObject({
@@ -322,11 +399,15 @@ export const createProductSchema = z.strictObject({
   categoryId: editableProductFields.categoryId.optional().default(null),
   status: editableProductFields.status.optional().default("DRAFT"),
   images: editableProductFields.images.optional().default([]),
+  variants: editableProductFields.variants.optional().default([]),
 });
 
 export type CreateProductInput = z.infer<typeof createProductSchema>;
 
-/** Any of the fields; those sent replace the saved ones. `images` replaces the whole list. */
+/**
+ * Any of the fields; those sent replace the saved ones. `images` and
+ * `variants` each replace the whole list.
+ */
 export const updateProductSchema = z
   .strictObject({
     name: editableProductFields.name.optional(),
@@ -338,6 +419,7 @@ export const updateProductSchema = z
     categoryId: editableProductFields.categoryId.optional(),
     status: editableProductFields.status.optional(),
     images: editableProductFields.images.optional(),
+    variants: editableProductFields.variants.optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: "Send at least one field.",
