@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useState } from "react";
+import { LegalConsentNote } from "@/components/legal-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -110,6 +111,7 @@ export function SignUpForm() {
       >
         {pending ? "Creando cuenta…" : "Crear cuenta"}
       </Button>
+      <LegalConsentNote action="crear tu cuenta" />
       <p className="text-center text-sm text-muted-foreground">
         ¿Ya tenés cuenta?{" "}
         <Link

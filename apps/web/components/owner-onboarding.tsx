@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { ImageDropzone } from "@/components/image-dropzone";
+import { LegalConsentNote } from "@/components/legal-page";
 import { StoreLocationPicker } from "@/components/store-location-picker";
 import { Button } from "@/components/ui/button";
 import {
@@ -303,6 +304,10 @@ export function OwnerOnboarding() {
                 >
                   {pending ? "Creando cuenta…" : "Crear cuenta"}
                 </Button>
+                <LegalConsentNote
+                  action="crear tu cuenta y tu tienda"
+                  className="text-xs text-muted-foreground"
+                />
               </form>
             ) : null}
 

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { LegalConsentNote } from "@/components/legal-page";
 import { OrderWhatsAppButton } from "@/components/order-whatsapp-button";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -565,6 +566,10 @@ function SummaryAction({
       >
         {pending ? "Creando pedido…" : "Crear pedido"}
       </Button>
+      <LegalConsentNote
+        action="crear el pedido"
+        className="text-center text-xs text-white/70 [&_a]:text-white"
+      />
       {error ? (
         <p role="alert" className="text-center text-sm text-brand-peach">
           {error}
