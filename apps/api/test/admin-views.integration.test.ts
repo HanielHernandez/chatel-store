@@ -260,6 +260,18 @@ describe("store publishing and suspension", {
     });
     assert.equal(sneaky.status, 400);
 
+    await db
+      .update(products)
+      .set({ status: "DRAFT" })
+      .where(eq(products.id, productId));
+    const empty = await call("PATCH", path, owner, { status: "ACTIVE" });
+    assert.equal(empty.status, 409);
+    assert.equal(empty.body.error?.code, "STORE_HAS_NO_PRODUCTS");
+    await db
+      .update(products)
+      .set({ status: "ACTIVE" })
+      .where(eq(products.id, productId));
+
     const published = await call("PATCH", path, owner, { status: "ACTIVE" });
     assert.equal(published.body.data?.status, "ACTIVE");
     assert.deepEqual(await isPublic(), [200, 200, 1, 200]);

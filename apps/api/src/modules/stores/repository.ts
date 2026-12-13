@@ -268,9 +268,41 @@ export async function hasPricesInOtherCurrency(
 }
 
 /**
- * Makes a draft store public. The status is checked in the same statement, so
- * a store suspended a moment ago is never reactivated. False if it was not a
- * draft.
+ * Products a buyer can order: active, not deleted, with a price above zero.
+ * A store needs at least one before it can be published.
+ */
+function sellableProductExists(storeId: AnyColumn) {
+  return sql`exists (
+    select 1 from ${products}
+    where ${products.storeId} = ${storeId}
+      and ${products.status} = 'ACTIVE'
+      and ${products.deletedAt} is null
+      and ${products.price} > 0
+  )`;
+}
+
+/** Whether the store has at least one product a buyer can order. */
+export async function hasSellableProduct(storeId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: products.id })
+    .from(products)
+    .where(
+      and(
+        eq(products.storeId, storeId),
+        eq(products.status, "ACTIVE"),
+        isNull(products.deletedAt),
+        sql`${products.price} > 0`,
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
+/**
+ * Makes a draft store public. The status and the products are checked in the
+ * same statement, so a store suspended a moment ago is never reactivated and
+ * a store is never published empty. False if it was not a draft or has no
+ * sellable product.
  */
 export async function publishDraftStore(id: string): Promise<boolean> {
   const rows = await db
@@ -281,6 +313,7 @@ export async function publishDraftStore(id: string): Promise<boolean> {
         eq(stores.id, id),
         eq(stores.status, "DRAFT"),
         isNull(stores.deletedAt),
+        sellableProductExists(stores.id),
       ),
     )
     .returning({ id: stores.id });
