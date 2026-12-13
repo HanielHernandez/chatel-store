@@ -47,6 +47,8 @@ import { formatProductPrice } from "@/lib/products";
 import { cn } from "@/lib/utils";
 
 const pageSize = 20;
+/** How often the board looks for new orders while the tab is visible. */
+const pollInterval = 30_000;
 
 const columns: OrderStatus[] = [
   "pending",
@@ -511,6 +513,74 @@ export function OrderBoard({ storeId }: { storeId: string }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // New orders always arrive as pending, so the board checks that lane every
+  // so often and when the owner comes back to the tab, and adds the new ones
+  // on top without reloading the rest.
+  const boardRef = useRef(board);
+  boardRef.current = board;
+  const checkNewOrders = useCallback(async () => {
+    if (document.visibilityState !== "visible") return;
+    const lane = boardRef.current.pending;
+    if (lane.loading) return;
+    const mine = generation.current;
+    try {
+      const page = await listStoreOrders(storeId, {
+        status: "pending",
+        q: query,
+        pageSize,
+      });
+      if (mine !== generation.current) return;
+      const current = boardRef.current;
+      const known = new Set(
+        columns.flatMap((status) =>
+          current[status].items.map((item) => item.id),
+        ),
+      );
+      const fresh = page.items.filter((item) => !known.has(item.id));
+      const added = fresh.length;
+      if (added === 0 && page.total === current.pending.total) return;
+      setBoard((latest) => {
+        const seen = new Set(
+          columns.flatMap((status) =>
+            latest[status].items.map((item) => item.id),
+          ),
+        );
+        return {
+          ...latest,
+          pending: {
+            ...latest.pending,
+            items: [
+              ...fresh.filter((item) => !seen.has(item.id)),
+              ...latest.pending.items,
+            ],
+            total: page.total,
+          },
+        };
+      });
+      if (added > 0) {
+        setNotice(
+          added === 1
+            ? "Llegó un pedido nuevo."
+            : `Llegaron ${added} pedidos nuevos.`,
+        );
+      }
+    } catch {
+      // The next check, or the Actualizar button, tries again.
+    }
+  }, [storeId, query]);
+
+  useEffect(() => {
+    const timer = setInterval(() => void checkNewOrders(), pollInterval);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void checkNewOrders();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [checkNewOrders]);
 
   async function refresh() {
     setRefreshing(true);

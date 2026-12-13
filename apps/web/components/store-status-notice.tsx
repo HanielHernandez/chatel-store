@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ApiRequestError } from "@/lib/api";
 import { listMyStores, type StoreRecord, setStoreStatus } from "@/lib/catalog";
 
 /** A draft store's state, with the button that takes it live. */
@@ -24,15 +25,27 @@ function DraftNotice({
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsProducts, setNeedsProducts] = useState(false);
 
   async function publish() {
     setPending(true);
     setError(null);
+    setNeedsProducts(false);
     try {
       const saved = await setStoreStatus(store.id, { status: "ACTIVE" });
       setConfirming(false);
       onPublished(saved);
     } catch (caught) {
+      if (
+        caught instanceof ApiRequestError &&
+        caught.code === "STORE_HAS_NO_PRODUCTS"
+      ) {
+        setNeedsProducts(true);
+        setError(
+          "Para publicar tu tienda necesitás al menos un producto activo con precio.",
+        );
+        return;
+      }
       setError(
         caught instanceof Error
           ? caught.message
@@ -48,8 +61,8 @@ function DraftNotice({
       <div role="status">
         <p className="font-semibold">{store.name} está en borrador</p>
         <p>
-          Todavía no se ve en Chatel. Cuando tus datos y productos estén listos,
-          publicala.
+          Todavía no se ve en Chatel. Cuando tus datos estén listos y tengas al
+          menos un producto activo con precio, publicala.
         </p>
       </div>
       <Button
@@ -81,7 +94,15 @@ function DraftNotice({
           </DialogHeader>
           {error ? (
             <p role="alert" className="text-sm text-destructive">
-              {error}
+              {error}{" "}
+              {needsProducts ? (
+                <Link
+                  href="/dashboard/products"
+                  className="font-semibold underline underline-offset-2"
+                >
+                  Ir a mis productos
+                </Link>
+              ) : null}
             </p>
           ) : null}
           <div className="mt-4 flex justify-end gap-2">

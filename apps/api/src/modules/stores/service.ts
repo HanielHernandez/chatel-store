@@ -21,6 +21,7 @@ import {
   findUserAccount,
   findUserByEmail,
   hasPricesInOtherCurrency,
+  hasSellableProduct,
   insertStore,
   listStores,
   listStoresByOwner,
@@ -165,8 +166,9 @@ export async function getStoreBySlug(slug: string): Promise<StoreResponse> {
 }
 
 /**
- * Changes whether a store is public. Its owner can only publish a draft;
- * admins activate and suspend any store.
+ * Changes whether a store is public. Its owner can only publish a draft, and
+ * only once it has an active product with a price; admins activate and
+ * suspend any store.
  */
 export async function setStoreStatus(
   actor: AuthUser,
@@ -178,9 +180,23 @@ export async function setStoreStatus(
     if (
       actor.id !== current.ownerUserId ||
       input.status !== "ACTIVE" ||
-      (current.status !== "ACTIVE" &&
-        (current.status !== "DRAFT" || !(await publishDraftStore(id))))
+      (current.status !== "ACTIVE" && current.status !== "DRAFT")
     ) {
+      throw new ApiError(
+        403,
+        "FORBIDDEN",
+        "You cannot change this store's status.",
+      );
+    }
+    if (current.status === "DRAFT" && !(await publishDraftStore(id))) {
+      if (!(await hasSellableProduct(id))) {
+        throw new ApiError(
+          409,
+          "STORE_HAS_NO_PRODUCTS",
+          "Para publicar tu tienda necesitás al menos un producto activo con precio.",
+        );
+      }
+      // It stopped being a draft in the meantime (for example, suspended).
       throw new ApiError(
         403,
         "FORBIDDEN",
