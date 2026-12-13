@@ -13,7 +13,12 @@
       "!**/dist",
       "!**/build",
       "!**/out",
-      "!**/coverage"
+      "!**/coverage",
+      "!graphify-out",
+      "!.claude",
+      "!.agents",
+      "!docs/mockups",
+      "!apps/api/src/db/migrations/meta"
     ]
   },
   "formatter": {
