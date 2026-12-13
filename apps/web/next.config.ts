@@ -11,8 +11,9 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  cacheComponents: true,
-  partialPrefetching: true,
+  // cacheComponents (and partialPrefetching, which needs it) stay off:
+  // OpenNext on Cloudflare Workers doesn't support them yet, and with them
+  // on every page hangs until the runtime cancels the request.
   turbopack: {
     rules: {
       "*.css": {
