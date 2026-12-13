@@ -25,10 +25,13 @@ export function ImageDropzone({
   disabled,
   multiple = false,
   maxFiles,
+  storeId,
   className,
 }: {
   label: string;
   kind: StoreImageKind;
+  /** The store a product photo counts against, for its plan's storage. */
+  storeId?: string;
   value: string | null;
   onChange: (url: string | null) => void;
   onPendingChange?: (pending: boolean) => void;
@@ -79,7 +82,7 @@ export function ImageDropzone({
     try {
       // One at a time, so they arrive in the order chosen.
       for (const file of files) {
-        const uploaded = await uploadStoreImage(kind, file);
+        const uploaded = await uploadStoreImage(kind, file, storeId);
         onChange(uploaded.url);
       }
     } catch (caught) {

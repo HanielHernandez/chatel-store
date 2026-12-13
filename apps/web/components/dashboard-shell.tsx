@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   LogOut,
   type LucideIcon,
+  MailPlus,
   Menu,
   Package,
   ShoppingBag,
@@ -57,6 +58,11 @@ const adminItems: NavItem[] = [
     icon: Store,
     activePaths: ["/dashboard/stores", "/stores/new"],
   },
+  {
+    href: "/dashboard/invitations",
+    label: "Invitaciones",
+    icon: MailPlus,
+  },
   { href: "/dashboard/products", label: "Productos", icon: Package },
   { href: "/dashboard/banners", label: "Banners", icon: ImageIcon },
   { href: "/dashboard/users", label: "Usuarios", icon: Users },
@@ -88,6 +94,7 @@ const customerItems: NavItem[] = [
 const adminOnlyPaths = [
   "/dashboard/stores",
   "/dashboard/banners",
+  "/dashboard/invitations",
   "/dashboard/users",
   "/stores/new",
 ];

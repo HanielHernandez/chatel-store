@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useState } from "react";
 import { CategoryPicker } from "@/components/category-picker";
 import { ImageDropzone } from "@/components/image-dropzone";
+import { listLimit, useStoreUsage } from "@/components/plan-usage";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -318,12 +319,43 @@ export function ProductForm(
     }
   }
 
+  const { usage } = useStoreUsage(storeId);
+  const limits = usage?.plan.limits;
+  const maxImages = listLimit(
+    maxProductImages,
+    limits?.maxImagesPerProduct,
+    initial?.images.length ?? 0,
+  );
+  const maxVariants = listLimit(
+    maxProductVariants,
+    limits?.maxVariantsPerProduct,
+    initial?.variants.length ?? 0,
+  );
+  // A new product past the plan: the API would refuse it.
+  const productsFull =
+    props.mode === "create" &&
+    !!usage &&
+    limits?.maxProducts !== null &&
+    limits?.maxProducts !== undefined &&
+    usage.usage.products >= limits.maxProducts;
+
   const busy = pending || uploading;
-  const canAddImages = images.length < maxProductImages;
+  const canAddImages = images.length < maxImages;
 
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-6">
       {props.mode === "create" ? props.storePicker : null}
+
+      {productsFull && usage ? (
+        <p
+          role="alert"
+          className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+        >
+          Tu plan {usage.plan.name} permite hasta {limits?.maxProducts}{" "}
+          productos y ya los tenés. Eliminá productos que ya no vendés para
+          agregar uno nuevo.
+        </p>
+      ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <section className="space-y-4 rounded-3xl border border-brand-line bg-white px-5 py-6 shadow-[0_10px_30px_rgba(38,58,53,0.06)] sm:px-7">
@@ -505,6 +537,10 @@ export function ProductForm(
             summary={errors.variants}
             currency={currency}
             disabled={pending}
+            max={maxVariants}
+            planName={
+              usage && maxVariants < maxProductVariants ? usage.plan.name : null
+            }
             onChange={setVariants}
           />
         </section>
@@ -513,8 +549,11 @@ export function ProductForm(
           <div className="space-y-1">
             <h2 className="font-serif text-2xl">Imágenes</h2>
             <p className="text-sm text-muted-foreground">
-              Hasta {maxProductImages}. La principal se muestra como miniatura
-              del producto.
+              Hasta {maxImages}
+              {usage && maxImages < maxProductImages
+                ? ` en tu plan ${usage.plan.name}`
+                : ""}
+              . La principal se muestra como miniatura del producto.
             </p>
           </div>
 
@@ -613,11 +652,12 @@ export function ProductForm(
               kind="product"
               value={null}
               multiple
-              maxFiles={maxProductImages - images.length}
+              maxFiles={maxImages - images.length}
+              storeId={storeId}
               onChange={(url) => {
                 if (url) {
                   setImages((current) =>
-                    current.includes(url) || current.length >= maxProductImages
+                    current.includes(url) || current.length >= maxImages
                       ? current
                       : [...current, url],
                   );
@@ -628,8 +668,11 @@ export function ProductForm(
             />
           ) : (
             <p className="text-sm text-muted-foreground">
-              Llegaste al máximo de {maxProductImages} imágenes. Quitá una para
-              agregar otra.
+              Llegaste al máximo de {maxImages} imágenes
+              {usage && maxImages < maxProductImages
+                ? ` de tu plan ${usage.plan.name}`
+                : ""}
+              . Quitá una para agregar otra.
             </p>
           )}
           {errors.images ? (
@@ -656,7 +699,7 @@ export function ProductForm(
         <Button
           type="submit"
           className="h-11 rounded-full px-6"
-          disabled={busy}
+          disabled={busy || productsFull}
         >
           {pending
             ? "Guardando…"
@@ -681,6 +724,8 @@ function VariantsEditor({
   summary,
   currency,
   disabled,
+  max,
+  planName,
   onChange,
 }: {
   rows: VariantRow[];
@@ -688,6 +733,10 @@ function VariantsEditor({
   summary?: string;
   currency: ProductCurrency;
   disabled: boolean;
+  /** The most variants allowed, after the plan's limit. */
+  max: number;
+  /** The plan's name when it is what limits the variants. */
+  planName: string | null;
   onChange: (rows: VariantRow[]) => void;
 }) {
   function update(key: string, patch: Partial<VariantRow>) {
@@ -809,7 +858,7 @@ function VariantsEditor({
 
       {summary ? <p className="text-sm text-destructive">{summary}</p> : null}
 
-      {rows.length < maxProductVariants ? (
+      {rows.length < max ? (
         <Button
           type="button"
           variant="outline"
@@ -822,7 +871,8 @@ function VariantsEditor({
         </Button>
       ) : (
         <p className="text-sm text-muted-foreground">
-          Llegaste al máximo de {maxProductVariants} variantes.
+          Llegaste al máximo de {max} variantes
+          {planName ? ` de tu plan ${planName}` : ""}.
         </p>
       )}
     </div>

@@ -1,13 +1,61 @@
 import { apiRequest } from "@/lib/api";
-import type { StoreRecord } from "@/lib/catalog";
+import type { PageResult, StoreRecord } from "@/lib/catalog";
 
-export function inviteOwner(email: string) {
-  return apiRequest<{ email: string; expiresAt: string }>(
+export function inviteOwner(input: {
+  email: string;
+  planId: string;
+  paymentReference: string;
+}) {
+  return apiRequest<{ id: string; email: string; expiresAt: string }>(
     "/api/owner-invites",
     {
       method: "POST",
-      body: JSON.stringify({ email }),
+      body: JSON.stringify(input),
     },
+  );
+}
+
+export type OwnerInvitationStatus = "PENDING" | "ACCEPTED" | "EXPIRED";
+
+export const invitationStatusLabels: Record<OwnerInvitationStatus, string> = {
+  PENDING: "Pendiente",
+  ACCEPTED: "Aceptada",
+  EXPIRED: "Vencida",
+};
+
+export type OwnerInvitation = {
+  id: string;
+  email: string;
+  plan: { id: string; name: string };
+  price: number;
+  currency: string;
+  paymentReference: string;
+  status: OwnerInvitationStatus;
+  invitedBy: string | null;
+  expiresAt: string;
+  acceptedAt: string | null;
+  createdAt: string;
+};
+
+/** Every owner invitation, newest first. Admins only. */
+export function listOwnerInvites(query: {
+  page: number;
+  pageSize: number;
+  status?: OwnerInvitationStatus;
+  q?: string;
+}) {
+  const params = new URLSearchParams({
+    page: String(query.page),
+    pageSize: String(query.pageSize),
+  });
+  if (query.status) {
+    params.set("status", query.status);
+  }
+  if (query.q) {
+    params.set("q", query.q);
+  }
+  return apiRequest<PageResult<OwnerInvitation>>(
+    `/api/owner-invites?${params}`,
   );
 }
 

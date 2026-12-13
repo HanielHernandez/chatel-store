@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ImportStatusBadge } from "@/components/import-status-badge";
+import { useStoreUsage } from "@/components/plan-usage";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
@@ -127,6 +128,14 @@ export function ImportUploader() {
   const uploading = uploads.some(
     (upload) => upload.state === "waiting" || upload.state === "uploading",
   );
+  const { usage, reload: reloadUsage } = useStoreUsage(storeId);
+  const importLimit = usage?.plan.limits.maxImportsPerMonth ?? null;
+  const importsLeft =
+    usage && importLimit !== null
+      ? Math.max(0, importLimit - usage.usage.importsThisMonth)
+      : null;
+  const importsUsedUp = importsLeft === 0;
+  const blocked = uploading || !storeId || importsUsedUp;
 
   useEffect(() => {
     let active = true;
@@ -233,7 +242,10 @@ export function ImportUploader() {
     if (!storeId || uploading) {
       return;
     }
-    const problem = checkSelection(files);
+    const problem =
+      importsLeft !== null && files.length > importsLeft
+        ? `Te ${importsLeft === 1 ? "queda 1 importación" : `quedan ${importsLeft} importaciones`} este mes en tu plan${usage ? ` ${usage.plan.name}` : ""}: elegí ${importsLeft === 1 ? "un archivo" : `hasta ${importsLeft} archivos`}. Cada foto o archivo cuenta como una importación.`
+        : checkSelection(files);
     setError(problem);
     if (problem || files.length === 0) {
       return;
@@ -284,6 +296,7 @@ export function ImportUploader() {
     }
 
     void refreshJobs();
+    reloadUsage();
   }
 
   if (loadError) {
@@ -351,7 +364,7 @@ export function ImportUploader() {
           htmlFor={inputId}
           onDragOver={(event) => {
             event.preventDefault();
-            if (!uploading && storeId) {
+            if (!blocked) {
               setDragging(true);
             }
           }}
@@ -364,7 +377,7 @@ export function ImportUploader() {
           className={cn(
             "flex min-h-52 cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-brand-line bg-brand-cream px-6 py-8 text-center text-brand-ink transition-colors",
             dragging && "border-brand bg-white",
-            (uploading || !storeId) && "pointer-events-none opacity-60",
+            blocked && "pointer-events-none opacity-60",
           )}
         >
           <input
@@ -373,7 +386,7 @@ export function ImportUploader() {
             multiple
             accept={accepted}
             className="sr-only"
-            disabled={uploading || !storeId}
+            disabled={blocked}
             onChange={(event) => {
               void upload([...(event.target.files ?? [])]);
               event.target.value = "";
@@ -391,6 +404,19 @@ export function ImportUploader() {
             Una hoja de cálculo, o una o varias fotos de tu catálogo.
           </span>
         </label>
+
+        {usage && importLimit !== null ? (
+          <p
+            className={cn(
+              "text-sm",
+              importsUsedUp ? "text-destructive" : "text-muted-foreground",
+            )}
+          >
+            {importsUsedUp
+              ? `Ya usaste las ${importLimit} importaciones de este mes de tu plan ${usage.plan.name}. Podés seguir agregando productos a mano, o importar de nuevo el próximo mes.`
+              : `Te quedan ${importsLeft} de ${importLimit} importaciones este mes (plan ${usage.plan.name}). Cada foto o archivo cuenta como una.`}
+          </p>
+        ) : null}
 
         <div className="grid gap-3 text-sm sm:grid-cols-2">
           <div className="flex gap-3 rounded-2xl border border-brand-line p-4">

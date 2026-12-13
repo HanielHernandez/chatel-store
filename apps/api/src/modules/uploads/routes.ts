@@ -27,9 +27,14 @@ uploadRoutes.post("/", authenticate, async (c) => {
     throw new ApiError(400, "VALIDATION_ERROR", "Elegí una imagen.");
   }
 
+  const storeId =
+    typeof body.storeId === "string" && body.storeId.trim() !== ""
+      ? body.storeId.trim()
+      : undefined;
+
   return ok(
     c,
-    await uploadStoreImage(c.get("actor"), imageKind(body.kind), file),
+    await uploadStoreImage(c.get("actor"), imageKind(body.kind), file, storeId),
     201,
   );
 });

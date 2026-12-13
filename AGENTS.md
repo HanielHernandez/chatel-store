@@ -325,4 +325,6 @@ Done:
 
 - Product variants (migration `0025`, see the README): `product_variant` with its own optional price and stock; the owner edits them in the product form, buyers pick one on the product page, the cart keeps one line per variant, and orders take the variant's price and stock. Imports don't create variants.
 
+- Subscription plans (migration `0026`, `modules/plans/`): plans are rows in `plan` (prices, a launch `discount_price`, limits; null = unlimited). Change a number with an UPDATE, add a plan with an INSERT. An owner's plan and agreed price are in `owner_subscription`; owners without one get the `is_default` plan. Limits are per store and only block adding (products, photos and variants per product, product photo storage measured in `store_upload`, imports per calendar month in Nicaragua time); nothing existing is hidden or deleted. The API answers `409 PLAN_LIMIT_REACHED` with a Spanish message. `GET /api/stores/:id/plan-usage` feeds the owner's usage card. Admins invite owners with a plan and a bank transfer receipt id (`owner_invitation`, listed at `/dashboard/invitations`); accepting creates the subscription.
+
 Next: not decided.

@@ -10,6 +10,9 @@ const { ROLES } = await import("../src/auth/roles.ts");
 const { db, pool } = await import("../src/db/client.ts");
 const { user } = await import("../src/db/schema/auth.ts");
 const { categories, stores } = await import("../src/db/schema/catalog.ts");
+const { ownerInvitations, ownerSubscriptions } = await import(
+  "../src/db/schema/plans.ts"
+);
 const { createOwnerInviteToken } = await import(
   "../src/modules/owner-invites/token.ts"
 );
@@ -19,7 +22,9 @@ const origin = "http://localhost:3001";
 const stamp = Date.now();
 const superEmail = `invite-super-${stamp}@chatel.test`;
 const ownerEmail = `owner-${stamp}@example.com`;
-const emails = [superEmail, ownerEmail];
+const invitedEmail = `invited-${stamp}@example.com`;
+const pendingEmail = `pending-${stamp}@example.com`;
+const emails = [superEmail, ownerEmail, invitedEmail];
 const categoryIds: string[] = [];
 
 async function databaseReady(): Promise<boolean> {
@@ -102,6 +107,9 @@ describe("owner onboarding", {
     if (categoryIds.length > 0) {
       await db.delete(categories).where(inArray(categories.id, categoryIds));
     }
+    await db
+      .delete(ownerInvitations)
+      .where(inArray(ownerInvitations.email, [pendingEmail, invitedEmail]));
     if (emails.length > 0) {
       await db.delete(user).where(inArray(user.email, emails));
     }
@@ -113,14 +121,60 @@ describe("owner onboarding", {
     });
     assert.equal(anonymous.status, 401);
 
+    const withoutReceipt = await send(
+      "/api/owner-invites",
+      "POST",
+      superCookie,
+      {
+        email: pendingEmail,
+        planId: "pro",
+      },
+    );
+    assert.equal(withoutReceipt.status, 400);
+
+    const unknownPlan = await send("/api/owner-invites", "POST", superCookie, {
+      email: pendingEmail,
+      planId: "no-such-plan",
+      paymentReference: "TRF-1",
+    });
+    assert.equal(unknownPlan.status, 400);
+
     const invited = await send("/api/owner-invites", "POST", superCookie, {
-      email: `pending-${stamp}@example.com`,
+      email: pendingEmail,
+      planId: "pro",
+      paymentReference: " TRF-0042 ",
     });
     assert.equal(invited.status, 201);
     assert.equal(
       ((await invited.json()) as { data: { email: string } }).data.email,
-      `pending-${stamp}@example.com`,
+      pendingEmail,
     );
+
+    const listed = await send(
+      `/api/owner-invites?q=${encodeURIComponent(pendingEmail)}`,
+      "GET",
+      superCookie,
+    );
+    assert.equal(listed.status, 200);
+    const listedItems = (
+      (await listed.json()) as {
+        data: {
+          items: {
+            email: string;
+            plan: { id: string; name: string };
+            price: number;
+            paymentReference: string;
+            status: string;
+          }[];
+        };
+      }
+    ).data.items;
+    assert.equal(listedItems.length, 1);
+    assert.equal(listedItems[0]?.plan.id, "pro");
+    assert.equal(listedItems[0]?.plan.name, "Pro");
+    assert.equal(listedItems[0]?.price, 150);
+    assert.equal(listedItems[0]?.paymentReference, "TRF-0042");
+    assert.equal(listedItems[0]?.status, "PENDING");
 
     const invite = createOwnerInviteToken(ownerEmail);
     const accepted = await send(
@@ -239,5 +293,55 @@ describe("owner onboarding", {
       longitude: 200,
     });
     assert.equal(blocked.status, 400);
+  });
+
+  it("gives the invited owner the invitation's plan, once", async () => {
+    const invited = await send("/api/owner-invites", "POST", superCookie, {
+      email: invitedEmail,
+      planId: "pro",
+      paymentReference: "TRF-7",
+    });
+    assert.equal(invited.status, 201);
+    const { id } = ((await invited.json()) as { data: { id: string } }).data;
+
+    const ownerCookie = await signIn(ownerEmail);
+    const forbidden = await send("/api/owner-invites", "GET", ownerCookie);
+    assert.equal(forbidden.status, 403);
+
+    const { token } = createOwnerInviteToken(invitedEmail, Date.now(), id);
+    const accepted = await send(
+      "/api/owner-invites/accept",
+      "POST",
+      undefined,
+      {
+        token,
+        password,
+        passwordConfirmation: password,
+      },
+    );
+    assert.equal(accepted.status, 201);
+    const userId = ((await accepted.json()) as { data: { id: string } }).data
+      .id;
+
+    const [subscription] = await db
+      .select()
+      .from(ownerSubscriptions)
+      .where(eq(ownerSubscriptions.userId, userId));
+    assert.equal(subscription?.planId, "pro");
+    assert.equal(subscription?.price, 150);
+    assert.equal(subscription?.paymentReference, "TRF-7");
+
+    const [invitation] = await db
+      .select()
+      .from(ownerInvitations)
+      .where(eq(ownerInvitations.id, id));
+    assert.equal(invitation?.status, "ACCEPTED");
+    assert.equal(invitation?.acceptedUserId, userId);
+
+    const preview = await send(
+      `/api/owner-invites/preview?token=${encodeURIComponent(token)}`,
+      "GET",
+    );
+    assert.equal(preview.status, 409);
   });
 });

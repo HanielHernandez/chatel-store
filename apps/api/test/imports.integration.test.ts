@@ -18,6 +18,7 @@ const { db, pool } = await import("../src/db/client.ts");
 const { user } = await import("../src/db/schema/auth.ts");
 const { categories, stores } = await import("../src/db/schema/catalog.ts");
 const { importItems, importJobs } = await import("../src/db/schema/imports.ts");
+const { ownerSubscriptions, plans } = await import("../src/db/schema/plans.ts");
 const { importQueue } = await import("../src/modules/imports/queue.ts");
 const { dailyImportLimit } = await import("../src/modules/imports/service.ts");
 const { setImportImageStorage } = await import(
@@ -126,6 +127,8 @@ describe("import routes", {
   const userIds: string[] = [];
   const storeIds: string[] = [];
   const messages: ImportJobMessage[] = [];
+  // These tests are about the daily limit, so the plan doesn't limit them.
+  const unlimitedPlanId = `imports-unlimited-${stamp}`;
   const owner = { id: "", cookie: "", storeId: randomUUID() };
   const other = { id: "", cookie: "", storeId: randomUUID() };
 
@@ -135,6 +138,11 @@ describe("import routes", {
       body: { email, password, name: label, role: ROLES.BUSINESS_OWNER },
     });
     userIds.push(created.user.id);
+    await db.insert(ownerSubscriptions).values({
+      userId: created.user.id,
+      planId: unlimitedPlanId,
+      price: 0,
+    });
     const signIn = await app.request("/api/auth/sign-in/email", {
       method: "POST",
       headers: { "content-type": "application/json", origin },
@@ -163,6 +171,9 @@ describe("import routes", {
     await db
       .insert(categories)
       .values({ id: categoryId, name: `Imports ${stamp}` });
+    await db
+      .insert(plans)
+      .values({ id: unlimitedPlanId, name: "Ilimitado", price: 0 });
     Object.assign(owner, await account("importer"));
     Object.assign(other, await account("other"));
     await store(owner.storeId, owner.id);
@@ -175,6 +186,7 @@ describe("import routes", {
     await db.delete(stores).where(inArray(stores.id, storeIds));
     await db.delete(categories).where(eq(categories.id, categoryId));
     await db.delete(user).where(inArray(user.id, userIds));
+    await db.delete(plans).where(eq(plans.id, unlimitedPlanId));
     rmSync(uploadsDir, { recursive: true, force: true });
   });
 
