@@ -26,6 +26,10 @@ export type StoreUsage = {
     products: number;
     storageBytes: number;
     importsThisMonth: number;
+    /** The most photos one product has. */
+    mostImagesOnAProduct: number;
+    /** The most variants one product has. */
+    mostVariantsOnAProduct: number;
   };
 };
 

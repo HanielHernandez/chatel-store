@@ -12,7 +12,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ImportStatusBadge } from "@/components/import-status-badge";
-import { useStoreUsage } from "@/components/plan-usage";
+import { ImportsUsageBar, useStoreUsage } from "@/components/plan-usage";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
@@ -330,6 +330,7 @@ export function ImportUploader() {
 
   return (
     <div className="space-y-8">
+      {usage ? <ImportsUsageBar usage={usage} /> : null}
       <div className="space-y-4 rounded-3xl border border-brand-line bg-white px-5 py-6 shadow-[0_10px_30px_rgba(38,58,53,0.06)] sm:px-7">
         {stores && stores.length > 1 ? (
           <div className="max-w-sm space-y-1.5">
@@ -404,19 +405,6 @@ export function ImportUploader() {
             Una hoja de cálculo, o una o varias fotos de tu catálogo.
           </span>
         </label>
-
-        {usage && importLimit !== null ? (
-          <p
-            className={cn(
-              "text-sm",
-              importsUsedUp ? "text-destructive" : "text-muted-foreground",
-            )}
-          >
-            {importsUsedUp
-              ? `Ya usaste las ${importLimit} importaciones de este mes de tu plan ${usage.plan.name}. Podés seguir agregando productos a mano, o importar de nuevo el próximo mes.`
-              : `Te quedan ${importsLeft} de ${importLimit} importaciones este mes (plan ${usage.plan.name}). Cada foto o archivo cuenta como una.`}
-          </p>
-        ) : null}
 
         <div className="grid gap-3 text-sm sm:grid-cols-2">
           <div className="flex gap-3 rounded-2xl border border-brand-line p-4">

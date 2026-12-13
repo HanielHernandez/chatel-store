@@ -114,3 +114,38 @@ export async function listOwnerStoreIds(userId: string): Promise<string[]> {
     .orderBy(asc(stores.createdAt));
   return rows.map((row) => row.id);
 }
+
+/**
+ * The most photos and the most variants any one of a store's undeleted
+ * products has, to compare with the per-product limits.
+ */
+export async function largestProductLists(
+  storeId: string,
+): Promise<{ images: number; variants: number }> {
+  const result = await db.execute<{ images: number; variants: number }>(sql`
+    select
+      coalesce((
+        select max(n) from (
+          select count(*)::int as n
+          from product_image pi
+          join product p on p.id = pi.product_id
+          where p.store_id = ${storeId} and p.deleted_at is null
+          group by pi.product_id
+        ) i
+      ), 0) as images,
+      coalesce((
+        select max(n) from (
+          select count(*)::int as n
+          from product_variant pv
+          join product p on p.id = pv.product_id
+          where p.store_id = ${storeId} and p.deleted_at is null
+          group by pv.product_id
+        ) v
+      ), 0) as variants
+  `);
+  const row = result.rows[0];
+  return {
+    images: Number(row?.images ?? 0),
+    variants: Number(row?.variants ?? 0),
+  };
+}

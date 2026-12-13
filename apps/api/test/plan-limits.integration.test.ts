@@ -196,13 +196,19 @@ describe("plan limits", {
       data: {
         plan: { id: string; limits: { maxStorageBytes: number } };
         price: number;
-        usage: { products: number };
+        usage: {
+          products: number;
+          mostImagesOnAProduct: number;
+          mostVariantsOnAProduct: number;
+        };
       };
     };
     assert.equal(body.data.plan.id, planId);
     assert.equal(body.data.plan.limits.maxStorageBytes, megabyte);
     assert.equal(body.data.price, 80);
     assert.equal(body.data.usage.products, 2);
+    assert.equal(body.data.usage.mostImagesOnAProduct, 3);
+    assert.equal(body.data.usage.mostVariantsOnAProduct, 0);
   });
 
   it("refuses confirming an import that would pass the product limit", async () => {

@@ -4,7 +4,7 @@ import { Plus, Tags, Upload } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
-import { PlanUsageCard, useStoreUsage } from "@/components/plan-usage";
+import { ProductsUsageBar, useStoreUsage } from "@/components/plan-usage";
 import { ProductList } from "@/components/product-list";
 import { buttonVariants } from "@/components/ui/button";
 import { listMyStores } from "@/lib/catalog";
@@ -104,7 +104,7 @@ export function ProductsView() {
           )
         }
       />
-      {!admin && usage ? <PlanUsageCard usage={usage} /> : null}
+      {!admin && usage ? <ProductsUsageBar usage={usage} /> : null}
       <ProductList
         admin={admin}
         emptyAction={

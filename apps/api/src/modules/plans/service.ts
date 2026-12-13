@@ -8,6 +8,7 @@ import {
   countStoreProducts,
   findDefaultPlan,
   findSubscription,
+  largestProductLists,
   listActivePlans,
   type PlanRow,
   storeStorageBytes,
@@ -264,6 +265,10 @@ export type StoreUsageResponse = {
     products: number;
     storageBytes: number;
     importsThisMonth: number;
+    /** The most photos one product has. */
+    mostImagesOnAProduct: number;
+    /** The most variants one product has. */
+    mostVariantsOnAProduct: number;
   };
 };
 
@@ -276,16 +281,23 @@ export async function getStoreUsage(
   if (!store || !canManageStore(actor, store.ownerUserId)) {
     throw new ApiError(404, "NOT_FOUND", "Store was not found.");
   }
-  const [{ plan, price }, products, storageBytes, importsThisMonth] =
+  const [{ plan, price }, products, storageBytes, importsThisMonth, largest] =
     await Promise.all([
       planForOwner(store.ownerUserId),
       countStoreProducts(store.id),
       storeStorageBytes(store.id),
       countStoreImportsThisMonth(store.id),
+      largestProductLists(store.id),
     ]);
   return {
     plan,
     price,
-    usage: { products, storageBytes, importsThisMonth },
+    usage: {
+      products,
+      storageBytes,
+      importsThisMonth,
+      mostImagesOnAProduct: largest.images,
+      mostVariantsOnAProduct: largest.variants,
+    },
   };
 }

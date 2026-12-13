@@ -3,6 +3,7 @@
 import {
   ArrowLeft,
   CircleUser,
+  Gauge,
   ImageIcon,
   LayoutDashboard,
   LogOut,
@@ -84,6 +85,7 @@ const ownerItems: NavItem[] = [
     label: "Categorías",
     icon: Tags,
   },
+  { href: "/dashboard/usage", label: "Uso del plan", icon: Gauge },
   { href: "/dashboard/profile", label: "Mi perfil", icon: CircleUser },
 ];
 
@@ -104,6 +106,7 @@ const ownerProductPaths = [
   "/dashboard/products/new",
   "/dashboard/products/import",
   "/dashboard/products/categories",
+  "/dashboard/usage",
 ];
 
 const superAdminPath = "/dashboard/users";
