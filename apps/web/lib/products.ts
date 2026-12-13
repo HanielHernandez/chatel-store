@@ -160,8 +160,13 @@ export type PublicProduct = {
   currency: ProductCurrency | null;
   /** Main image first. */
   images: string[];
-  /** The store tracks stock and has none left. */
+  /**
+   * The store tracks stock and has none left. With variants: every variant
+   * is sold out.
+   */
   soldOut: boolean;
+  /** The choices the buyer must pick one of; empty when there are none. */
+  variants: PublicVariant[];
   avgRating: number | null;
   reviewCount: number;
   category: { id: string; name: string } | null;
@@ -177,6 +182,14 @@ export type PublicProduct = {
     phone: string | null;
     email: string;
   };
+};
+
+/** A choice of a product, such as "Talla M"; `price` is what it sells for. */
+export type PublicVariant = {
+  id: string;
+  name: string;
+  price: number | null;
+  soldOut: boolean;
 };
 
 /** An active product anyone may see; a `404` for anything else. */
@@ -283,8 +296,28 @@ export function formatProductPrice(
 /** The most images one product can have; the API enforces it too. */
 export const maxProductImages = 8;
 
-/** A product with its images in order; the first is the main image. */
-export type ProductDetail = ProductRecord & { images: string[] };
+/** The most variants one product can have; the API enforces it too. */
+export const maxProductVariants = 50;
+
+/** A variant as the owner edits it. A null price sells at the product's. */
+export type ProductVariant = {
+  id: string;
+  name: string;
+  price: number | null;
+  stock: number | null;
+};
+
+/** A variant to save: a saved one keeps its `id`, a new one has none. */
+export type ProductVariantInput = Omit<ProductVariant, "id"> & { id?: string };
+
+/**
+ * A product with its images in order (the first is the main image) and its
+ * variants in order.
+ */
+export type ProductDetail = ProductRecord & {
+  images: string[];
+  variants: ProductVariant[];
+};
 
 /** What the product form saves, for a new product or an edit. */
 export type ProductInput = {
@@ -298,6 +331,8 @@ export type ProductInput = {
   categoryId: string | null;
   status: ProductStatus;
   images: string[];
+  /** Replaces the whole list; with variants, each keeps its own stock. */
+  variants: ProductVariantInput[];
 };
 
 export function getProduct(id: string) {

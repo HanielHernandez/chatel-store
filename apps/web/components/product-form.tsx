@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Plus, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useState } from "react";
@@ -21,6 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   createProduct,
   maxProductImages,
+  maxProductVariants,
   type ProductCurrency,
   type ProductDetail,
   type ProductInput,
@@ -80,6 +81,62 @@ function text(value: string | number | null | undefined): string {
   return value === null || value === undefined ? "" : String(value);
 }
 
+/** A variant row as typed: numbers stay text until the form is saved. */
+type VariantRow = {
+  /** The saved variant's id; null for a new row. */
+  id: string | null;
+  /** Keeps React rows stable while names change. */
+  key: string;
+  name: string;
+  price: string;
+  stock: string;
+};
+
+type VariantErrors = Record<
+  string,
+  Partial<Record<"name" | "price" | "stock", string>>
+>;
+
+let nextVariantKey = 0;
+
+function newVariantRow(): VariantRow {
+  nextVariantKey += 1;
+  return {
+    id: null,
+    key: `new-${nextVariantKey}`,
+    name: "",
+    price: "",
+    stock: "",
+  };
+}
+
+/** A typed price: null when empty, or the problem to show. */
+function readPrice(value: string): number | null | { error: string } {
+  const parsed = parseTypedNumber(value);
+  if (parsed === "invalid" || (parsed !== null && parsed < 0)) {
+    return { error: "Escribí un precio válido, por ejemplo 180 o 1,250.50." };
+  }
+  if (
+    parsed !== null &&
+    Math.abs(parsed * 100 - Math.round(parsed * 100)) > 1e-6
+  ) {
+    return { error: "El precio puede tener hasta dos decimales." };
+  }
+  return parsed;
+}
+
+/** A typed stock count: null when empty, or the problem to show. */
+function readStock(value: string): number | null | { error: string } {
+  const parsed = parseTypedNumber(value);
+  if (
+    parsed === "invalid" ||
+    (parsed !== null && (!Number.isInteger(parsed) || parsed < 0))
+  ) {
+    return { error: "La existencia es un número entero, 0 o más." };
+  }
+  return parsed;
+}
+
 /** Moves the item at `from` to `to`, returning a new list. */
 function moved<T>(items: T[], from: number, to: number): T[] {
   const next = [...items];
@@ -125,6 +182,16 @@ export function ProductForm(
     initial?.status ?? "DRAFT",
   );
   const [images, setImages] = useState<string[]>(initial?.images ?? []);
+  const [variants, setVariants] = useState<VariantRow[]>(
+    (initial?.variants ?? []).map((variant) => ({
+      id: variant.id,
+      key: variant.id,
+      name: variant.name,
+      price: text(variant.price),
+      stock: text(variant.stock),
+    })),
+  );
+  const [variantErrors, setVariantErrors] = useState<VariantErrors>({});
   const [uploading, setUploading] = useState(false);
   const [pending, setPending] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -143,28 +210,54 @@ export function ProductForm(
       found.description = "La descripción puede tener hasta 5.000 caracteres.";
     }
 
-    const parsedPrice = parseTypedNumber(price);
-    if (
-      parsedPrice === "invalid" ||
-      (parsedPrice !== null && parsedPrice < 0)
-    ) {
-      found.price = "Escribí un precio válido, por ejemplo 180 o 1,250.50.";
-    } else if (
-      parsedPrice !== null &&
-      Math.abs(parsedPrice * 100 - Math.round(parsedPrice * 100)) > 1e-6
-    ) {
-      found.price = "El precio puede tener hasta dos decimales.";
+    const parsedPrice = readPrice(price);
+    if (typeof parsedPrice === "object" && parsedPrice !== null) {
+      found.price = parsedPrice.error;
     } else if (status === "ACTIVE" && parsedPrice === null) {
       found.price = "Un producto activo necesita un precio.";
     }
 
-    const parsedStock = parseTypedNumber(stock);
-    if (
-      parsedStock === "invalid" ||
-      (parsedStock !== null &&
-        (!Number.isInteger(parsedStock) || parsedStock < 0))
-    ) {
-      found.stock = "La existencia es un número entero, 0 o más.";
+    // With variants, each one keeps its own stock.
+    const parsedStock = variants.length > 0 ? null : readStock(stock);
+    if (typeof parsedStock === "object" && parsedStock !== null) {
+      found.stock = parsedStock.error;
+    }
+
+    const foundVariants: VariantErrors = {};
+    const seenNames = new Set<string>();
+    const variantInputs = variants.map((row) => {
+      const rowErrors: VariantErrors[string] = {};
+      const variantName = row.name.trim();
+      const lowered = variantName.toLocaleLowerCase("es");
+      if (!variantName) {
+        rowErrors.name = "Escribí el nombre de la variante.";
+      } else if (variantName.length > 100) {
+        rowErrors.name = "Hasta 100 caracteres.";
+      } else if (seenNames.has(lowered)) {
+        rowErrors.name = "Ya hay una variante con este nombre.";
+      }
+      seenNames.add(lowered);
+      const variantPrice = readPrice(row.price);
+      if (typeof variantPrice === "object" && variantPrice !== null) {
+        rowErrors.price = variantPrice.error;
+      }
+      const variantStock = readStock(row.stock);
+      if (typeof variantStock === "object" && variantStock !== null) {
+        rowErrors.stock = variantStock.error;
+      }
+      if (Object.keys(rowErrors).length > 0) {
+        foundVariants[row.key] = rowErrors;
+      }
+      return {
+        ...(row.id ? { id: row.id } : {}),
+        name: variantName,
+        price: variantPrice as number | null,
+        stock: variantStock as number | null,
+      };
+    });
+    setVariantErrors(foundVariants);
+    if (Object.keys(foundVariants).length > 0) {
+      found.variants = "Revisá las variantes marcadas.";
     }
 
     if (sku.trim().length > 100) {
@@ -175,6 +268,7 @@ export function ProductForm(
       return { errors: found };
     }
     const priceValue = parsedPrice as number | null;
+    const stockValue = parsedStock as number | null;
     return {
       input: {
         name: trimmedName,
@@ -183,10 +277,11 @@ export function ProductForm(
         // A currency only means something next to a price.
         currency: priceValue === null ? null : currency,
         sku: sku.trim() || null,
-        stock: parsedStock as number | null,
+        stock: stockValue,
         categoryId,
         status,
         images,
+        variants: variantInputs,
       },
     };
   }
@@ -330,16 +425,21 @@ export function ProductForm(
               id="product-stock"
               label="Existencia (opcional)"
               error={errors.stock}
-              hint="Dejalo vacío si no llevás la cuenta."
+              hint={
+                variants.length > 0
+                  ? "Con variantes, cada una lleva su propia existencia."
+                  : "Dejalo vacío si no llevás la cuenta."
+              }
             >
               <Input
                 id="product-stock"
                 inputMode="numeric"
-                value={stock}
+                value={variants.length > 0 ? "" : stock}
+                placeholder={variants.length > 0 ? "Por variante" : undefined}
                 onChange={(event) => setStock(event.target.value)}
                 aria-invalid={errors.stock ? true : undefined}
                 className="h-11 rounded-xl bg-brand-cream"
-                disabled={pending}
+                disabled={pending || variants.length > 0}
               />
             </Field>
           </div>
@@ -398,6 +498,15 @@ export function ProductForm(
               </SelectContent>
             </Select>
           </Field>
+
+          <VariantsEditor
+            rows={variants}
+            errors={variantErrors}
+            summary={errors.variants}
+            currency={currency}
+            disabled={pending}
+            onChange={setVariants}
+          />
         </section>
 
         <section className="space-y-4 rounded-3xl border border-brand-line bg-white px-5 py-6 shadow-[0_10px_30px_rgba(38,58,53,0.06)] sm:px-7">
@@ -559,5 +668,163 @@ export function ProductForm(
         </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * The product's variants, such as sizes, colors or flavors: the buyer must
+ * pick one. Each can have its own price (empty: the product's) and stock.
+ */
+function VariantsEditor({
+  rows,
+  errors,
+  summary,
+  currency,
+  disabled,
+  onChange,
+}: {
+  rows: VariantRow[];
+  errors: VariantErrors;
+  summary?: string;
+  currency: ProductCurrency;
+  disabled: boolean;
+  onChange: (rows: VariantRow[]) => void;
+}) {
+  function update(key: string, patch: Partial<VariantRow>) {
+    onChange(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  }
+  const symbol = currency === "USD" ? "US$" : "C$";
+
+  return (
+    <div className="space-y-3 border-t border-brand-line pt-5">
+      <div className="space-y-1">
+        <h3 className="font-medium text-brand-ink">Variantes (opcional)</h3>
+        <p className="text-xs text-muted-foreground">
+          Tallas, colores o sabores. El cliente elige una al comprar. Dejá el
+          precio vacío para usar el del producto.
+        </p>
+      </div>
+
+      {rows.length > 0 ? (
+        <ul className="space-y-3">
+          {rows.map((row, index) => {
+            const rowErrors = errors[row.key] ?? {};
+            const label = row.name.trim() || `variante ${index + 1}`;
+            return (
+              <li
+                key={row.key}
+                className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-2xl border border-brand-line bg-brand-cream/50 p-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-start"
+              >
+                <div className="space-y-1">
+                  <Label
+                    htmlFor={`variant-name-${row.key}`}
+                    className="text-xs"
+                  >
+                    Nombre
+                  </Label>
+                  <Input
+                    id={`variant-name-${row.key}`}
+                    value={row.name}
+                    onChange={(event) =>
+                      update(row.key, { name: event.target.value })
+                    }
+                    placeholder="Ej.: Talla M, Rojo, Fresa"
+                    maxLength={100}
+                    aria-invalid={rowErrors.name ? true : undefined}
+                    className="h-10 rounded-xl bg-white"
+                    disabled={disabled}
+                  />
+                  {rowErrors.name ? (
+                    <p className="text-xs text-destructive">{rowErrors.name}</p>
+                  ) : null}
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Quitar ${label}`}
+                  className="mt-6 text-destructive hover:text-destructive sm:order-last"
+                  disabled={disabled}
+                  onClick={() =>
+                    onChange(rows.filter((entry) => entry.key !== row.key))
+                  }
+                >
+                  <Trash2 aria-hidden="true" />
+                </Button>
+                <div className="space-y-1">
+                  <Label
+                    htmlFor={`variant-price-${row.key}`}
+                    className="text-xs"
+                  >
+                    Precio ({symbol})
+                  </Label>
+                  <Input
+                    id={`variant-price-${row.key}`}
+                    inputMode="decimal"
+                    value={row.price}
+                    onChange={(event) =>
+                      update(row.key, { price: event.target.value })
+                    }
+                    placeholder="Igual"
+                    aria-invalid={rowErrors.price ? true : undefined}
+                    className="h-10 rounded-xl bg-white"
+                    disabled={disabled}
+                  />
+                  {rowErrors.price ? (
+                    <p className="text-xs text-destructive">
+                      {rowErrors.price}
+                    </p>
+                  ) : null}
+                </div>
+                <div className="space-y-1">
+                  <Label
+                    htmlFor={`variant-stock-${row.key}`}
+                    className="text-xs"
+                  >
+                    Existencia
+                  </Label>
+                  <Input
+                    id={`variant-stock-${row.key}`}
+                    inputMode="numeric"
+                    value={row.stock}
+                    onChange={(event) =>
+                      update(row.key, { stock: event.target.value })
+                    }
+                    placeholder="Sin contar"
+                    aria-invalid={rowErrors.stock ? true : undefined}
+                    className="h-10 rounded-xl bg-white"
+                    disabled={disabled}
+                  />
+                  {rowErrors.stock ? (
+                    <p className="text-xs text-destructive">
+                      {rowErrors.stock}
+                    </p>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+
+      {summary ? <p className="text-sm text-destructive">{summary}</p> : null}
+
+      {rows.length < maxProductVariants ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="rounded-full bg-white"
+          disabled={disabled}
+          onClick={() => onChange([...rows, newVariantRow()])}
+        >
+          <Plus aria-hidden="true" />
+          Agregar variante
+        </Button>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Llegaste al máximo de {maxProductVariants} variantes.
+        </p>
+      )}
+    </div>
   );
 }

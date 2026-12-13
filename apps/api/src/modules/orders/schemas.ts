@@ -23,8 +23,10 @@ const optionalText = (max: number) =>
     .transform((value) => (value ? value : null));
 
 /**
- * What the client sends to place an order. Only product ids and quantities:
- * names, prices and the currency always come from the database.
+ * What the client sends to place an order. Only product and variant ids
+ * and quantities: names, prices and the currency always come from the
+ * database. A product with variants needs `variantId`, and may appear once
+ * per variant.
  */
 export const createOrderSchema = z
   .object({
@@ -33,6 +35,7 @@ export const createOrderSchema = z
       .array(
         z.object({
           productId: z.uuid(),
+          variantId: z.uuid().nullable().optional().default(null),
           quantity: z.number().int().min(1).max(maxItemQuantity),
         }),
       )
@@ -58,14 +61,15 @@ export const createOrderSchema = z
     }
     const seen = new Set<string>();
     order.items.forEach((item, index) => {
-      if (seen.has(item.productId)) {
+      const key = `${item.productId}:${item.variantId ?? ""}`;
+      if (seen.has(key)) {
         ctx.addIssue({
           code: "custom",
           path: ["items", index, "productId"],
           message: "Este producto ya está en el pedido.",
         });
       }
-      seen.add(item.productId);
+      seen.add(key);
     });
   });
 
@@ -144,7 +148,11 @@ export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
 
 export type OrderItemResponse = {
   productId: string | null;
+  variantId: string | null;
+  /** The product's name, with the variant's in parentheses when it had one. */
   name: string;
+  /** The chosen variant's name; null when the product had none. */
+  variantName: string | null;
   imageUrl: string | null;
   unitPrice: number;
   quantity: number;

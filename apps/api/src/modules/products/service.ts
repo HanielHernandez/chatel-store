@@ -24,10 +24,13 @@ import {
   listProductImages,
   listProductsByStore,
   listProductsOfAllStores,
+  listProductVariants,
+  listVariantIds,
   type ProductRow,
   skuTaken,
   softDeleteProduct,
   updateProductRow,
+  type VariantRow,
 } from "./repository.js";
 import type {
   AdminProductResponse,
@@ -45,6 +48,8 @@ import type {
   SearchProductResponse,
   SearchProductsQuery,
   UpdateProductInput,
+  VariantInput,
+  VariantResponse,
 } from "./schemas.js";
 import { currencyNames } from "./schemas.js";
 
@@ -72,12 +77,47 @@ function toProductResponse(
   };
 }
 
+function toVariantResponse(row: VariantRow): VariantResponse {
+  return { id: row.id, name: row.name, price: row.price, stock: row.stock };
+}
+
 async function toDetail(
   row: ProductRow,
   images: string[],
+  variants: VariantRow[],
 ): Promise<ProductDetailResponse> {
   const names = await findCategoryNames([row.categoryId]);
-  return { ...toProductResponse(row, names), images };
+  return {
+    ...toProductResponse(row, names),
+    images,
+    variants: variants.map(toVariantResponse),
+  };
+}
+
+/**
+ * A variant sold out: it tracks stock and has none left. A product with
+ * variants is sold out when every variant is.
+ */
+const variantSoldOut = (variant: { stock: number | null }) =>
+  variant.stock === 0;
+
+/**
+ * Saved variants keep their id; an id that is not one of this product's
+ * variants (another product's, or one deleted meanwhile) is refused.
+ */
+function checkVariantIds(variants: VariantInput[], savedIds: string[]): void {
+  const saved = new Set(savedIds);
+  const errors: FieldErrors = {};
+  variants.forEach((variant, index) => {
+    if (variant.id && !saved.has(variant.id)) {
+      errors[`variants.${index}`] = [
+        "Esta variante ya no existe. Recargá el producto.",
+      ];
+    }
+  });
+  if (Object.keys(errors).length > 0) {
+    invalid(errors);
+  }
 }
 
 /** The store, if the actor may manage it. */
@@ -422,9 +462,10 @@ export async function getPublicProduct(
   if (!product || store?.status !== "ACTIVE") {
     throw new ApiError(404, "NOT_FOUND", "Product was not found.");
   }
-  const [images, categoryNames] = await Promise.all([
+  const [images, categoryNames, variants] = await Promise.all([
     listProductImages(product.id),
     findCategoryNames([product.categoryId]),
+    listProductVariants(product.id),
   ]);
   const categoryName = product.categoryId
     ? categoryNames.get(product.categoryId)
@@ -437,7 +478,16 @@ export async function getPublicProduct(
     currency: product.currency,
     images:
       images.length > 0 ? images : product.imageUrl ? [product.imageUrl] : [],
-    soldOut: product.stock === 0,
+    soldOut:
+      variants.length > 0
+        ? variants.every(variantSoldOut)
+        : product.stock === 0,
+    variants: variants.map((variant) => ({
+      id: variant.id,
+      name: variant.name,
+      price: variant.price ?? product.price,
+      soldOut: variantSoldOut(variant),
+    })),
     avgRating: product.avgRating,
     reviewCount: product.reviewCount,
     category:
@@ -481,10 +531,18 @@ export async function createProduct(
     throw skuConflict();
   }
 
-  const { images, ...values } = input;
+  checkVariantIds(input.variants, []);
+
+  const { images, variants, ...values } = input;
   try {
-    const row = await insertProduct(store.id, values, images);
-    return toDetail(row, images);
+    const saved = await insertProduct(
+      store.id,
+      // With variants, each one keeps its own stock.
+      variants.length > 0 ? { ...values, stock: null } : values,
+      images,
+      variants,
+    );
+    return toDetail(saved.row, images, saved.variants);
   } catch (error) {
     // Another product took the SKU between the check and the insert.
     if (isUniqueViolation(error)) {
@@ -499,7 +557,11 @@ export async function getProduct(
   productId: string,
 ): Promise<ProductDetailResponse> {
   const product = await managedProduct(actor, productId);
-  return toDetail(product, await listProductImages(product.id));
+  const [images, variants] = await Promise.all([
+    listProductImages(product.id),
+    listProductVariants(product.id),
+  ]);
+  return toDetail(product, images, variants);
 }
 
 export async function updateProduct(
@@ -512,7 +574,10 @@ export async function updateProduct(
   if (!store) {
     throw new ApiError(404, "NOT_FOUND", "Product was not found.");
   }
-  const { images, ...values } = inStoreCurrency(input, store.currency);
+  const { images, variants, ...values } = inStoreCurrency(
+    input,
+    store.currency,
+  );
 
   checkProductRules({
     price: values.price !== undefined ? values.price : current.price,
@@ -527,20 +592,36 @@ export async function updateProduct(
   if (values.sku && (await skuTaken(current.storeId, values.sku, current.id))) {
     throw skuConflict();
   }
+  if (variants) {
+    checkVariantIds(variants, await listVariantIds(current.id));
+  }
+  // With variants, each one keeps its own stock.
+  const hasVariants =
+    variants !== undefined
+      ? variants.length > 0
+      : (await listVariantIds(current.id)).length > 0;
+  if (hasVariants) {
+    values.stock = null;
+  }
 
-  let row: ProductRow | null;
+  let saved: Awaited<ReturnType<typeof updateProductRow>>;
   try {
-    row = await updateProductRow(current.id, values, images);
+    saved = await updateProductRow(current.id, values, images, variants);
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw skuConflict();
     }
     throw error;
   }
-  if (!row) {
+  if (!saved) {
     throw new ApiError(404, "NOT_FOUND", "Product was not found.");
   }
-  return toDetail(row, images ?? (await listProductImages(row.id)));
+  const { row } = saved;
+  return toDetail(
+    row,
+    images ?? (await listProductImages(row.id)),
+    saved.variants ?? (await listProductVariants(row.id)),
+  );
 }
 
 /** Soft-deletes a product. Its images stay in storage. */

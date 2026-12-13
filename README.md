@@ -193,6 +193,16 @@ This is off until its secrets are set: with no `WHATSAPP_ACCESS_TOKEN` and `WHAT
 - **Agotado.** Public product responses (`GET /api/catalog/products/:id`, store catalog, marketplace search, suggestions, featured) carry `soldOut`: the store tracks stock and has 0. The exact count stays private. `product_search.sold_out` is kept by `refresh_product_search` (migration `0024`). The web shows an "Agotado" badge and disables "Agregar al carrito".
 - **Final price.** An order has `subtotal` (its lines), `deliveryFee`, `adjustment` (negative for a discount, positive for an extra charge) with `adjustmentNote`, and `total` (a generated column, never negative). While an order is `pending`, its store (or an admin) sets them with `PATCH /api/orders/:id/pricing` `{ deliveryFee, adjustment, adjustmentNote }`; a non-zero adjustment needs a note, and after acceptance the endpoint answers `409 ORDER_PRICE_FINAL`. On the order board, "Aceptar" (or dragging to Aceptado) opens a dialog to confirm the total before accepting. Customers see "Total por confirmar" while pending and the final total after.
 
+## Product variants
+
+Migration `0025_product_variants` (run it on Neon: `pnpm db:migrate`).
+
+- **Model.** `product_variant` holds a product's choices (sizes, colors, flavors): `name` (unique per product, ignoring case; the API checks it), optional `price` (null sells at the product's price) and optional `stock` (null: not tracked), in `position` order. A product without variants works exactly as before.
+- **Editing.** `POST /api/stores/:id/products` and `PATCH /api/products/:id` take `variants: [{ id?, name, price?, stock? }]`, which replaces the whole list. A saved variant keeps its `id` (so carts holding it stay valid); one without an id is new, and one left out is deleted. With variants, `product.stock` is set to null: each variant keeps its own. `GET /api/products/:id` returns `variants`.
+- **Public page.** `GET /api/catalog/products/:id` returns `variants: [{ id, name, price, soldOut }]` (price already resolved). A product with variants is `soldOut` only when every variant tracks stock and has none left; the search row (`product_search.sold_out`) follows the same rule, and variant names are searchable.
+- **Orders.** Order items take `variantId`; a product with variants without one answers `409 VARIANT_REQUIRED`, and a variant of another product `409 PRODUCTS_UNAVAILABLE`. The same product can appear once per variant. Lines take the variant's price and stock (`OUT_OF_STOCK` details include `variantId`), copy `variant_name`, and name the line "Producto (Variante)", so emails, WhatsApp and the board need no change. Rejecting or cancelling gives the units back to the variant.
+- **Importer.** Imports don't create variants: the owner adds them in the product editor.
+
 ## Admin views
 
 - `GET /api/products` (admin or super admin) lists the products of every store that is not deleted, with `storeName`. It takes the same parameters as a store's list, plus `storeId`.

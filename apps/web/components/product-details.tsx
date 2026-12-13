@@ -32,7 +32,11 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { avatarUrl } from "@/lib/avatar";
 import { otherCartStore, useCartStore } from "@/lib/cart";
-import { formatProductPrice, type PublicProduct } from "@/lib/products";
+import {
+  formatProductPrice,
+  type PublicProduct,
+  type PublicVariant,
+} from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { whatsappNumber } from "@/lib/whatsapp";
 
@@ -269,13 +273,17 @@ function StoreCard({ store }: { store: PublicProduct["store"] }) {
 
 function AddToCartButton({
   product,
+  variant,
   quantity,
   className,
 }: {
+  /** The product as chosen: price and sold out of the variant, if any. */
   product: PublicProduct;
+  variant: PublicVariant | null;
   quantity: number;
   className?: string;
 }) {
+  const needsChoice = product.variants.length > 0 && variant === null;
   const addItem = useCartStore((state) => state.addItem);
   const items = useCartStore((state) => state.items);
   const [notice, setNotice] = useState<string | null>(null);
@@ -291,6 +299,8 @@ function AddToCartButton({
     const added = addItem(
       {
         productId: product.id,
+        variantId: variant?.id ?? null,
+        variantName: variant?.name ?? null,
         name: product.name,
         price: product.price,
         currency: product.currency,
@@ -319,12 +329,16 @@ function AddToCartButton({
         size="lg"
         className="h-12 w-full rounded-full px-6 text-base"
         onClick={add}
-        disabled={product.soldOut || blockedBy !== null}
+        disabled={product.soldOut || needsChoice || blockedBy !== null}
       >
         <ShoppingCart aria-hidden data-icon="inline-start" />
-        {product.soldOut ? "Agotado" : "Agregar al carrito"}
+        {product.soldOut
+          ? "Agotado"
+          : needsChoice
+            ? "Elegí una opción"
+            : "Agregar al carrito"}
       </Button>
-      {product.soldOut ? null : blockedBy ? (
+      {product.soldOut || needsChoice ? null : blockedBy ? (
         <p role="status" className="text-center text-sm text-brand-ink">
           Tu carrito tiene productos de {blockedBy}. Creá ese pedido o{" "}
           <Link href="/cart" className="font-medium underline">
@@ -341,8 +355,14 @@ function AddToCartButton({
   );
 }
 
-function Price({ product }: { product: PublicProduct }) {
-  if (product.soldOut) {
+function Price({
+  product,
+  soldOut,
+}: {
+  product: PublicProduct;
+  soldOut: boolean;
+}) {
+  if (soldOut) {
     return (
       <div className="flex flex-col gap-1">
         {product.price === null ? null : (
@@ -351,7 +371,9 @@ function Price({ product }: { product: PublicProduct }) {
           </p>
         )}
         <p className="text-base font-semibold text-brand-ink">
-          Agotado: la tienda no tiene unidades por ahora.
+          {!product.soldOut
+            ? "Esta opción está agotada por ahora."
+            : "Agotado: la tienda no tiene unidades por ahora."}
         </p>
       </div>
     );
@@ -367,8 +389,83 @@ function Price({ product }: { product: PublicProduct }) {
   );
 }
 
+/** The product's choices (sizes, colors, flavors): the buyer picks one. */
+function VariantPicker({
+  product,
+  value,
+  onChange,
+}: {
+  product: PublicProduct;
+  value: string | null;
+  onChange: (variantId: string) => void;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-sm font-medium text-brand-ink">
+        Elegí una opción
+      </legend>
+      <div className="flex flex-wrap gap-2">
+        {product.variants.map((variant) => {
+          const selected = variant.id === value;
+          const ownPrice =
+            variant.price !== null && variant.price !== product.price
+              ? formatProductPrice(variant.price, product.currency)
+              : null;
+          return (
+            <button
+              key={variant.id}
+              type="button"
+              aria-pressed={selected}
+              disabled={variant.soldOut}
+              onClick={() => onChange(variant.id)}
+              className={cn(
+                "flex min-h-10 flex-col items-start rounded-2xl border px-4 py-2 text-left text-sm transition-colors focus-visible:ring-3 focus-visible:ring-brand/30 focus-visible:outline-none",
+                selected
+                  ? "border-brand bg-brand text-white"
+                  : "border-brand-line bg-white text-brand-ink hover:border-brand",
+                variant.soldOut &&
+                  "cursor-not-allowed border-dashed bg-brand-cream/40 text-muted-foreground hover:border-brand-line",
+              )}
+            >
+              <span
+                className={cn("font-medium", variant.soldOut && "line-through")}
+              >
+                {variant.name}
+              </span>
+              {variant.soldOut ? (
+                <span className="text-xs">Agotado</span>
+              ) : ownPrice ? (
+                <span
+                  className={cn(
+                    "text-xs tabular-nums",
+                    selected ? "text-white/80" : "text-muted-foreground",
+                  )}
+                >
+                  {ownPrice}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
 /** A product's public page: gallery, name, price, description and ordering. */
-export function ProductDetails({ product }: { product: PublicProduct }) {
+export function ProductDetails({ product: base }: { product: PublicProduct }) {
+  const [variantId, setVariantId] = useState<string | null>(null);
+  const variant = base.variants.find((entry) => entry.id === variantId) ?? null;
+  // The product as chosen: a variant's name, price and stock replace the
+  // product's in the price, the totals and the order message.
+  const product: PublicProduct = variant
+    ? {
+        ...base,
+        name: `${base.name} (${variant.name})`,
+        price: variant.price ?? base.price,
+      }
+    : base;
+  const soldOut = base.soldOut || (variant?.soldOut ?? false);
   // The link to this page goes in the order message, once the browser knows it.
   const [pageUrl, setPageUrl] = useState("");
   useEffect(() => {
@@ -376,6 +473,7 @@ export function ProductDetails({ product }: { product: PublicProduct }) {
   }, []);
   const [quantity, setQuantity] = useState(1);
   const order = orderLink(product, quantity, pageUrl);
+  const needsChoice = base.variants.length > 0 && variant === null;
   const total =
     product.price === null
       ? null
@@ -410,7 +508,7 @@ export function ProductDetails({ product }: { product: PublicProduct }) {
           ) : null}
           <BreadcrumbSeparator />
           <BreadcrumbItem className="min-w-0">
-            <BreadcrumbPage className="truncate">{product.name}</BreadcrumbPage>
+            <BreadcrumbPage className="truncate">{base.name}</BreadcrumbPage>
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>
@@ -431,7 +529,7 @@ export function ProductDetails({ product }: { product: PublicProduct }) {
               </Badge>
             ) : null}
             <h1 className="font-serif text-3xl leading-tight text-brand-ink text-balance sm:text-4xl">
-              {product.name}
+              {base.name}
             </h1>
             <Link
               href={storeHref}
@@ -441,14 +539,22 @@ export function ProductDetails({ product }: { product: PublicProduct }) {
               {product.store.name}
             </Link>
             <StarRating value={product.avgRating} count={product.reviewCount} />
-            <Price product={product} />
+            <Price product={product} soldOut={soldOut} />
           </header>
+
+          {base.variants.length > 0 && !base.soldOut ? (
+            <VariantPicker
+              product={base}
+              value={variantId}
+              onChange={setVariantId}
+            />
+          ) : null}
 
           <div className="hidden flex-col gap-3 md:flex">
             <div
               className={cn(
                 "flex items-center justify-between gap-4",
-                product.soldOut && "hidden",
+                (soldOut || needsChoice) && "hidden",
               )}
             >
               <QuantityStepper value={quantity} onChange={setQuantity} />
@@ -461,7 +567,11 @@ export function ProductDetails({ product }: { product: PublicProduct }) {
                 </p>
               ) : null}
             </div>
-            <AddToCartButton product={product} quantity={quantity} />
+            <AddToCartButton
+              product={{ ...product, soldOut }}
+              variant={variant}
+              quantity={quantity}
+            />
             <OrderButton order={order} className="w-full" />
             <Link
               href={storeHref}
@@ -509,15 +619,20 @@ export function ProductDetails({ product }: { product: PublicProduct }) {
               {product.name}
             </span>
             <span className="shrink-0 font-semibold text-brand tabular-nums">
-              {product.soldOut ? "Agotado" : (total ?? "Consultar precio")}
+              {soldOut
+                ? "Agotado"
+                : needsChoice
+                  ? "Elegí una opción"
+                  : (total ?? "Consultar precio")}
             </span>
           </div>
           <div className="flex items-center gap-3">
-            {product.soldOut ? null : (
+            {soldOut || needsChoice ? null : (
               <QuantityStepper value={quantity} onChange={setQuantity} />
             )}
             <AddToCartButton
-              product={product}
+              product={{ ...product, soldOut }}
+              variant={variant}
               quantity={quantity}
               className="min-w-0 flex-1"
             />
