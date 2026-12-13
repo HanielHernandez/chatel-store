@@ -183,6 +183,13 @@
       "when": 1797190806164,
       "tag": "0025_product_variants",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797203368815,
+      "tag": "0026_subscription_plans",
+      "breakpoints": true
     }
   ]
 }

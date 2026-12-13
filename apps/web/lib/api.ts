@@ -51,8 +51,17 @@ function readErrorMessage(payload: unknown): string {
     return "No se pudo completar la solicitud.";
   }
 
-  const error = (payload as { error?: { code?: unknown } }).error;
+  const error = (payload as { error?: { code?: unknown; message?: unknown } })
+    .error;
   const code = error && typeof error.code === "string" ? error.code : "";
+
+  // These messages are written for the user in Spanish by the API.
+  if (
+    (code === "PLAN_LIMIT_REACHED" || code === "INVITE_USED") &&
+    typeof error?.message === "string"
+  ) {
+    return error.message;
+  }
 
   if (code === "UNAUTHORIZED") {
     return "Tenés que iniciar sesión.";

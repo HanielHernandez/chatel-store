@@ -10,6 +10,7 @@ import {
   searchStoreProducts,
   suggestProducts,
 } from "../../services/search/products.js";
+import { checkProductLimit, checkProductListsLimit } from "../plans/service.js";
 import {
   findCategoryNames,
   findStoreCategory,
@@ -532,6 +533,12 @@ export async function createProduct(
   }
 
   checkVariantIds(input.variants, []);
+  await checkProductListsLimit(
+    store.ownerUserId,
+    { images: input.images.length, variants: input.variants.length },
+    { images: 0, variants: 0 },
+  );
+  await checkProductLimit(store.id, store.ownerUserId, 1);
 
   const { images, variants, ...values } = input;
   try {
@@ -592,14 +599,23 @@ export async function updateProduct(
   if (values.sku && (await skuTaken(current.storeId, values.sku, current.id))) {
     throw skuConflict();
   }
+  const savedVariantIds = await listVariantIds(current.id);
   if (variants) {
-    checkVariantIds(variants, await listVariantIds(current.id));
+    checkVariantIds(variants, savedVariantIds);
+  }
+  if (images || variants) {
+    await checkProductListsLimit(
+      store.ownerUserId,
+      { images: images?.length, variants: variants?.length },
+      {
+        images: images ? (await listProductImages(current.id)).length : 0,
+        variants: savedVariantIds.length,
+      },
+    );
   }
   // With variants, each one keeps its own stock.
   const hasVariants =
-    variants !== undefined
-      ? variants.length > 0
-      : (await listVariantIds(current.id)).length > 0;
+    variants !== undefined ? variants.length > 0 : savedVariantIds.length > 0;
   if (hasVariants) {
     values.stock = null;
   }

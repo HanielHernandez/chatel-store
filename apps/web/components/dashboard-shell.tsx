@@ -3,10 +3,12 @@
 import {
   ArrowLeft,
   CircleUser,
+  Gauge,
   ImageIcon,
   LayoutDashboard,
   LogOut,
   type LucideIcon,
+  MailPlus,
   Menu,
   Package,
   ShoppingBag,
@@ -57,6 +59,11 @@ const adminItems: NavItem[] = [
     icon: Store,
     activePaths: ["/dashboard/stores", "/stores/new"],
   },
+  {
+    href: "/dashboard/invitations",
+    label: "Invitaciones",
+    icon: MailPlus,
+  },
   { href: "/dashboard/products", label: "Productos", icon: Package },
   { href: "/dashboard/banners", label: "Banners", icon: ImageIcon },
   { href: "/dashboard/users", label: "Usuarios", icon: Users },
@@ -78,6 +85,7 @@ const ownerItems: NavItem[] = [
     label: "Categorías",
     icon: Tags,
   },
+  { href: "/dashboard/usage", label: "Uso del plan", icon: Gauge },
   { href: "/dashboard/profile", label: "Mi perfil", icon: CircleUser },
 ];
 
@@ -88,6 +96,7 @@ const customerItems: NavItem[] = [
 const adminOnlyPaths = [
   "/dashboard/stores",
   "/dashboard/banners",
+  "/dashboard/invitations",
   "/dashboard/users",
   "/stores/new",
 ];
@@ -97,6 +106,7 @@ const ownerProductPaths = [
   "/dashboard/products/new",
   "/dashboard/products/import",
   "/dashboard/products/categories",
+  "/dashboard/usage",
 ];
 
 const superAdminPath = "/dashboard/users";

@@ -7,6 +7,8 @@ export const inviteLifetimeMs = 24 * 60 * 60 * 1000;
 type InvitePayload = {
   email: string;
   exp: number;
+  /** The owner_invitation row; links sent before it existed have none. */
+  inv?: string;
 };
 
 function sign(payload: string): string {
@@ -28,12 +30,14 @@ function signaturesMatch(left: string, right: string): boolean {
 export function createOwnerInviteToken(
   email: string,
   now = Date.now(),
+  invitationId?: string,
 ): { token: string; expiresAt: string } {
   const exp = now + inviteLifetimeMs;
   const payload = Buffer.from(
     JSON.stringify({
       email: email.trim().toLowerCase(),
       exp,
+      ...(invitationId && { inv: invitationId }),
     } satisfies InvitePayload),
   ).toString("base64url");
 
@@ -46,7 +50,7 @@ export function createOwnerInviteToken(
 export function readOwnerInviteToken(
   token: string,
   now = Date.now(),
-): { email: string; expiresAt: string } {
+): { email: string; expiresAt: string; invitationId: string | null } {
   const separator = token.lastIndexOf(".");
   const payload = separator === -1 ? "" : token.slice(0, separator);
   const signature = separator === -1 ? "" : token.slice(separator + 1);
@@ -75,7 +79,8 @@ export function readOwnerInviteToken(
   if (
     typeof parsed.email !== "string" ||
     !parsed.email.includes("@") ||
-    typeof parsed.exp !== "number"
+    typeof parsed.exp !== "number" ||
+    (parsed.inv !== undefined && typeof parsed.inv !== "string")
   ) {
     throw new ApiError(
       400,
@@ -95,5 +100,6 @@ export function readOwnerInviteToken(
   return {
     email: parsed.email,
     expiresAt: new Date(parsed.exp).toISOString(),
+    invitationId: parsed.inv ?? null,
   };
 }

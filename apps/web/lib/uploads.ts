@@ -2,10 +2,21 @@ import { apiRequest } from "@/lib/api";
 
 export type StoreImageKind = "logo" | "cover" | "product" | "avatar";
 
-export function uploadStoreImage(kind: StoreImageKind, file: File) {
+/**
+ * Uploads an image. A product photo names its store, whose plan storage
+ * it counts against.
+ */
+export function uploadStoreImage(
+  kind: StoreImageKind,
+  file: File,
+  storeId?: string,
+) {
   const body = new FormData();
   body.set("kind", kind);
   body.set("file", file);
+  if (storeId) {
+    body.set("storeId", storeId);
+  }
 
   return apiRequest<{ url: string }>("/api/uploads", {
     method: "POST",

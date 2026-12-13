@@ -1,8 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { isBusinessOwnerRole } from "../../auth/roles.js";
 import type { AuthUser } from "../../auth/session.js";
 import { ApiError } from "../../http/errors.js";
 import { putPublicImage } from "../../services/file-storage/s3.js";
-import { canCreateStore } from "../stores/access.js";
+import { listOwnerStoreIds, recordStoreUpload } from "../plans/repository.js";
+import { checkStorageLimit } from "../plans/service.js";
+import { canCreateStore, canManageStore } from "../stores/access.js";
+import { findActiveStore } from "../stores/repository.js";
 import {
   type ImageKind,
   imageObjectKey,
@@ -10,10 +14,36 @@ import {
   maxImageBytes,
 } from "./images.js";
 
+/**
+ * The store a product photo counts against: the one named, which the actor
+ * must manage, or else an owner's only store. Null when there is none to
+ * tell (an admin who named no store): the photo is not counted.
+ */
+async function photoStore(
+  actor: AuthUser,
+  storeId: string | undefined,
+): Promise<{ id: string; ownerUserId: string } | null> {
+  if (storeId) {
+    const store = await findActiveStore(storeId);
+    if (!store || !canManageStore(actor, store.ownerUserId)) {
+      throw new ApiError(404, "NOT_FOUND", "Store was not found.");
+    }
+    return { id: store.id, ownerUserId: store.ownerUserId };
+  }
+  if (isBusinessOwnerRole(actor.role)) {
+    const [first] = await listOwnerStoreIds(actor.id);
+    if (first) {
+      return { id: first, ownerUserId: actor.id };
+    }
+  }
+  return null;
+}
+
 export async function uploadStoreImage(
   actor: AuthUser,
   kind: ImageKind,
   file: File,
+  storeId?: string,
 ): Promise<{ url: string }> {
   // Any signed-in user can set a profile picture; store images need a store role.
   if (kind !== "avatar" && !canCreateStore(actor)) {
@@ -39,11 +69,28 @@ export async function uploadStoreImage(
     );
   }
 
+  // Product photos count against the store's plan storage.
+  const store = kind === "product" ? await photoStore(actor, storeId) : null;
+  if (store) {
+    await checkStorageLimit(store.id, store.ownerUserId, bytes.length);
+  }
+
+  const key = imageObjectKey(kind, image.extension, randomUUID());
   const stored = await putPublicImage({
-    key: imageObjectKey(kind, image.extension, randomUUID()),
+    key,
     body: bytes,
     contentType: image.contentType,
   });
+
+  if (store) {
+    await recordStoreUpload({
+      key,
+      url: stored.url,
+      storeId: store.id,
+      bytes: bytes.length,
+      uploadedByUserId: actor.id,
+    });
+  }
 
   return stored;
 }

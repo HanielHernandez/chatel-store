@@ -6,6 +6,7 @@ import {
   importImageStorage,
   importStorageFor,
 } from "../../services/file-storage/private.js";
+import { checkImportLimit } from "../plans/service.js";
 import {
   categoryKey,
   listStoreCategories,
@@ -148,6 +149,8 @@ async function authorizeUpload(actor: AuthUser, storeId: string) {
       "You cannot import products into this store.",
     );
   }
+
+  await checkImportLimit(store.id, store.ownerUserId);
 
   const since = new Date(Date.now() - limitWindowMs);
   if ((await countJobsSince(actor.id, since)) >= dailyImportLimit) {

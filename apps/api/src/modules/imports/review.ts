@@ -9,6 +9,7 @@ import {
   importJobs,
 } from "../../db/schema/imports.js";
 import { ApiError } from "../../http/errors.js";
+import { checkProductLimit } from "../plans/service.js";
 import {
   categoryKey,
   findOrCreateCategories,
@@ -398,6 +399,13 @@ export async function confirmImport(
           { items: conflicts },
         );
       }
+
+      // Updates are always allowed; new products must fit the plan.
+      await checkProductLimit(
+        job.storeId,
+        store.ownerUserId,
+        writes.filter((write) => write.targetId === null).length,
+      );
 
       const { ids: categoryIds, created: categoriesCreated } =
         await findOrCreateCategories(

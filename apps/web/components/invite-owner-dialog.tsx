@@ -1,6 +1,7 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
+import { FilterSelect } from "@/components/dashboard/filters";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,24 +14,67 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { inviteOwner } from "@/lib/owner-invites";
+import { formatMoney, listPlans, type Plan } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
-export function InviteOwnerDialog() {
+function planLabel(plan: Plan): string {
+  const price =
+    plan.discountPrice !== null
+      ? `${formatMoney(plan.discountPrice, plan.currency)}/mes (precio de lanzamiento, normal ${formatMoney(plan.price, plan.currency)})`
+      : `${formatMoney(plan.price, plan.currency)}/mes`;
+  return `${plan.name} · ${price}`;
+}
+
+/**
+ * Invites a store owner by email. Plans are paid by bank transfer for now,
+ * so the admin picks the plan paid for and writes the receipt number.
+ */
+export function InviteOwnerDialog({
+  onInvited,
+}: {
+  /** Called after an invitation is sent, to refresh a list. */
+  onInvited?: () => void;
+} = {}) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
+  const [plans, setPlans] = useState<Plan[] | null>(null);
+  const [planId, setPlanId] = useState("");
+  const [paymentReference, setPaymentReference] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!open || plans) {
+      return;
+    }
+    listPlans()
+      .then((items) => {
+        setPlans(items);
+        setPlanId((current) => current || (items[0]?.id ?? ""));
+      })
+      .catch(() => setError("No se pudieron cargar los planes."));
+  }, [open, plans]);
+
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!planId) {
+      setError("Elegí un plan.");
+      return;
+    }
     setError(null);
     setPending(true);
 
     try {
-      const result = await inviteOwner(email.trim());
+      const result = await inviteOwner({
+        email: email.trim(),
+        planId,
+        paymentReference: paymentReference.trim(),
+      });
       setSentTo(result.email);
       setEmail("");
+      setPaymentReference("");
+      onInvited?.();
     } catch (caught) {
       setError(
         caught instanceof Error
@@ -61,7 +105,8 @@ export function InviteOwnerDialog() {
           <DialogTitle>Invitar dueño</DialogTitle>
           <DialogDescription>
             Enviamos un enlace para crear la cuenta y la tienda. Vence en 24
-            horas.
+            horas. Elegí el plan que pagó por transferencia y anotá el
+            comprobante.
           </DialogDescription>
         </DialogHeader>
         {sentTo ? (
@@ -82,6 +127,37 @@ export function InviteOwnerDialog() {
                 className="h-12 rounded-xl bg-brand-cream"
               />
             </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="invite-plan">Plan</Label>
+              {plans && plans.length > 0 ? (
+                <FilterSelect
+                  label="Plan"
+                  value={planId}
+                  options={plans.map((plan) => ({
+                    value: plan.id,
+                    label: planLabel(plan),
+                  }))}
+                  onChange={setPlanId}
+                  className="h-12 rounded-xl bg-brand-cream sm:w-full"
+                />
+              ) : (
+                <p id="invite-plan" className="text-sm text-muted-foreground">
+                  {plans ? "No hay planes disponibles." : "Cargando planes…"}
+                </p>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="invite-receipt">ID del comprobante de pago</Label>
+              <Input
+                id="invite-receipt"
+                required
+                maxLength={100}
+                placeholder="Ej.: número de la transferencia"
+                value={paymentReference}
+                onChange={(event) => setPaymentReference(event.target.value)}
+                className="h-12 rounded-xl bg-brand-cream"
+              />
+            </div>
             {error ? (
               <p role="alert" className="text-sm text-destructive">
                 {error}
@@ -89,7 +165,7 @@ export function InviteOwnerDialog() {
             ) : null}
             <Button
               type="submit"
-              disabled={pending}
+              disabled={pending || !planId}
               className="h-12 rounded-full px-6"
             >
               {pending ? "Enviando…" : "Invitar"}

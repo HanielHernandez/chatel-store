@@ -1,10 +1,27 @@
+import { randomUUID } from "node:crypto";
 import { auth } from "../../auth/auth.js";
 import { isAdminRole, ROLES } from "../../auth/roles.js";
 import type { AuthUser } from "../../auth/session.js";
 import { env } from "../../config/env.js";
 import { ApiError } from "../../http/errors.js";
+import type { Page } from "../../http/list-query.js";
 import { sendOwnerInviteEmail } from "../../services/email/owner-invite.js";
+import { findDefaultPlan, findPlan } from "../plans/repository.js";
+import { currentPrice } from "../plans/service.js";
 import { findUserByEmail } from "../stores/repository.js";
+import {
+  acceptInvitation,
+  deleteInvitation,
+  findInvitation,
+  type InvitationListRow,
+  insertInvitation,
+  listInvitations,
+} from "./repository.js";
+import type {
+  CreateOwnerInviteInput,
+  ListOwnerInvitesQuery,
+  OwnerInvitationResponse,
+} from "./schemas.js";
 import { createOwnerInviteToken, readOwnerInviteToken } from "./token.js";
 
 function accountName(email: string): string {
@@ -12,31 +29,123 @@ function accountName(email: string): string {
   return name && name.length > 0 ? name : "Dueño";
 }
 
+function requireAdmin(actor: AuthUser, message: string): void {
+  if (!isAdminRole(actor.role)) {
+    throw new ApiError(403, "FORBIDDEN", message);
+  }
+}
+
+/**
+ * Invites a future owner by email, with the plan they paid for by bank
+ * transfer and the transfer's receipt number. The invitation is saved, so
+ * admins can see it, and its price is the plan's price today.
+ */
 export async function inviteOwner(
   actor: AuthUser,
-  email: string,
-): Promise<{ email: string; expiresAt: string }> {
-  if (!isAdminRole(actor.role)) {
-    throw new ApiError(403, "FORBIDDEN", "You cannot invite an owner.");
-  }
+  input: CreateOwnerInviteInput,
+): Promise<{ id: string; email: string; expiresAt: string }> {
+  requireAdmin(actor, "You cannot invite an owner.");
 
-  const normalized = email.trim().toLowerCase();
+  const normalized = input.email.trim().toLowerCase();
   if (await findUserByEmail(normalized)) {
     throw new ApiError(409, "CONFLICT", "Ya existe una cuenta con ese correo.");
   }
 
-  const invite = createOwnerInviteToken(normalized);
-  const link = `${env.WEB_ORIGIN}/onboarding?token=${encodeURIComponent(invite.token)}`;
-  await sendOwnerInviteEmail({ to: normalized, link });
+  const plan = await findPlan(input.planId);
+  if (!plan?.active) {
+    throw new ApiError(400, "VALIDATION_ERROR", "Elegí un plan válido.", {
+      formErrors: [],
+      fieldErrors: { planId: ["Elegí un plan válido."] },
+    });
+  }
 
-  return { email: normalized, expiresAt: invite.expiresAt };
+  const id = randomUUID();
+  const invite = createOwnerInviteToken(normalized, Date.now(), id);
+  await insertInvitation({
+    id,
+    email: normalized,
+    planId: plan.id,
+    price: currentPrice(plan),
+    currency: plan.currency,
+    paymentReference: input.paymentReference.trim(),
+    invitedByUserId: actor.id,
+    expiresAt: new Date(invite.expiresAt),
+  });
+
+  const link = `${env.WEB_ORIGIN}/onboarding?token=${encodeURIComponent(invite.token)}`;
+  try {
+    await sendOwnerInviteEmail({ to: normalized, link });
+  } catch (error) {
+    // Not sent: don't list it as pending.
+    await deleteInvitation(id).catch(() => undefined);
+    throw error;
+  }
+
+  return { id, email: normalized, expiresAt: invite.expiresAt };
 }
 
-export function previewOwnerInvite(token: string): {
+function toInvitationResponse(row: InvitationListRow): OwnerInvitationResponse {
+  return {
+    id: row.id,
+    email: row.email,
+    plan: { id: row.planId, name: row.planName },
+    price: row.price,
+    currency: row.currency,
+    paymentReference: row.paymentReference,
+    status:
+      row.status === "PENDING" && row.expiresAt.getTime() <= Date.now()
+        ? "EXPIRED"
+        : row.status,
+    invitedBy: row.invitedByEmail,
+    expiresAt: row.expiresAt.toISOString(),
+    acceptedAt: row.acceptedAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+/** Every owner invitation, newest first; admins only. */
+export async function listOwnerInvites(
+  actor: AuthUser,
+  query: ListOwnerInvitesQuery,
+): Promise<Page<OwnerInvitationResponse>> {
+  requireAdmin(actor, "You cannot list owner invitations.");
+  const { items, total } = await listInvitations(query);
+  return {
+    items: items.map(toInvitationResponse),
+    page: query.page,
+    pageSize: query.pageSize,
+    total,
+  };
+}
+
+export async function previewOwnerInvite(token: string): Promise<{
   email: string;
   expiresAt: string;
-} {
-  return readOwnerInviteToken(token);
+}> {
+  const invite = readOwnerInviteToken(token);
+  await requireUnusedInvitation(invite.invitationId);
+  return { email: invite.email, expiresAt: invite.expiresAt };
+}
+
+async function requireUnusedInvitation(id: string | null): Promise<void> {
+  if (!id) {
+    return;
+  }
+  const invitation = await findInvitation(id);
+  if (!invitation) {
+    throw new ApiError(
+      400,
+      "INVITE_INVALID",
+      "El enlace de invitación no es válido.",
+    );
+  }
+  if (invitation.status === "ACCEPTED") {
+    throw new ApiError(
+      409,
+      "INVITE_USED",
+      "Esta invitación ya se usó. Iniciá sesión con tu correo.",
+    );
+  }
 }
 
 export async function acceptOwnerInvite(input: {
@@ -47,7 +156,9 @@ export async function acceptOwnerInvite(input: {
   if (await findUserByEmail(invite.email)) {
     throw new ApiError(409, "CONFLICT", "Ya existe una cuenta con ese correo.");
   }
+  await requireUnusedInvitation(invite.invitationId);
 
+  let userId: string;
   try {
     const created = await auth.api.createUser({
       body: {
@@ -61,8 +172,7 @@ export async function acceptOwnerInvite(input: {
     await context.internalAdapter.updateUser(created.user.id, {
       emailVerified: true,
     });
-
-    return { id: created.user.id, email: invite.email };
+    userId = created.user.id;
   } catch (error) {
     if (await findUserByEmail(invite.email)) {
       throw new ApiError(
@@ -73,4 +183,20 @@ export async function acceptOwnerInvite(input: {
     }
     throw error;
   }
+
+  // A link from before invitations were saved: the default plan today.
+  const fallback = invite.invitationId ? null : await findDefaultPlan();
+  await acceptInvitation({
+    invitationId: invite.invitationId,
+    userId,
+    fallback: fallback
+      ? {
+          planId: fallback.id,
+          price: currentPrice(fallback),
+          currency: fallback.currency,
+        }
+      : null,
+  });
+
+  return { id: userId, email: invite.email };
 }

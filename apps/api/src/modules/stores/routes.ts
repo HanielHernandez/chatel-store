@@ -3,6 +3,7 @@ import { authenticate, optionalUser } from "../../auth/session.js";
 import { idParamSchema } from "../../http/list-query.js";
 import { ok } from "../../http/respond.js";
 import { validate } from "../../http/validate.js";
+import { getStoreUsage } from "../plans/service.js";
 import { createProductCategorySchema } from "../product-categories/schemas.js";
 import {
   createProductCategory,
@@ -96,6 +97,16 @@ storeRoutes.get(
         c.req.valid("query"),
       ),
     );
+  },
+);
+
+// The store's plan, its limits and how much of them it uses.
+storeRoutes.get(
+  "/:id/plan-usage",
+  authenticate,
+  validate("param", idParamSchema),
+  async (c) => {
+    return ok(c, await getStoreUsage(c.get("actor"), c.req.valid("param").id));
   },
 );
 
