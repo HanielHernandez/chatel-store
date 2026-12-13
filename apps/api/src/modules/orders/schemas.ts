@@ -175,6 +175,8 @@ export type OrderResponse = {
     slug: string;
     logoUrl: string | null;
     phone: string | null;
+    /** The store's WhatsApp number as the owner typed it. */
+    whatsapp: string | null;
     email: string;
     address: string | null;
   };

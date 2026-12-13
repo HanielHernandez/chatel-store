@@ -316,7 +316,8 @@ Done:
 
 - Store publishing and suspension (migration `0022_store_status_reason`, see the README): only `ACTIVE` stores are public, and an owner publishes their own draft from the dashboard, and only admins suspend or reactivate, from `/dashboard/stores`. New public queries over stores or their products must filter by `status = 'ACTIVE'`; search does it in `refresh_product_search`.
 
-- WhatsApp order notifications (see the README): placing an order sends the store an approved WhatsApp template through the Cloud API in the same request, after the order commits, via `ctx.waitUntil` on Workers, with a timeout. A WhatsApp failure never fails or delays the order. The recipients (owner email, store WhatsApp) are read in the order's transaction, so the notification needs no database after the response.
+- New order notices (see the README): the store owner gets a Resend email, and the buyer gets an "Enviar pedido por WhatsApp" `wa.me` link with the order prefilled (after placing it and on a pending order's page). The Cloud API notice below stays in the code but is dormant until its secrets are set.
+- WhatsApp order notifications (see the README): when configured, placing an order sends the store an approved WhatsApp template through the Cloud API in the same request, after the order commits, via `ctx.waitUntil` on Workers, with a timeout. A WhatsApp failure never fails or delays the order. The recipients (owner email, store WhatsApp) are read in the order's transaction, so the notification needs no database after the response.
 
 - Stock and final price (migration `0024`, see the README): orders take stock under row locks and give it back when rejected or cancelled; public product responses carry `soldOut`; a pending order's store sets a delivery fee and an adjustment (`PATCH /api/orders/:id/pricing`) and the board confirms the total before accepting.
 

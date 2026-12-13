@@ -35,6 +35,7 @@ export type Order = {
     slug: string;
     logoUrl: string | null;
     phone: string | null;
+    whatsapp: string | null;
     email: string;
     address: string | null;
   };

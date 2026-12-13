@@ -97,6 +97,11 @@ export function templateParameters(order: NewOrderWhatsApp) {
   ];
 }
 
+/** Whether the Cloud API secrets are set, so a notice can be sent at all. */
+export function isWhatsAppCloudConfigured(): boolean {
+  return Boolean(env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID);
+}
+
 export async function sendNewOrderWhatsApp(
   order: NewOrderWhatsApp,
 ): Promise<WhatsAppResult> {

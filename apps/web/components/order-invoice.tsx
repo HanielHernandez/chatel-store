@@ -10,6 +10,7 @@ import {
   ReviewProductButton,
   StoreLogo,
 } from "@/components/order-parts";
+import { OrderWhatsAppButton } from "@/components/order-whatsapp-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiRequestError } from "@/lib/api";
@@ -20,7 +21,7 @@ import {
   orderStatusLabels,
 } from "@/lib/orders";
 import { formatProductPrice } from "@/lib/products";
-import { myOrdersPath } from "@/lib/roles";
+import { isCustomerOnly, myOrdersPath } from "@/lib/roles";
 import { useSessionStore } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -256,6 +257,7 @@ function Invoice({ order }: { order: Order }) {
 export function OrderInvoice({ orderId }: { orderId: string }) {
   const status = useSessionStore((state) => state.status);
   const loadSession = useSessionStore((state) => state.loadSession);
+  const role = useSessionStore((state) => state.user?.role);
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -294,7 +296,7 @@ export function OrderInvoice({ orderId }: { orderId: string }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3 print:hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <Link
           href={myOrdersPath}
           className={buttonVariants({
@@ -305,6 +307,9 @@ export function OrderInvoice({ orderId }: { orderId: string }) {
           <ArrowLeft aria-hidden data-icon="inline-start" />
           Mis pedidos
         </Link>
+        {order && order.status === "pending" && isCustomerOnly(role) ? (
+          <OrderWhatsAppButton order={order} className="ml-auto h-9 px-4" />
+        ) : null}
         {order ? (
           <Button
             type="button"
