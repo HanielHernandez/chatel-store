@@ -10,6 +10,7 @@ import {
   inArray,
   isNull,
   or,
+  sql,
 } from "drizzle-orm";
 import { isAdminRole } from "../../auth/roles.js";
 import type { AuthUser } from "../../auth/session.js";
@@ -36,6 +37,7 @@ import type {
   ListAllOrdersQuery,
   ListOrdersQuery,
   OrderResponse,
+  UpdateOrderPricingInput,
   UpdateOrderStatusInput,
 } from "./schemas.js";
 
@@ -124,6 +126,10 @@ async function toResponses(
       status: row.status,
       currency: row.currency,
       subtotal: row.subtotal,
+      deliveryFee: row.deliveryFee,
+      adjustment: row.adjustment,
+      adjustmentNote: row.adjustmentNote,
+      total: row.total,
       fulfillment: row.fulfillment,
       deliveryAddress: row.deliveryAddress,
       contactName: row.contactName,
@@ -243,6 +249,34 @@ const runDetached: RunInBackground = (work) => {
   void work.catch(() => undefined);
 };
 
+/**
+ * Adds `change` units to each product's stock (negative takes them away).
+ * Products whose store stopped tracking stock (null) are left alone. Callers
+ * hold the product rows' locks or checked the stock in the same transaction.
+ */
+async function adjustStock(
+  executor: Executor,
+  changes: { productId: string | null; change: number }[],
+): Promise<void> {
+  const moves = changes.filter(
+    (move): move is { productId: string; change: number } =>
+      move.productId !== null && move.change !== 0,
+  );
+  if (moves.length === 0) {
+    return;
+  }
+  // Raw SQL so stock moves don't touch updated_at: only owner edits do.
+  await executor.execute(sql`
+    update product p
+    set stock = greatest(p.stock + m.change, 0)
+    from unnest(
+      ${`{${moves.map((move) => move.productId).join(",")}}`}::text[],
+      ${`{${moves.map((move) => move.change).join(",")}}`}::int[]
+    ) as m(id, change)
+    where p.id = m.id and p.stock is not null
+  `);
+}
+
 export type PlacedOrder = { order: OrderResponse; created: boolean };
 
 /**
@@ -314,7 +348,11 @@ export async function placeOrder(
             eq(products.status, "ACTIVE"),
             isNull(products.deletedAt),
           ),
-        );
+        )
+        // Locks the rows until the order commits, so two orders can't both
+        // take the last units. Always in id order, so they never deadlock.
+        .orderBy(asc(products.id))
+        .for("update");
       const byId = new Map(found.map((product) => [product.id, product]));
 
       const unavailable = ids.filter((id) => {
@@ -342,7 +380,9 @@ export async function placeOrder(
         throw new ApiError(
           409,
           "OUT_OF_STOCK",
-          "La tienda no tiene suficientes unidades de algunos productos.",
+          short.every((item) => !byId.get(item.productId)?.stock)
+            ? "Algunos productos están agotados."
+            : "La tienda no tiene suficientes unidades de algunos productos.",
           {
             items: short.map((item) => ({
               productId: item.productId,
@@ -371,6 +411,7 @@ export async function placeOrder(
           imageUrl: product.imageUrl,
           unitPrice: product.price,
           quantity: item.quantity,
+          reservedQuantity: product.stock === null ? 0 : item.quantity,
           lineTotal: fromCents(lineCents),
         };
       });
@@ -397,6 +438,13 @@ export async function placeOrder(
         throw new Error("The order was not saved.");
       }
       await tx.insert(orderItems).values(lines);
+      await adjustStock(
+        tx,
+        lines.map((line) => ({
+          productId: line.productId,
+          change: -line.reservedQuantity,
+        })),
+      );
 
       return {
         order: await toResponse(tx, row),
@@ -588,6 +636,45 @@ async function viewerOf(
   return customer || store ? { customer, store } : null;
 }
 
+/**
+ * Gives back the units an order took from stock, once: its lines are reset
+ * to 0 so a second release gives nothing. Products are locked in id order,
+ * like placing an order does.
+ */
+async function releaseStock(executor: Executor, orderId: string) {
+  const lines = await executor
+    .select({
+      productId: orderItems.productId,
+      reserved: orderItems.reservedQuantity,
+    })
+    .from(orderItems)
+    .where(eq(orderItems.orderId, orderId));
+  const ids = [
+    ...new Set(
+      lines
+        .filter((line) => line.reserved > 0 && line.productId !== null)
+        .map((line) => line.productId as string),
+    ),
+  ];
+  if (ids.length === 0) {
+    return;
+  }
+  await executor
+    .select({ id: products.id })
+    .from(products)
+    .where(inArray(products.id, ids))
+    .orderBy(asc(products.id))
+    .for("update");
+  await adjustStock(
+    executor,
+    lines.map((line) => ({ productId: line.productId, change: line.reserved })),
+  );
+  await executor
+    .update(orderItems)
+    .set({ reservedQuantity: 0 })
+    .where(eq(orderItems.orderId, orderId));
+}
+
 const notFound = () => new ApiError(404, "NOT_FOUND", "Order was not found.");
 
 /** One order, for its customer, its store's owner, or an admin. */
@@ -644,6 +731,10 @@ export async function updateOrderStatus(
       );
     }
 
+    if (input.status === "rejected" || input.status === "cancelled") {
+      await releaseStock(tx, row.id);
+    }
+
     const [saved] = await tx
       .update(orders)
       .set({
@@ -652,6 +743,76 @@ export async function updateOrderStatus(
           ...historyOf(row),
           { status: input.status, at: new Date().toISOString() },
         ],
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, row.id))
+      .returning();
+    if (!saved) {
+      throw notFound();
+    }
+    return toResponse(tx, saved);
+  });
+}
+
+/**
+ * Sets the delivery fee and any adjustment of a pending order, so the
+ * store can confirm the final total before accepting it. Only the store
+ * (or an admin) can, and only while the order is pending: once accepted,
+ * the total is final.
+ */
+export async function updateOrderPricing(
+  actor: AuthUser,
+  orderId: string,
+  input: UpdateOrderPricingInput,
+): Promise<OrderResponse> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(orders)
+      .where(eq(orders.id, orderId))
+      .for("update")
+      .limit(1);
+    const viewer = row ? await viewerOf(actor, row) : null;
+    if (!row || !viewer) {
+      throw notFound();
+    }
+    if (!viewer.store) {
+      throw new ApiError(
+        403,
+        "FORBIDDEN",
+        "Solo la tienda puede cambiar el total del pedido.",
+      );
+    }
+    if (row.status !== "pending") {
+      throw new ApiError(
+        409,
+        "ORDER_PRICE_FINAL",
+        "El total ya está confirmado: solo se puede cambiar antes de aceptar el pedido.",
+        { status: row.status },
+      );
+    }
+    const totalCents =
+      toCents(row.subtotal) +
+      toCents(input.deliveryFee) +
+      toCents(input.adjustment);
+    if (totalCents < 0) {
+      throw new ApiError(
+        400,
+        "VALIDATION_ERROR",
+        "El descuento no puede ser mayor que el total del pedido.",
+        {
+          formErrors: [],
+          fieldErrors: { adjustment: ["El total no puede quedar negativo."] },
+        },
+      );
+    }
+
+    const [saved] = await tx
+      .update(orders)
+      .set({
+        deliveryFee: input.deliveryFee,
+        adjustment: input.adjustment,
+        adjustmentNote: input.adjustment === 0 ? null : input.adjustmentNote,
         updatedAt: new Date(),
       })
       .where(eq(orders.id, row.id))

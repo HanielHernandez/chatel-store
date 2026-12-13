@@ -318,4 +318,6 @@ Done:
 
 - WhatsApp order notifications (see the README): placing an order sends the store an approved WhatsApp template through the Cloud API in the same request, after the order commits, via `ctx.waitUntil` on Workers, with a timeout. A WhatsApp failure never fails or delays the order. The recipients (owner email, store WhatsApp) are read in the order's transaction, so the notification needs no database after the response.
 
+- Stock and final price (migration `0024`, see the README): orders take stock under row locks and give it back when rejected or cancelled; public product responses carry `soldOut`; a pending order's store sets a delivery fee and an adjustment (`PATCH /api/orders/:id/pricing`) and the board confirms the total before accepting.
+
 Next: not decided.

@@ -22,7 +22,7 @@ import {
   useDebounced,
   usePagedList,
 } from "@/components/dashboard/use-paged-list";
-import { OrderStatusBadge } from "@/components/order-parts";
+import { OrderStatusBadge, OrderTotals } from "@/components/order-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -123,7 +123,7 @@ export function AdminOrders() {
       id: "total",
       header: "Total",
       className: "text-right tabular-nums",
-      cell: (order) => formatProductPrice(order.subtotal, order.currency),
+      cell: (order) => formatProductPrice(order.total, order.currency),
     },
     {
       id: "status",
@@ -268,12 +268,7 @@ export function AdminOrders() {
                   </li>
                 ))}
               </ul>
-              <p className="flex justify-between font-semibold">
-                <span>Total</span>
-                <span className="tabular-nums">
-                  {formatProductPrice(viewing.subtotal, viewing.currency)}
-                </span>
-              </p>
+              <OrderTotals order={viewing} />
             </>
           ) : null}
         </DialogContent>

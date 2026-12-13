@@ -85,6 +85,8 @@ export type CatalogProduct = {
   currency: ProductCurrency | null;
   imageUrl: string | null;
   categoryId: string | null;
+  /** The store tracks stock and has none left. */
+  soldOut: boolean;
 };
 
 /** A category of a store's public catalog, with its active products. */
@@ -158,6 +160,8 @@ export type PublicProduct = {
   currency: ProductCurrency | null;
   /** Main image first. */
   images: string[];
+  /** The store tracks stock and has none left. */
+  soldOut: boolean;
   avgRating: number | null;
   reviewCount: number;
   category: { id: string; name: string } | null;

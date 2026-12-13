@@ -169,6 +169,13 @@
       "when": 1797051033573,
       "tag": "0023_import_jobs_claimed_at",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797098605394,
+      "tag": "0024_stock_and_final_price",
+      "breakpoints": true
     }
   ]
 }

@@ -313,6 +313,7 @@ export async function listCatalog(
       currency: hit.currency as CatalogProductResponse["currency"],
       imageUrl: hit.imageUrl,
       categoryId: hit.categoryId,
+      soldOut: hit.soldOut,
     })),
     page: query.page,
     pageSize: query.pageSize,
@@ -330,6 +331,7 @@ function toSearchProduct(hit: {
   categoryName: string | null;
   storeName: string;
   storeSlug: string;
+  soldOut: boolean;
 }): SearchProductResponse {
   return {
     id: hit.id,
@@ -341,6 +343,7 @@ function toSearchProduct(hit: {
     categoryName: hit.categoryName,
     storeName: hit.storeName,
     storeSlug: hit.storeSlug,
+    soldOut: hit.soldOut,
   };
 }
 
@@ -434,6 +437,7 @@ export async function getPublicProduct(
     currency: product.currency,
     images:
       images.length > 0 ? images : product.imageUrl ? [product.imageUrl] : [],
+    soldOut: product.stock === 0,
     avgRating: product.avgRating,
     reviewCount: product.reviewCount,
     category:

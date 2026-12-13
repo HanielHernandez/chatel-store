@@ -32,6 +32,7 @@ export type ProductSearchHit = {
   price: number | null;
   currency: string | null;
   imageUrl: string | null;
+  soldOut: boolean;
 };
 
 export const productSearchSorts = [
@@ -56,6 +57,7 @@ const hitColumns = {
   price: productSearch.price,
   currency: productSearch.currency,
   imageUrl: productSearch.imageUrl,
+  soldOut: productSearch.soldOut,
 };
 
 /** A to Z by bytes, like the old index, so "a" and "á" never interleave. */

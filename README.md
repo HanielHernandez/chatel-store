@@ -180,6 +180,12 @@ When an order is placed (`POST /api/orders`), the same request tells the store o
 
   `{{1}}` store, `{{2}}` order number (first 8 characters of its id), `{{3}}` contact name, `{{4}}` contact phone, `{{5}}` products on one line, `{{6}}` total, `{{7}}` pickup or delivery address, plus notes. Parameters can't contain line breaks, so the code flattens them.
 
+## Stock and final price
+
+- **Stock.** `product.stock` is optional: `null` means the store doesn't track it. Placing an order locks the ordered products (`SELECT … FOR UPDATE`, in id order so concurrent orders never deadlock), refuses quantities above the stock with `409 OUT_OF_STOCK` (`details.items[]` gives each `productId` and `available`), and takes the units in the same transaction. Each line records what it took in `order_items.reserved_quantity`; rejecting or cancelling the order gives those units back once and resets it to 0. Stock moves don't touch the product's `updated_at`.
+- **Agotado.** Public product responses (`GET /api/catalog/products/:id`, store catalog, marketplace search, suggestions, featured) carry `soldOut`: the store tracks stock and has 0. The exact count stays private. `product_search.sold_out` is kept by `refresh_product_search` (migration `0024`). The web shows an "Agotado" badge and disables "Agregar al carrito".
+- **Final price.** An order has `subtotal` (its lines), `deliveryFee`, `adjustment` (negative for a discount, positive for an extra charge) with `adjustmentNote`, and `total` (a generated column, never negative). While an order is `pending`, its store (or an admin) sets them with `PATCH /api/orders/:id/pricing` `{ deliveryFee, adjustment, adjustmentNote }`; a non-zero adjustment needs a note, and after acceptance the endpoint answers `409 ORDER_PRICE_FINAL`. On the order board, "Aceptar" (or dragging to Aceptado) opens a dialog to confirm the total before accepting. Customers see "Total por confirmar" while pending and the final total after.
+
 ## Admin views
 
 - `GET /api/products` (admin or super admin) lists the products of every store that is not deleted, with `storeName`. It takes the same parameters as a store's list, plus `storeId`.

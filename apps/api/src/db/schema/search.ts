@@ -1,4 +1,5 @@
 import {
+  boolean,
   customType,
   index,
   numeric,
@@ -44,6 +45,8 @@ export const productSearch = pgTable(
     price: numeric("price", { precision: 12, scale: 2, mode: "number" }),
     currency: varchar("currency", { length: 3 }),
     imageUrl: text("image_url"),
+    /** The store tracks stock and has none left. */
+    soldOut: boolean("sold_out").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull(),
     /**

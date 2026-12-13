@@ -15,7 +15,15 @@ export type Order = {
   id: string;
   status: OrderStatus;
   currency: ProductCurrency;
+  /** Sum of the lines. */
   subtotal: number;
+  /** Set by the store before accepting; 0 until then. */
+  deliveryFee: number;
+  /** Discount (negative) or extra charge (positive) set by the store. */
+  adjustment: number;
+  adjustmentNote: string | null;
+  /** subtotal + deliveryFee + adjustment. Final once the store accepts. */
+  total: number;
   fulfillment: FulfillmentKind;
   deliveryAddress: string | null;
   contactName: string;
@@ -187,3 +195,40 @@ export const storeOrderMoves: Record<OrderStatus, OrderStatus[]> = {
   rejected: [],
   cancelled: [],
 };
+
+/**
+ * The store's delivery fee and adjustment (negative for a discount) for a
+ * pending order. Once the order is accepted the total can't change.
+ */
+export type OrderPricingInput = {
+  deliveryFee: number;
+  adjustment: number;
+  adjustmentNote?: string;
+};
+
+export function updateOrderPricing(orderId: string, input: OrderPricingInput) {
+  return apiRequest<Order>(
+    `/api/orders/${encodeURIComponent(orderId)}/pricing`,
+    { method: "PATCH", body: JSON.stringify(input) },
+  );
+}
+
+/**
+ * Whether the order's total is final: the store confirmed it by accepting.
+ * While pending, the store may still add delivery or adjust it.
+ */
+export function isTotalFinal(order: Pick<Order, "status">): boolean {
+  return (
+    order.status === "accepted" ||
+    order.status === "ready" ||
+    order.status === "completed"
+  );
+}
+
+/** "Total final" once confirmed, "Total por confirmar" while pending. */
+export function orderTotalLabel(order: Pick<Order, "status">): string {
+  if (isTotalFinal(order)) {
+    return "Total final";
+  }
+  return order.status === "pending" ? "Total por confirmar" : "Total";
+}

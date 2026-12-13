@@ -75,6 +75,35 @@ function TotalLines({
   );
 }
 
+/**
+ * Names the products the store ran out of, from an `OUT_OF_STOCK` answer:
+ * "Queso: agotado. Pan: quedan 2." Null for any other error.
+ */
+function stockProblem(
+  error: ApiRequestError,
+  items: CartItem[],
+): string | null {
+  if (error.code !== "OUT_OF_STOCK") {
+    return null;
+  }
+  const short = (error.details as { items?: unknown } | null)?.items;
+  if (!Array.isArray(short) || short.length === 0) {
+    return null;
+  }
+  return short
+    .map((entry: { productId?: unknown; available?: unknown }) => {
+      const name =
+        items.find((item) => item.productId === entry.productId)?.name ??
+        "Un producto";
+      const available =
+        typeof entry.available === "number" ? entry.available : 0;
+      return available > 0
+        ? `${name}: quedan ${available}.`
+        : `${name}: agotado.`;
+    })
+    .join(" ");
+}
+
 /** The cart page: products grouped by store, and the summary column. */
 export function CartView() {
   const ready = useCartHydrated();
@@ -276,6 +305,11 @@ function CartSummary({
         </p>
       ) : null}
 
+      <p className="text-xs text-white/70">
+        La tienda confirma el total final, con el envío si aplica, antes de
+        aceptar tu pedido.
+      </p>
+
       <SummaryAction groups={groups} onPlaced={onPlaced} />
 
       <p className="flex items-start gap-2.5 text-xs text-white/70">
@@ -408,7 +442,9 @@ function SummaryAction({
         failed.push(group.storeName);
         lastProblem =
           caught instanceof ApiRequestError
-            ? (caught.serverMessage ?? caught.message)
+            ? (stockProblem(caught, group.items) ??
+              caught.serverMessage ??
+              caught.message)
             : "No se pudo crear el pedido.";
       }
     }

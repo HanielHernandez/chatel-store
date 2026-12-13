@@ -121,8 +121,18 @@ function OrderCard({
               : "Retiro en la tienda"}
           </span>
           <span className="text-lg font-semibold text-brand tabular-nums">
-            {formatProductPrice(order.subtotal, order.currency)}
+            {formatProductPrice(order.total, order.currency)}
           </span>
+          {order.status === "pending" ? (
+            <span className="text-xs text-muted-foreground">
+              Total por confirmar
+            </span>
+          ) : order.deliveryFee > 0 ? (
+            <span className="text-xs text-muted-foreground">
+              Incluye envío de{" "}
+              {formatProductPrice(order.deliveryFee, order.currency)}
+            </span>
+          ) : null}
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {order.status === "pending" ? (

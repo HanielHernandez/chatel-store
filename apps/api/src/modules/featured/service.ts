@@ -61,6 +61,7 @@ export async function listFeaturedProducts(
       imageUrl: products.imageUrl,
       avgRating: products.avgRating,
       reviewCount: products.reviewCount,
+      soldOut: sql<boolean>`coalesce(${products.stock} = 0, false)`,
       storeId: stores.id,
       storeName: stores.name,
       storeSlug: stores.slug,
