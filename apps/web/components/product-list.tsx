@@ -2,12 +2,14 @@
 
 import {
   Archive,
+  ChevronDown,
   Eye,
   EyeOff,
   LoaderCircle,
   MoreVertical,
   Package,
   Pencil,
+  Tag,
   Trash2,
   X,
 } from "lucide-react";
@@ -102,12 +104,27 @@ function ProductStatusBadge({ status }: { status: ProductStatus }) {
   );
 }
 
-type BulkAction = "ACTIVE" | "DRAFT" | "DELETE";
+type BulkAction = "ACTIVE" | "DRAFT" | "DELETE" | "CATEGORY";
 
-/** "1 producto se eliminó", "3 productos se eliminaron". */
-function bulkSentence(count: number, action: BulkAction, ok: boolean): string {
+/**
+ * "1 producto se eliminó", "3 productos se eliminaron". For a category,
+ * `category` is its name, or null for none.
+ */
+function bulkSentence(
+  count: number,
+  action: BulkAction,
+  ok: boolean,
+  category: string | null = null,
+): string {
   const one = count === 1;
+  const moved = category === null ? "sin categoría" : `en “${category}”`;
   const verbs: Record<BulkAction, [string, string, string, string]> = {
+    CATEGORY: [
+      `quedó ${moved}`,
+      `quedaron ${moved}`,
+      "no se pudo cambiar de categoría",
+      "no se pudieron cambiar de categoría",
+    ],
     ACTIVE: [
       "pasó a visible",
       "pasaron a visibles",
@@ -370,18 +387,27 @@ export function ProductList({
     );
   }
 
-  async function runBulk(action: BulkAction) {
-    // Rows already in that status need no request.
-    const targets = selectedRows.filter(
-      (product) => action === "DELETE" || product.status !== action,
+  /** For CATEGORY, `categoryId` is the category to assign, or null for none. */
+  async function runBulk(action: BulkAction, categoryId: string | null = null) {
+    // Rows already in that status or category need no request.
+    const targets = selectedRows.filter((product) =>
+      action === "DELETE"
+        ? true
+        : action === "CATEGORY"
+          ? product.categoryId !== categoryId
+          : product.status !== action,
     );
+    const categoryName =
+      categories.find((category) => category.id === categoryId)?.name ?? null;
     setActionError(null);
     setNotice(null);
     setBulkPending(action);
     const failed = await runInBatches(targets, (product) =>
       action === "DELETE"
         ? deleteProduct(product.id)
-        : updateProduct(product.id, { status: action }),
+        : action === "CATEGORY"
+          ? updateProduct(product.id, { categoryId })
+          : updateProduct(product.id, { status: action }),
     );
     setBulkPending(null);
     setBulkDeleteOpen(false);
@@ -390,8 +416,10 @@ export function ProductList({
     if (done > 0 || targets.length === 0) {
       setNotice(
         targets.length === 0
-          ? "Los productos seleccionados ya estaban en ese estado."
-          : `${bulkSentence(done, action, true)}.`,
+          ? action === "CATEGORY"
+            ? "Los productos seleccionados ya estaban en esa categoría."
+            : "Los productos seleccionados ya estaban en ese estado."
+          : `${bulkSentence(done, action, true, categoryName)}.`,
       );
     }
     if (failed.length > 0) {
@@ -702,6 +730,46 @@ export function ProductList({
             )}
             Pasar a borrador
           </Button>
+          {categories.length > 0 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                disabled={bulkPending !== null}
+                className={cn(
+                  buttonVariants({ variant: "outline" }),
+                  "h-9 rounded-full bg-white",
+                )}
+              >
+                {bulkPending === "CATEGORY" ? (
+                  <LoaderCircle aria-hidden="true" className="animate-spin" />
+                ) : (
+                  <Tag aria-hidden="true" />
+                )}
+                Asignar categoría
+                <ChevronDown aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                className="max-h-80 w-56 overflow-y-auto"
+              >
+                {categories.map((category) => (
+                  <DropdownMenuItem
+                    key={category.id}
+                    onClick={() => void runBulk("CATEGORY", category.id)}
+                  >
+                    <Tag />
+                    <span className="truncate">{category.name}</span>
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => void runBulk("CATEGORY", null)}
+                >
+                  <X />
+                  Quitar categoría
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
           <Button
             type="button"
             variant="destructive"
