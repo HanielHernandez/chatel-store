@@ -5,10 +5,13 @@ export function PageHeader({
   title,
   description,
   actions,
+  meter,
 }: {
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
+  /** A small status shown at the top right, above the actions. */
+  meter?: ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
@@ -20,7 +23,14 @@ export function PageHeader({
           </p>
         ) : null}
       </div>
-      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+      {actions || meter ? (
+        <div className="flex flex-col items-start gap-3 sm:items-end">
+          {meter}
+          {actions ? (
+            <div className="flex flex-wrap gap-2">{actions}</div>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import type React from "react";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { atLimit, getStoreUsage, type StoreUsage } from "@/lib/plans";
 import { cn } from "@/lib/utils";
@@ -123,68 +123,93 @@ export function UsageBar({
   );
 }
 
-/** A white card holding one usage bar, for the top of a page. */
-export function UsageBarCard({
-  children,
-  footer,
+/**
+ * A small, quiet usage meter for a page header: "194/200" and a thin bar.
+ * It links to the usage page. Amber near the limit, red at it.
+ */
+export function CompactUsage({
+  label,
+  used,
+  limit,
+  title,
 }: {
-  children: React.ReactNode;
-  footer?: React.ReactNode;
+  label: string;
+  used: number;
+  limit: number | null;
+  /** The longer explanation, shown on hover. */
+  title?: string;
 }) {
+  if (limit === null) {
+    return null;
+  }
+  const full = atLimit(used, limit);
+  const percent = percentOf(used, limit);
   return (
-    <section className="space-y-3 rounded-2xl border border-brand-line bg-white px-5 py-4">
-      {children}
-      {footer}
-    </section>
+    <Link
+      href="/dashboard/usage"
+      title={title ?? `${percent}% de tu plan. Ver el uso del plan.`}
+      className="group block w-44 space-y-1 rounded-lg text-xs text-muted-foreground"
+    >
+      <span className="flex items-baseline justify-between gap-2">
+        <span className="group-hover:text-brand-ink">{label}</span>
+        <span
+          className={cn(
+            "tabular-nums",
+            percent >= 90 && "text-amber-700",
+            full && "font-medium text-destructive",
+          )}
+        >
+          {used.toLocaleString("es-NI")}/{limit.toLocaleString("es-NI")}
+        </span>
+      </span>
+      <span
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+        aria-valuetext={`${used} de ${limit}`}
+        className="block h-1 overflow-hidden rounded-full bg-brand-line/60"
+      >
+        <span
+          className={cn(
+            "block h-full rounded-full bg-brand/70",
+            percent >= 90 && "bg-amber-500",
+            full && "bg-destructive",
+          )}
+          style={{ width: `${percent}%` }}
+        />
+      </span>
+    </Link>
   );
 }
 
-/** The plan's product limit, for the top of the products page. */
-export function ProductsUsageBar({ usage }: { usage: StoreUsage }) {
+/** The plan's product limit, for the products page header. */
+export function ProductsUsageMeter({ usage }: { usage: StoreUsage }) {
   const limit = usage.plan.limits.maxProducts;
   return (
-    <UsageBarCard
-      footer={
-        atLimit(usage.usage.products, limit) ? (
-          <p className="text-sm text-destructive">
-            Llegaste al máximo de productos de tu plan {usage.plan.name}. Tus
-            productos siguen visibles; para agregar nuevos, eliminá los que ya
-            no vendés.
-          </p>
-        ) : null
+    <CompactUsage
+      label="Productos"
+      used={usage.usage.products}
+      limit={limit}
+      title={
+        atLimit(usage.usage.products, limit)
+          ? `Llegaste al máximo de productos de tu plan ${usage.plan.name}. Tus productos siguen visibles; para agregar nuevos, eliminá los que ya no vendés.`
+          : undefined
       }
-    >
-      <UsageBar
-        label={`Productos del plan ${usage.plan.name}`}
-        used={usage.usage.products}
-        limit={limit}
-        hint="Cuentan los activos, borradores y archivados; los eliminados no."
-      />
-    </UsageBarCard>
+    />
   );
 }
 
-/** The plan's monthly imports, for the top of the import page. */
-export function ImportsUsageBar({ usage }: { usage: StoreUsage }) {
+/** The plan's monthly imports, for the import page header. */
+export function ImportsUsageMeter({ usage }: { usage: StoreUsage }) {
   const limit = usage.plan.limits.maxImportsPerMonth;
   return (
-    <UsageBarCard
-      footer={
-        atLimit(usage.usage.importsThisMonth, limit) ? (
-          <p className="text-sm text-destructive">
-            Ya usaste las importaciones de este mes de tu plan {usage.plan.name}
-            . Podés seguir agregando productos a mano, o importar de nuevo el
-            próximo mes.
-          </p>
-        ) : null
-      }
-    >
-      <UsageBar
-        label="Importaciones este mes"
-        used={usage.usage.importsThisMonth}
-        limit={limit}
-        hint="Cada foto o archivo que subís cuenta como una importación. Se reinician el primer día de cada mes."
-      />
-    </UsageBarCard>
+    <CompactUsage
+      label="Importaciones del mes"
+      used={usage.usage.importsThisMonth}
+      limit={limit}
+      title="Cada foto o archivo que subís cuenta como una importación. Se reinician el primer día de cada mes."
+    />
   );
 }

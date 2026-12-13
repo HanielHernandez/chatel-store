@@ -11,8 +11,9 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { ImportStatusBadge } from "@/components/import-status-badge";
-import { ImportsUsageBar, useStoreUsage } from "@/components/plan-usage";
+import { ImportsUsageMeter, useStoreUsage } from "@/components/plan-usage";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
@@ -107,7 +108,14 @@ function formatDate(value: string) {
   }).format(new Date(value));
 }
 
-export function ImportUploader() {
+/** The import page: its header, with the monthly imports meter, and the uploader. */
+export function ImportUploader({
+  title,
+  description,
+}: {
+  title: string;
+  description: string;
+}) {
   const router = useRouter();
   const inputId = useId();
   const [stores, setStores] = useState<StoreRecord[] | null>(null);
@@ -299,315 +307,342 @@ export function ImportUploader() {
     reloadUsage();
   }
 
+  const header = (
+    <PageHeader
+      title={title}
+      description={description}
+      meter={usage ? <ImportsUsageMeter usage={usage} /> : null}
+    />
+  );
+
   if (loadError) {
     return (
-      <p role="alert" className="text-sm text-destructive">
-        {loadError}
-      </p>
+      <section className="space-y-6">
+        {header}
+        <p role="alert" className="text-sm text-destructive">
+          {loadError}
+        </p>
+      </section>
     );
   }
 
   if (stores && stores.length === 0) {
     return (
-      <Card className="max-w-xl border-brand-line">
-        <CardHeader>
-          <CardTitle>Primero necesitás una tienda</CardTitle>
-          <CardDescription>
-            Los productos que importes se guardan en tu tienda.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Link
-            href="/dashboard/store"
-            className={cn(buttonVariants(), "rounded-full px-5")}
-          >
-            Ir a mi tienda
-          </Link>
-        </CardContent>
-      </Card>
+      <section className="space-y-6">
+        {header}
+        <Card className="max-w-xl border-brand-line">
+          <CardHeader>
+            <CardTitle>Primero necesitás una tienda</CardTitle>
+            <CardDescription>
+              Los productos que importes se guardan en tu tienda.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Link
+              href="/dashboard/store"
+              className={cn(buttonVariants(), "rounded-full px-5")}
+            >
+              Ir a mi tienda
+            </Link>
+          </CardContent>
+        </Card>
+      </section>
     );
   }
 
   return (
-    <div className="space-y-8">
-      {usage ? <ImportsUsageBar usage={usage} /> : null}
-      <div className="space-y-4 rounded-3xl border border-brand-line bg-white px-5 py-6 shadow-[0_10px_30px_rgba(38,58,53,0.06)] sm:px-7">
-        {stores && stores.length > 1 ? (
-          <div className="max-w-sm space-y-1.5">
-            <Label htmlFor={`${inputId}-store`}>Tienda</Label>
-            <Select
-              value={storeId}
-              onValueChange={(value) => setStoreId(value)}
-            >
-              <SelectTrigger
-                id={`${inputId}-store`}
-                className="h-12 w-full rounded-xl bg-brand-cream"
+    <section className="space-y-6">
+      {header}
+      <div className="space-y-8">
+        <div className="space-y-4 rounded-3xl border border-brand-line bg-white px-5 py-6 shadow-[0_10px_30px_rgba(38,58,53,0.06)] sm:px-7">
+          {stores && stores.length > 1 ? (
+            <div className="max-w-sm space-y-1.5">
+              <Label htmlFor={`${inputId}-store`}>Tienda</Label>
+              <Select
+                value={storeId}
+                onValueChange={(value) => setStoreId(value)}
               >
-                <SelectValue placeholder="Elegí una tienda">
-                  {(value: string | null) =>
-                    stores.find((store) => store.id === value)?.name ??
-                    "Elegí una tienda"
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {stores.map((store) => (
-                  <SelectItem key={store.id} value={store.id}>
-                    {store.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
-
-        <label
-          htmlFor={inputId}
-          onDragOver={(event) => {
-            event.preventDefault();
-            if (!blocked) {
-              setDragging(true);
-            }
-          }}
-          onDragLeave={() => setDragging(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDragging(false);
-            void upload([...event.dataTransfer.files]);
-          }}
-          className={cn(
-            "flex min-h-52 cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-brand-line bg-brand-cream px-6 py-8 text-center text-brand-ink transition-colors",
-            dragging && "border-brand bg-white",
-            blocked && "pointer-events-none opacity-60",
-          )}
-        >
-          <input
-            id={inputId}
-            type="file"
-            multiple
-            accept={accepted}
-            className="sr-only"
-            disabled={blocked}
-            onChange={(event) => {
-              void upload([...(event.target.files ?? [])]);
-              event.target.value = "";
-            }}
-          />
-          <span className="flex size-12 items-center justify-center rounded-full bg-white text-brand shadow-sm">
-            <Upload aria-hidden="true" className="size-5" />
-          </span>
-          <span className="text-base font-medium">
-            {uploading
-              ? "Subiendo…"
-              : "Arrastrá tu catálogo acá o hacé clic para elegirlo"}
-          </span>
-          <span className="text-sm text-muted-foreground">
-            Una hoja de cálculo, o una o varias fotos de tu catálogo.
-          </span>
-        </label>
-
-        <div className="grid gap-3 text-sm sm:grid-cols-2">
-          <div className="flex gap-3 rounded-2xl border border-brand-line p-4">
-            <FileSpreadsheet
-              aria-hidden="true"
-              className="mt-0.5 size-5 shrink-0 text-brand"
-            />
-            <div className="space-y-1">
-              <p className="font-medium text-brand-ink">Hoja de cálculo</p>
-              <p className="text-muted-foreground">
-                XLSX, XLS o CSV, de una en una y hasta 10 MB. Usamos la primera
-                hoja: la primera fila con los títulos de las columnas (por
-                ejemplo Producto, Precio, Moneda) y hasta 5.000 productos.
-              </p>
-            </div>
-          </div>
-          <div className="flex gap-3 rounded-2xl border border-brand-line p-4">
-            <ImageIcon
-              aria-hidden="true"
-              className="mt-0.5 size-5 shrink-0 text-brand"
-            />
-            <div className="space-y-1">
-              <p className="font-medium text-brand-ink">Fotos del catálogo</p>
-              <p className="text-muted-foreground">
-                JPG, PNG, WebP o GIF, hasta 7 MB cada una. Podés subir varias a
-                la vez: cada foto se lee y se revisa por separado.
-              </p>
-            </div>
-          </div>
-        </div>
-        <p className="text-xs text-muted-foreground">
-          Primero subís el archivo y después tocás <strong>Procesar</strong>{" "}
-          para que lo leamos. Podés hacer hasta 20 importaciones por día. Nada
-          se publica hasta que revises y confirmes los productos.
-        </p>
-
-        {error ? (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        ) : null}
-
-        {uploads.length > 0 ? (
-          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {uploads.map((item) => (
-              <li
-                key={item.key}
-                className={cn(
-                  "flex items-center gap-3 rounded-2xl border border-brand-line bg-white p-3 text-sm",
-                  item.state === "error" && "border-destructive/50",
-                )}
-              >
-                <span className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-brand-cream text-brand">
-                  {item.preview ? (
-                    // A local blob URL: next/image cannot optimize it.
-                    // biome-ignore lint/performance/noImgElement: blob preview
-                    <img
-                      src={item.preview}
-                      alt=""
-                      className="size-full object-cover"
-                    />
-                  ) : item.kind === "sheet" ? (
-                    <FileSpreadsheet aria-hidden="true" className="size-6" />
-                  ) : (
-                    <ImageIcon aria-hidden="true" className="size-6" />
-                  )}
-                  {item.state === "uploading" ? (
-                    <span className="absolute inset-0 flex items-center justify-center bg-white/70">
-                      <LoaderCircle
-                        aria-hidden="true"
-                        className="size-5 animate-spin"
-                      />
-                    </span>
-                  ) : null}
-                </span>
-                <span className="min-w-0 flex-1 space-y-0.5">
-                  <span className="block truncate font-medium text-brand-ink">
-                    {item.name}
-                  </span>
-                  {item.state === "error" ? (
-                    <span className="block text-destructive">{item.error}</span>
-                  ) : (
-                    <span
-                      className={cn(
-                        "flex items-center gap-1",
-                        item.state === "done"
-                          ? "text-brand"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      {item.state === "done" ? (
-                        <CircleCheck aria-hidden="true" className="size-4" />
-                      ) : null}
-                      {uploadStateLabel[item.state]}
-                    </span>
-                  )}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-
-        <Button
-          type="button"
-          className="h-11 rounded-full px-6"
-          disabled={uploading || uploadedNow.length === 0 || processingNow}
-          onClick={() => void processUploaded()}
-        >
-          {processingNow ? (
-            <LoaderCircle aria-hidden="true" className="animate-spin" />
-          ) : (
-            <Play aria-hidden="true" />
-          )}
-          {uploadedNow.length > 1
-            ? `Procesar ${uploadedNow.length} archivos`
-            : "Procesar"}
-        </Button>
-      </div>
-
-      <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-serif text-2xl">Importaciones recientes</h2>
-          {readyJobs.length > 1 ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="rounded-full"
-              disabled={readyJobs.some((job) => starting.has(job.id))}
-              onClick={() => processJobs(readyJobs.map((job) => job.id))}
-            >
-              <Play aria-hidden="true" />
-              Procesar las {readyJobs.length} listas
-            </Button>
-          ) : null}
-        </div>
-        {processError ? (
-          <p role="alert" className="text-sm text-destructive">
-            {processError}
-          </p>
-        ) : null}
-        {jobs === null ? (
-          <p className="text-sm text-muted-foreground">Cargando…</p>
-        ) : jobs.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            Todavía no importaste ningún archivo.
-          </p>
-        ) : (
-          <ul className="divide-y divide-brand-line rounded-2xl border border-brand-line bg-white">
-            {jobs.map((job) => (
-              <li
-                key={job.id}
-                className="flex items-center gap-2 pr-3 hover:bg-brand-cream"
-              >
-                <Link
-                  href={`/dashboard/products/import/${job.id}`}
-                  className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 px-4 py-3"
+                <SelectTrigger
+                  id={`${inputId}-store`}
+                  className="h-12 w-full rounded-xl bg-brand-cream"
                 >
-                  <span className="flex min-w-0 items-center gap-2">
-                    {job.kind === "sheet" ? (
-                      <FileSpreadsheet
-                        aria-hidden="true"
-                        className="size-4 shrink-0 text-brand"
+                  <SelectValue placeholder="Elegí una tienda">
+                    {(value: string | null) =>
+                      stores.find((store) => store.id === value)?.name ??
+                      "Elegí una tienda"
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {stores.map((store) => (
+                    <SelectItem key={store.id} value={store.id}>
+                      {store.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
+
+          <label
+            htmlFor={inputId}
+            onDragOver={(event) => {
+              event.preventDefault();
+              if (!blocked) {
+                setDragging(true);
+              }
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragging(false);
+              void upload([...event.dataTransfer.files]);
+            }}
+            className={cn(
+              "flex min-h-52 cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-brand-line bg-brand-cream px-6 py-8 text-center text-brand-ink transition-colors",
+              dragging && "border-brand bg-white",
+              blocked && "pointer-events-none opacity-60",
+            )}
+          >
+            <input
+              id={inputId}
+              type="file"
+              multiple
+              accept={accepted}
+              className="sr-only"
+              disabled={blocked}
+              onChange={(event) => {
+                void upload([...(event.target.files ?? [])]);
+                event.target.value = "";
+              }}
+            />
+            <span className="flex size-12 items-center justify-center rounded-full bg-white text-brand shadow-sm">
+              <Upload aria-hidden="true" className="size-5" />
+            </span>
+            <span className="text-base font-medium">
+              {uploading
+                ? "Subiendo…"
+                : "Arrastrá tu catálogo acá o hacé clic para elegirlo"}
+            </span>
+            <span className="text-sm text-muted-foreground">
+              Una hoja de cálculo, o una o varias fotos de tu catálogo.
+            </span>
+          </label>
+
+          {importsUsedUp && usage ? (
+            <p className="text-sm text-destructive">
+              Ya usaste las importaciones de este mes de tu plan{" "}
+              {usage.plan.name}. Podés seguir agregando productos a mano, o
+              importar de nuevo el próximo mes.
+            </p>
+          ) : null}
+
+          <div className="grid gap-3 text-sm sm:grid-cols-2">
+            <div className="flex gap-3 rounded-2xl border border-brand-line p-4">
+              <FileSpreadsheet
+                aria-hidden="true"
+                className="mt-0.5 size-5 shrink-0 text-brand"
+              />
+              <div className="space-y-1">
+                <p className="font-medium text-brand-ink">Hoja de cálculo</p>
+                <p className="text-muted-foreground">
+                  XLSX, XLS o CSV, de una en una y hasta 10 MB. Usamos la
+                  primera hoja: la primera fila con los títulos de las columnas
+                  (por ejemplo Producto, Precio, Moneda) y hasta 5.000
+                  productos.
+                </p>
+              </div>
+            </div>
+            <div className="flex gap-3 rounded-2xl border border-brand-line p-4">
+              <ImageIcon
+                aria-hidden="true"
+                className="mt-0.5 size-5 shrink-0 text-brand"
+              />
+              <div className="space-y-1">
+                <p className="font-medium text-brand-ink">Fotos del catálogo</p>
+                <p className="text-muted-foreground">
+                  JPG, PNG, WebP o GIF, hasta 7 MB cada una. Podés subir varias
+                  a la vez: cada foto se lee y se revisa por separado.
+                </p>
+              </div>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Primero subís el archivo y después tocás <strong>Procesar</strong>{" "}
+            para que lo leamos. Podés hacer hasta 20 importaciones por día. Nada
+            se publica hasta que revises y confirmes los productos.
+          </p>
+
+          {error ? (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
+
+          {uploads.length > 0 ? (
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {uploads.map((item) => (
+                <li
+                  key={item.key}
+                  className={cn(
+                    "flex items-center gap-3 rounded-2xl border border-brand-line bg-white p-3 text-sm",
+                    item.state === "error" && "border-destructive/50",
+                  )}
+                >
+                  <span className="relative flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-brand-cream text-brand">
+                    {item.preview ? (
+                      // A local blob URL: next/image cannot optimize it.
+                      // biome-ignore lint/performance/noImgElement: blob preview
+                      <img
+                        src={item.preview}
+                        alt=""
+                        className="size-full object-cover"
                       />
+                    ) : item.kind === "sheet" ? (
+                      <FileSpreadsheet aria-hidden="true" className="size-6" />
                     ) : (
-                      <ImageIcon
-                        aria-hidden="true"
-                        className="size-4 shrink-0 text-brand"
-                      />
+                      <ImageIcon aria-hidden="true" className="size-6" />
                     )}
-                    <span className="truncate font-medium">
-                      {job.originalFilename}
+                    {item.state === "uploading" ? (
+                      <span className="absolute inset-0 flex items-center justify-center bg-white/70">
+                        <LoaderCircle
+                          aria-hidden="true"
+                          className="size-5 animate-spin"
+                        />
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="min-w-0 flex-1 space-y-0.5">
+                    <span className="block truncate font-medium text-brand-ink">
+                      {item.name}
                     </span>
-                  </span>
-                  <span className="flex items-center gap-3 text-sm text-muted-foreground">
-                    {formatDate(job.createdAt)}
-                    <ImportStatusBadge status={job.status} />
-                  </span>
-                </Link>
-                {job.status === "uploaded" ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    className="shrink-0 rounded-full"
-                    disabled={starting.has(job.id)}
-                    onClick={() => processJobs([job.id])}
-                  >
-                    {starting.has(job.id) ? (
-                      <LoaderCircle
-                        aria-hidden="true"
-                        className="animate-spin"
-                      />
+                    {item.state === "error" ? (
+                      <span className="block text-destructive">
+                        {item.error}
+                      </span>
                     ) : (
-                      <Play aria-hidden="true" />
+                      <span
+                        className={cn(
+                          "flex items-center gap-1",
+                          item.state === "done"
+                            ? "text-brand"
+                            : "text-muted-foreground",
+                        )}
+                      >
+                        {item.state === "done" ? (
+                          <CircleCheck aria-hidden="true" className="size-4" />
+                        ) : null}
+                        {uploadStateLabel[item.state]}
+                      </span>
                     )}
-                    Procesar
-                  </Button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    </div>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+
+          <Button
+            type="button"
+            className="h-11 rounded-full px-6"
+            disabled={uploading || uploadedNow.length === 0 || processingNow}
+            onClick={() => void processUploaded()}
+          >
+            {processingNow ? (
+              <LoaderCircle aria-hidden="true" className="animate-spin" />
+            ) : (
+              <Play aria-hidden="true" />
+            )}
+            {uploadedNow.length > 1
+              ? `Procesar ${uploadedNow.length} archivos`
+              : "Procesar"}
+          </Button>
+        </div>
+
+        <section className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-serif text-2xl">Importaciones recientes</h2>
+            {readyJobs.length > 1 ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                disabled={readyJobs.some((job) => starting.has(job.id))}
+                onClick={() => processJobs(readyJobs.map((job) => job.id))}
+              >
+                <Play aria-hidden="true" />
+                Procesar las {readyJobs.length} listas
+              </Button>
+            ) : null}
+          </div>
+          {processError ? (
+            <p role="alert" className="text-sm text-destructive">
+              {processError}
+            </p>
+          ) : null}
+          {jobs === null ? (
+            <p className="text-sm text-muted-foreground">Cargando…</p>
+          ) : jobs.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Todavía no importaste ningún archivo.
+            </p>
+          ) : (
+            <ul className="divide-y divide-brand-line rounded-2xl border border-brand-line bg-white">
+              {jobs.map((job) => (
+                <li
+                  key={job.id}
+                  className="flex items-center gap-2 pr-3 hover:bg-brand-cream"
+                >
+                  <Link
+                    href={`/dashboard/products/import/${job.id}`}
+                    className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3 px-4 py-3"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      {job.kind === "sheet" ? (
+                        <FileSpreadsheet
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-brand"
+                        />
+                      ) : (
+                        <ImageIcon
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-brand"
+                        />
+                      )}
+                      <span className="truncate font-medium">
+                        {job.originalFilename}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-3 text-sm text-muted-foreground">
+                      {formatDate(job.createdAt)}
+                      <ImportStatusBadge status={job.status} />
+                    </span>
+                  </Link>
+                  {job.status === "uploaded" ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="shrink-0 rounded-full"
+                      disabled={starting.has(job.id)}
+                      onClick={() => processJobs([job.id])}
+                    >
+                      {starting.has(job.id) ? (
+                        <LoaderCircle
+                          aria-hidden="true"
+                          className="animate-spin"
+                        />
+                      ) : (
+                        <Play aria-hidden="true" />
+                      )}
+                      Procesar
+                    </Button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+    </section>
   );
 }
