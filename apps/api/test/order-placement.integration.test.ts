@@ -117,9 +117,12 @@ describe("order placement", {
         status: string;
         contactName: string;
         subtotal: number;
+        store: { whatsapp: string | null };
       };
     };
     assert.equal(data.status, "pending");
+    // The buyer's "Enviar pedido por WhatsApp" link needs the number.
+    assert.equal(data.store.whatsapp, "8888 7777");
     assert.equal(data.contactName, "Ana Cliente");
     assert.equal(data.subtotal, 30.3);
 

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { OrderWhatsAppButton } from "@/components/order-whatsapp-button";
 import { QuantityStepper } from "@/components/quantity-stepper";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -581,6 +582,25 @@ function OrderPlaced({ orders }: { orders: Order[] }) {
           : `Enviamos ${orders.length} pedidos: ${orders.map((order) => order.store.name).join(", ")}.`}{" "}
         Cada tienda lo revisa y te responde. Seguí el progreso en Mis pedidos.
       </p>
+      {orders.some((order) => order.store.whatsapp) ? (
+        <div className="flex w-full flex-col items-center gap-2 rounded-2xl bg-brand-cream px-4 py-4">
+          <p className="text-sm text-brand-ink">
+            Para que la tienda lo vea más rápido, enviale tu pedido por
+            WhatsApp.
+          </p>
+          {orders.map((order) => (
+            <OrderWhatsAppButton
+              key={order.id}
+              order={order}
+              label={
+                orders.length === 1
+                  ? "Enviar pedido por WhatsApp"
+                  : `Enviar pedido a ${order.store.name} por WhatsApp`
+              }
+            />
+          ))}
+        </div>
+      ) : null}
       <div className="mt-2 flex flex-wrap justify-center gap-3">
         <Link
           href={myOrdersPath}

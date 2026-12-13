@@ -161,9 +161,16 @@ An admin invites a store owner with `POST /api/owner-invites`. The email contain
 
 Successful JSON responses use `{ "data": ... }`. Errors use `{ "error": { "code", "message" } }`. Better Auth keeps its own response shape on `/api/auth/*`. The API allows the web origin to call `/api/*` with credentials.
 
-## WhatsApp order notifications
+## New order notices
 
-When an order is placed (`POST /api/orders`), the same request tells the store on WhatsApp through Meta's WhatsApp Cloud API, with one plain HTTP call (`src/services/whatsapp/new-order.ts`, no SDK, no queue). It goes to the store's `whatsapp` number; an 8-digit number gets the `505` prefix. The order emails go out the same way.
+When an order is placed (`POST /api/orders`), the store hears about it in two ways that need no Meta business account:
+
+- **Email to the store owner** (`src/services/email/new-order.ts`, Resend): sent to the owner's account email from `RESEND_FROM_EMAIL`, with the lines, total, contact and delivery details, reply-to the customer. The customer gets a confirmation email too. Both are sent after the order commits, through `ctx.waitUntil` on Workers, and never fail or delay the order. Needs `RESEND_API_KEY` and `RESEND_FROM_EMAIL`.
+- **"Enviar pedido por WhatsApp" for the buyer** (web, `lib/whatsapp.ts`): after placing the order, and on a pending order's page, the buyer gets a `wa.me` link to the store's `whatsapp` number with the order already written (number, products, subtotal, delivery, contact, notes). The buyer sends it from their own WhatsApp. An 8-digit number gets the `505` prefix; a store without a WhatsApp number shows no button. Order responses include `store.whatsapp` for this.
+
+## WhatsApp order notifications (Cloud API, dormant)
+
+This is off until its secrets are set: with no `WHATSAPP_ACCESS_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID`, no call is made. When an order is placed (`POST /api/orders`), the same request tells the store on WhatsApp through Meta's WhatsApp Cloud API, with one plain HTTP call (`src/services/whatsapp/new-order.ts`, no SDK, no queue). It goes to the store's `whatsapp` number; an 8-digit number gets the `505` prefix. The order emails go out the same way.
 
 - The order never waits for or fails because of WhatsApp. The message is sent after the order commits, as background work: on Cloudflare Workers through `ctx.waitUntil` (`src/http/background.ts`), so the response goes out first and the Worker stays alive until the call ends; in Node the promise just runs. The call gives up after `WHATSAPP_TIMEOUT_MS` (default 5000). Errors are logged with Meta's error code and swallowed.
 - Settings: `WHATSAPP_ACCESS_TOKEN` (a permanent System User token with `whatsapp_business_messaging`) and `WHATSAPP_PHONE_NUMBER_ID` (the sending number's id, not the number itself). Without both, nothing is sent. Optional: `WHATSAPP_API_VERSION` (default `v23.0`), `WHATSAPP_ORDER_TEMPLATE` (default `nuevo_pedido`), `WHATSAPP_TEMPLATE_LANGUAGE` (default `es`). In production set the token with `wrangler secret put WHATSAPP_ACCESS_TOKEN`; never commit it.

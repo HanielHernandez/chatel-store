@@ -30,7 +30,10 @@ import {
   sendNewOrderEmail,
   sendOrderReceivedEmail,
 } from "../../services/email/new-order.js";
-import { sendNewOrderWhatsApp } from "../../services/whatsapp/new-order.js";
+import {
+  isWhatsAppCloudConfigured,
+  sendNewOrderWhatsApp,
+} from "../../services/whatsapp/new-order.js";
 import { canManageStore } from "../stores/access.js";
 import type {
   CreateOrderInput,
@@ -103,6 +106,7 @@ async function toResponses(
         slug: stores.slug,
         logoUrl: stores.logoUrl,
         phone: stores.phone,
+        whatsapp: stores.whatsapp,
         email: stores.email,
         address: stores.address,
       })
@@ -215,7 +219,10 @@ export async function notifyNewOrder(
     };
     tasks.push(sendNewOrderEmail(email), sendOrderReceivedEmail(email));
   }
-  if (recipients.storeWhatsApp) {
+  // The WhatsApp Cloud API notice is dormant until its secrets are set
+  // (Meta business setup is on hold). The buyer sends the order on
+  // WhatsApp themselves with the link on the order page instead.
+  if (recipients.storeWhatsApp && isWhatsAppCloudConfigured()) {
     tasks.push(
       sendNewOrderWhatsApp({
         to: recipients.storeWhatsApp,

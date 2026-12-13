@@ -34,6 +34,7 @@ import { avatarUrl } from "@/lib/avatar";
 import { otherCartStore, useCartStore } from "@/lib/cart";
 import { formatProductPrice, type PublicProduct } from "@/lib/products";
 import { cn } from "@/lib/utils";
+import { whatsappNumber } from "@/lib/whatsapp";
 
 type OrderLink = {
   href: string;
@@ -41,18 +42,6 @@ type OrderLink = {
   icon: ComponentType<{ "aria-hidden"?: boolean; "data-icon"?: string }>;
   external: boolean;
 };
-
-/**
- * WhatsApp needs the country code. A Nicaraguan number saved with its 8
- * local digits gets 505 in front; longer numbers already carry a code.
- */
-function whatsappNumber(value: string | null): string | null {
-  const digits = value?.replace(/\D/g, "") ?? "";
-  if (digits.length === 8) {
-    return `505${digits}`;
-  }
-  return digits.length >= 10 ? digits : null;
-}
 
 /**
  * How a visitor orders: there is no checkout yet, so the order goes to the
