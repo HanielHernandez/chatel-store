@@ -87,6 +87,7 @@ Uploading and processing are separate steps: nothing is read until the user asks
   2. The browser `PUT`s the file to `uploadUrl` with `headers`.
   3. `POST /api/imports/:id/upload-complete` reads what arrived: a missing file answers `409 UPLOAD_MISSING`; a file over 7 MB, or whose bytes are not an image, is deleted with its job (`413` or `400`). Otherwise the job becomes `uploaded`. Repeating the call returns the job.
 - `POST /api/imports/:id/process` queues an `uploaded` or `failed` job and returns it as `queued` (`202`). Repeating it while queued or processing changes nothing; other statuses answer `409 IMPORT_NOT_PROCESSABLE`.
+- Processing assigns categories by perception: a product without a section heading (images) or a category cell (spreadsheets) gets the category the model judges it to be, reusing the store's names; a doubtful one gets none. Spreadsheet rows are sorted by `claude-haiku-5-5` after extraction, and a failure there only leaves them uncategorized. Confirming creates the new categories, which the owner can rename or delete later.
 - Each user can create 20 imports in any 24 hours, counted when the job is created. Past that, the API answers `429 RATE_LIMITED` with a `Retry-After` header.
 - `GET /api/imports/:id` returns the job and its items. Only the user who created the job can read it; anyone else gets `404`.
   - For a spreadsheet, the job has `columnMapping`: the headers, and the header each field was read from. Once confirmed, it has `confirmResult`.

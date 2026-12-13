@@ -1,9 +1,13 @@
 import { randomUUID } from "node:crypto";
-import type { Currency } from "../../db/schema/catalog.js";
+import {
+  type Currency,
+  maxProductCategories,
+} from "../../db/schema/catalog.js";
 import type {
   ImportColumnMapping,
   ImportJobKind,
 } from "../../db/schema/imports.js";
+import { categorizeProducts } from "../../lib/ai/categorize-products.js";
 import type { AiEnv } from "../../lib/ai/client.js";
 import { AiExtractionError } from "../../lib/ai/errors.js";
 import { extractProductsFromImage } from "../../lib/ai/extract-products.js";
@@ -66,6 +70,16 @@ export type ImportProcessorDeps = {
     options: { categories: string[] },
   ) => Promise<unknown[]>;
   extractSheet?: (env: AiEnv, bytes: Uint8Array) => Promise<SheetExtraction>;
+  /**
+   * The category of each sheet product that has none, or null when it is
+   * doubtful. Called only when ANTHROPIC_API_KEY is set; a failure leaves
+   * the products without a category instead of failing the import.
+   */
+  categorize?: (
+    env: AiEnv,
+    products: { name: string; description?: string | null }[],
+    options: { categories: string[] },
+  ) => Promise<(string | null)[]>;
   retryDelay?: (attempt: number) => number;
 };
 
@@ -120,6 +134,82 @@ function withStoreCategory(
   }
   const name = storeCategories.get(categoryKey(category)) ?? category.trim();
   return { ...candidate, data: { ...candidate.data, category: name } };
+}
+
+function textOf(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+}
+
+/**
+ * Fills in a category for the candidates that have a name and no category,
+ * from what the model judges each product to be. Products it is unsure of
+ * stay without one, for the owner to assign. New names are capped so the
+ * store stays within `maxProductCategories` when the import is confirmed:
+ * the least used new names are dropped first.
+ */
+export async function withPerceivedCategories(
+  candidates: Candidate[],
+  storeCategories: string[],
+  categorize: (
+    products: { name: string; description?: string | null }[],
+    categories: string[],
+  ) => Promise<(string | null)[]>,
+): Promise<Candidate[]> {
+  const pending = candidates.flatMap((candidate, index) => {
+    const name = textOf(candidate.data.name);
+    return name !== null && textOf(candidate.data.category) === null
+      ? [{ index, name, description: textOf(candidate.data.description) }]
+      : [];
+  });
+  if (pending.length === 0) {
+    return candidates;
+  }
+  const assigned = await categorize(
+    pending.map(({ name, description }) => ({ name, description })),
+    storeCategories,
+  );
+
+  // Every category name the import would leave the store with.
+  const existing = new Set(storeCategories.map(categoryKey));
+  const fromFile = new Set(
+    candidates.flatMap((candidate) => {
+      const name = textOf(candidate.data.category);
+      return name === null ? [] : [categoryKey(name)];
+    }),
+  );
+  const used = new Map<string, number>();
+  for (const name of assigned) {
+    if (name !== null) {
+      const key = categoryKey(name);
+      used.set(key, (used.get(key) ?? 0) + 1);
+    }
+  }
+  const room = Math.max(
+    0,
+    maxProductCategories - new Set([...existing, ...fromFile]).size,
+  );
+  const allowed = new Set([
+    ...existing,
+    ...fromFile,
+    ...[...used.entries()]
+      .filter(([key]) => !existing.has(key) && !fromFile.has(key))
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, room)
+      .map(([key]) => key),
+  ]);
+
+  const result = [...candidates];
+  pending.forEach(({ index }, position) => {
+    const name = assigned[position] ?? null;
+    if (name !== null && allowed.has(categoryKey(name))) {
+      const candidate = result[index] as Candidate;
+      result[index] = {
+        ...candidate,
+        data: { ...candidate.data, category: name },
+      };
+    }
+  });
+  return result;
 }
 
 /**
@@ -220,12 +310,50 @@ type Extraction = {
   columnMapping: ImportColumnMapping | null;
 };
 
+/**
+ * Gives sheet rows without a category one the model perceives. The image
+ * model does this itself while reading the image. Never fails the import:
+ * a model error leaves the rows as they are.
+ */
+async function categorizeSheet(
+  candidates: Candidate[],
+  categories: string[],
+  deps: Pick<ProcessorDeps, "env" | "categorize">,
+): Promise<Candidate[]> {
+  if (!deps.categorize) {
+    return candidates;
+  }
+  const categorize = deps.categorize;
+  try {
+    return await withPerceivedCategories(
+      candidates,
+      categories,
+      (products, existing) =>
+        categorize(deps.env, products, { categories: existing }),
+    );
+  } catch (error) {
+    const code =
+      error instanceof AiExtractionError
+        ? error.code
+        : error instanceof Error
+          ? error.name
+          : "unknown";
+    console.warn(`Import categorization failed (${code}); skipped.`);
+    return candidates;
+  }
+}
+
+type ProcessorDeps = Required<
+  Omit<ImportProcessorDeps, "retryDelay" | "storage" | "categorize">
+> &
+  Pick<ImportProcessorDeps, "categorize">;
+
 async function extract(
   job: ImportJobRow,
   message: ImportJobMessage,
   bytes: Uint8Array,
   categories: string[],
-  deps: Required<Omit<ImportProcessorDeps, "retryDelay" | "storage">>,
+  deps: ProcessorDeps,
 ): Promise<Extraction> {
   if (job.kind === "image") {
     // Trust the bytes over the message: detect the type again.
@@ -244,12 +372,13 @@ async function extract(
   }
 
   const sheet = await deps.extractSheet(deps.env, bytes);
+  const candidates: Candidate[] = sheet.rows.map((row) => ({
+    data: { ...row.data },
+    sourceRow: row.rowNumber,
+    issues: row.issues,
+  }));
   return {
-    candidates: sheet.rows.map((row) => ({
-      data: { ...row.data },
-      sourceRow: row.rowNumber,
-      issues: row.issues,
-    })),
+    candidates: await categorizeSheet(candidates, categories, deps),
     columnMapping: { headers: sheet.headers, fields: sheet.mapping },
   };
 }
@@ -270,6 +399,10 @@ export function createImportJobHandler(
       options.storage ?? importStorageFor(kind),
     extractImage: options.extractImage ?? extractProductsFromImage,
     extractSheet: options.extractSheet ?? extractProductsFromSheet,
+    // Without a key there is no model to ask; the rows keep no category.
+    categorize:
+      options.categorize ??
+      (options.env.ANTHROPIC_API_KEY ? categorizeProducts : undefined),
   };
   const retryDelay = options.retryDelay ?? retryDelayMs;
 

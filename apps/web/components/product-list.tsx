@@ -9,9 +9,16 @@ import {
   Package,
   Pencil,
   Trash2,
+  X,
 } from "lucide-react";
 import Link from "next/link";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   type Column,
   DataTable,
@@ -92,6 +99,98 @@ function ProductStatusBadge({ status }: { status: ProductStatus }) {
     <Badge variant="outline" className={statusTone[status]}>
       {productStatusLabels[status]}
     </Badge>
+  );
+}
+
+type BulkAction = "ACTIVE" | "DRAFT" | "DELETE";
+
+/** "1 producto se eliminó", "3 productos se eliminaron". */
+function bulkSentence(count: number, action: BulkAction, ok: boolean): string {
+  const one = count === 1;
+  const verbs: Record<BulkAction, [string, string, string, string]> = {
+    ACTIVE: [
+      "pasó a visible",
+      "pasaron a visibles",
+      "no se pudo activar",
+      "no se pudieron activar",
+    ],
+    DRAFT: [
+      "pasó a borrador",
+      "pasaron a borrador",
+      "no se pudo pasar a borrador",
+      "no se pudieron pasar a borrador",
+    ],
+    DELETE: [
+      "se eliminó",
+      "se eliminaron",
+      "no se pudo eliminar",
+      "no se pudieron eliminar",
+    ],
+  };
+  const [doneOne, doneMany, failedOne, failedMany] = verbs[action];
+  const verb = ok ? (one ? doneOne : doneMany) : one ? failedOne : failedMany;
+  return `${productCount(count)} ${verb}`;
+}
+
+/** How many requests a bulk action sends at once. */
+const bulkConcurrency = 4;
+
+/** Runs `task` on every item, a few at a time; returns the ones that failed. */
+async function runInBatches<T>(
+  items: T[],
+  task: (item: T) => Promise<unknown>,
+): Promise<{ item: T; error: unknown }[]> {
+  const failed: { item: T; error: unknown }[] = [];
+  let next = 0;
+  async function worker() {
+    while (next < items.length) {
+      const item = items[next] as T;
+      next += 1;
+      try {
+        await task(item);
+      } catch (error) {
+        failed.push({ item, error });
+      }
+    }
+  }
+  await Promise.all(
+    Array.from({ length: Math.min(bulkConcurrency, items.length) }, worker),
+  );
+  return failed;
+}
+
+function productCount(count: number): string {
+  return count === 1 ? "1 producto" : `${count} productos`;
+}
+
+/** A checkbox in the brand's color, for selecting rows. */
+function SelectBox({
+  label,
+  checked,
+  indeterminate = false,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  indeterminate?: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <input
+      type="checkbox"
+      aria-label={label}
+      checked={checked}
+      disabled={disabled}
+      ref={(element) => {
+        if (element) {
+          element.indeterminate = indeterminate;
+        }
+      }}
+      onChange={(event) => onChange(event.target.checked)}
+      className="size-4 cursor-pointer rounded accent-brand disabled:cursor-not-allowed"
+    />
   );
 }
 
@@ -183,6 +282,10 @@ export function ProductList({
   const [actionError, setActionError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<ProductRecord | null>(null);
   const [deletePending, setDeletePending] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkPending, setBulkPending] = useState<BulkAction | null>(null);
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   // Categories belong to a store, so the filter needs one store picked.
   useEffect(() => {
@@ -235,8 +338,94 @@ export function ProductList({
     "No se pudieron cargar los productos.",
   );
 
+  // A selection only covers the rows on screen: a new page or filter clears it.
+  const rows = result?.items ?? null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the rows change.
+  useEffect(() => {
+    setSelected(new Set());
+  }, [rows]);
+
+  const selectedRows = useMemo(
+    () => (rows ?? []).filter((row) => selected.has(row.id)),
+    [rows, selected],
+  );
+  const allSelected =
+    rows !== null && rows.length > 0 && selectedRows.length === rows.length;
+
+  function toggleRow(id: string, checked: boolean) {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (checked) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
+  }
+
+  function toggleAll(checked: boolean) {
+    setSelected(
+      checked && rows ? new Set(rows.map((row) => row.id)) : new Set(),
+    );
+  }
+
+  async function runBulk(action: BulkAction) {
+    // Rows already in that status need no request.
+    const targets = selectedRows.filter(
+      (product) => action === "DELETE" || product.status !== action,
+    );
+    setActionError(null);
+    setNotice(null);
+    setBulkPending(action);
+    const failed = await runInBatches(targets, (product) =>
+      action === "DELETE"
+        ? deleteProduct(product.id)
+        : updateProduct(product.id, { status: action }),
+    );
+    setBulkPending(null);
+    setBulkDeleteOpen(false);
+
+    const done = targets.length - failed.length;
+    if (done > 0 || targets.length === 0) {
+      setNotice(
+        targets.length === 0
+          ? "Los productos seleccionados ya estaban en ese estado."
+          : `${bulkSentence(done, action, true)}.`,
+      );
+    }
+    if (failed.length > 0) {
+      const withoutPrice =
+        action === "ACTIVE"
+          ? failed.filter(({ item }) => item.price === null).length
+          : 0;
+      const first = failed[0];
+      setActionError(
+        withoutPrice === failed.length
+          ? `${bulkSentence(failed.length, action, false)} porque ${failed.length === 1 ? "no tiene precio. Editalo" : "no tienen precio. Editalos"} y agregá el precio.`
+          : `${bulkSentence(failed.length, action, false)}. ${productErrorMessage(first?.error, "")}`.trim(),
+      );
+      // Keep the ones that failed selected, to try again.
+      setSelected(new Set(failed.map(({ item }) => item.id)));
+    }
+
+    // Deleting every row of a page that isn't the first: go back one.
+    if (
+      action === "DELETE" &&
+      done > 0 &&
+      rows !== null &&
+      done === rows.length &&
+      page > 1
+    ) {
+      setPage((current) => current - 1);
+    } else if (done > 0) {
+      reload();
+    }
+  }
+
   async function changeStatus(product: ProductRecord, next: ProductStatus) {
     setActionError(null);
+    setNotice(null);
     setWorking((current) => new Set(current).add(product.id));
     try {
       await updateProduct(product.id, { status: next });
@@ -262,6 +451,7 @@ export function ProductList({
     }
     setDeletePending(true);
     setActionError(null);
+    setNotice(null);
     try {
       await deleteProduct(deleting.id);
       setDeleting(null);
@@ -313,6 +503,28 @@ export function ProductList({
   }
 
   const columns: Column<Row>[] = [
+    {
+      id: "select",
+      header: "Seleccionar",
+      className: "w-10 pr-0",
+      headerContent: (
+        <SelectBox
+          label="Seleccionar todos los productos de esta página"
+          checked={allSelected}
+          indeterminate={selectedRows.length > 0 && !allSelected}
+          disabled={!rows || rows.length === 0 || bulkPending !== null}
+          onChange={toggleAll}
+        />
+      ),
+      cell: (product) => (
+        <SelectBox
+          label={`Seleccionar ${product.name}`}
+          checked={selected.has(product.id)}
+          disabled={bulkPending !== null}
+          onChange={(checked) => toggleRow(product.id, checked)}
+        />
+      ),
+    },
     {
       id: "product",
       header: "Producto",
@@ -445,12 +657,83 @@ export function ProductList({
           {message}
         </p>
       ) : null}
+      {notice ? (
+        <p role="status" className="text-sm text-emerald-800">
+          {notice}
+        </p>
+      ) : null}
+
+      {selectedRows.length > 0 ? (
+        <div
+          role="toolbar"
+          aria-label="Acciones para los productos seleccionados"
+          className="flex flex-wrap items-center gap-2 rounded-2xl border border-brand-line bg-brand-cream px-4 py-3"
+        >
+          <span className="mr-auto text-sm font-medium text-brand-ink">
+            {selectedRows.length === 1
+              ? "1 producto seleccionado"
+              : `${selectedRows.length} productos seleccionados`}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-9 rounded-full bg-white"
+            disabled={bulkPending !== null}
+            onClick={() => void runBulk("ACTIVE")}
+          >
+            {bulkPending === "ACTIVE" ? (
+              <LoaderCircle aria-hidden="true" className="animate-spin" />
+            ) : (
+              <Eye aria-hidden="true" />
+            )}
+            Pasar a visible
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-9 rounded-full bg-white"
+            disabled={bulkPending !== null}
+            onClick={() => void runBulk("DRAFT")}
+          >
+            {bulkPending === "DRAFT" ? (
+              <LoaderCircle aria-hidden="true" className="animate-spin" />
+            ) : (
+              <EyeOff aria-hidden="true" />
+            )}
+            Pasar a borrador
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            className="h-9 rounded-full"
+            disabled={bulkPending !== null}
+            onClick={() => setBulkDeleteOpen(true)}
+          >
+            <Trash2 aria-hidden="true" />
+            Eliminar
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            aria-label="Quitar selección"
+            disabled={bulkPending !== null}
+            onClick={() => setSelected(new Set())}
+          >
+            <X aria-hidden="true" />
+          </Button>
+        </div>
+      ) : null}
 
       <DataTable
         label="Productos"
         columns={columns}
-        rows={result?.items ?? null}
+        rows={rows}
         rowKey={(product) => product.id}
+        rowClassName={(product) =>
+          selected.has(product.id) ? "bg-brand-cream/60" : undefined
+        }
         loading={loading && !message}
         empty={
           filtered
@@ -469,6 +752,49 @@ export function ProductList({
           onPage={setPage}
         />
       ) : null}
+
+      <Dialog
+        open={bulkDeleteOpen}
+        onOpenChange={(open) => {
+          if (!open && bulkPending === null) {
+            setBulkDeleteOpen(false);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>
+              {selectedRows.length === 1
+                ? "¿Eliminar 1 producto?"
+                : `¿Eliminar ${selectedRows.length} productos?`}
+            </DialogTitle>
+            <DialogDescription>
+              Dejan de aparecer en tu catálogo y en tu tienda. Esta acción no se
+              puede deshacer. Si solo querés ocultarlos, pasalos a borrador.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="rounded-full"
+              disabled={bulkPending !== null}
+              onClick={() => setBulkDeleteOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              className="rounded-full"
+              disabled={bulkPending !== null}
+              onClick={() => void runBulk("DELETE")}
+            >
+              {bulkPending === "DELETE" ? "Eliminando…" : "Eliminar"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={deleting !== null}

@@ -19,6 +19,8 @@ export type Column<T> = {
   header: string;
   /** Hides the header text visually, for columns of buttons. */
   hideHeader?: boolean;
+  /** Shown in the header instead of the text, such as a select-all box. */
+  headerContent?: ReactNode;
   cell: (row: T) => ReactNode;
   /** Applied to the header and every cell of the column. */
   className?: string;
@@ -36,6 +38,7 @@ export function DataTable<T>({
   columns,
   rows,
   rowKey,
+  rowClassName,
   loading,
   empty,
 }: {
@@ -45,6 +48,8 @@ export function DataTable<T>({
   /** Null until the first page arrives. */
   rows: T[] | null;
   rowKey: (row: T) => string;
+  /** Extra classes for a row, such as a selected one. */
+  rowClassName?: (row: T) => string | undefined;
   loading?: boolean;
   empty: ReactNode;
 }) {
@@ -74,7 +79,9 @@ export function DataTable<T>({
                   column.className,
                 )}
               >
-                {column.sort ? (
+                {column.headerContent !== undefined ? (
+                  column.headerContent
+                ) : column.sort ? (
                   <button
                     type="button"
                     className="inline-flex min-h-8 items-center gap-1 uppercase"
@@ -107,7 +114,7 @@ export function DataTable<T>({
               ))
             : null}
           {rows?.map((row) => (
-            <TableRow key={rowKey(row)}>
+            <TableRow key={rowKey(row)} className={rowClassName?.(row)}>
               {columns.map((column) => (
                 <TableCell
                   key={column.id}
