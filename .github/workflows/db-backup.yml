@@ -1,0 +1,80 @@
+# Daily logical backup of the production database (Neon) to the private R2
+# bucket chatel-backups. Restore steps: docs/backups-and-alerts.md.
+#
+# Secrets (Settings → Secrets and variables → Actions):
+#   BACKUP_DATABASE_URL   Neon connection string, direct host (no -pooler)
+#   R2_ACCOUNT_ID         Cloudflare account id
+#   R2_BACKUP_ACCESS_KEY_ID / R2_BACKUP_SECRET_ACCESS_KEY
+#                         R2 API token with Object Read & Write on chatel-backups
+#
+# Retention is a lifecycle rule on the bucket, not this workflow:
+# db/daily/ 30 days, db/monthly/ 365 days. The chatel-monitor Worker emails
+# if the newest daily backup is older than 30 hours.
+name: Respaldo de la base de datos
+
+on:
+  schedule:
+    # 08:17 UTC = 2:17 a. m. in Nicaragua, off the top of the hour.
+    - cron: "17 8 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Must be >= the server's major version (Neon runs Postgres 18).
+      PG_IMAGE: postgres:18
+    steps:
+      - name: Dump the database
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::Missing secret BACKUP_DATABASE_URL"
+            exit 1
+          fi
+          mkdir -p out
+          docker run --rm -e DATABASE_URL -v "$PWD/out:/out" "$PG_IMAGE" \
+            sh -c 'pg_dump "$DATABASE_URL" --format=custom --compress=9 \
+              --no-owner --no-privileges --file=/out/chatel.dump'
+          # A dump that pg_restore cannot list is not a backup.
+          docker run --rm -v "$PWD/out:/out" "$PG_IMAGE" \
+            pg_restore --list /out/chatel.dump > out/contents.txt
+          tables=$(grep -c " TABLE DATA " out/contents.txt || true)
+          size=$(stat -c %s out/chatel.dump)
+          echo "Dump: ${size} bytes, ${tables} tables with data."
+          if [ "$tables" -lt 5 ]; then
+            echo "::error::The dump has only ${tables} tables with data."
+            exit 1
+          fi
+
+      - name: Upload to R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_BACKUP_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_BACKUP_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          AWS_DEFAULT_REGION: auto
+          # R2 does not need the newer default checksums of the AWS CLI.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+        run: |
+          set -euo pipefail
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          stamp=$(date -u +%Y-%m-%dT%H%MZ)
+          aws s3 cp out/chatel.dump "s3://chatel-backups/db/daily/chatel-${stamp}.dump" \
+            --endpoint-url "$endpoint" --no-progress
+          # The first day of each month also keeps a copy for a year.
+          if [ "$(date -u +%d)" = "01" ]; then
+            aws s3 cp out/chatel.dump "s3://chatel-backups/db/monthly/chatel-$(date -u +%Y-%m).dump" \
+              --endpoint-url "$endpoint" --no-progress
+          fi
+          echo "Uploaded db/daily/chatel-${stamp}.dump"

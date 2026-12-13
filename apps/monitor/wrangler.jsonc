@@ -1,0 +1,29 @@
+// Uptime, error and backup alerts for Chatel. See docs/backups-and-alerts.md.
+// Deploy: `pnpm --filter monitor run deploy` (or a Workers Builds trigger
+// with root directory apps/monitor). Secrets: ALERT_EMAIL, RESEND_API_KEY,
+// CF_API_TOKEN (Account Analytics: Read).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "chatel-monitor",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Cron only: no public URL.
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["*/5 * * * *"] },
+  // KV namespace chatel-monitor-state: the alert state, one key.
+  "kv_namespaces": [
+    { "binding": "STATE", "id": "8143708ae5ae4980ab3876c296815426" }
+  ],
+  "r2_buckets": [{ "binding": "BACKUPS", "bucket_name": "chatel-backups" }],
+  "vars": {
+    "API_URL": "https://api.chatelmarket.com",
+    "WEB_URL": "https://chatelmarket.com",
+    "WORKERS": "chatel-api,chatel-store",
+    "ERROR_THRESHOLD": "5",
+    "BACKUP_MAX_AGE_HOURS": "30",
+    "ALERT_FROM": "Chatel Monitor <alertas@chatelmarket.com>",
+    "CF_ACCOUNT_ID": "75644dcf4086cc31717c86e3a1325f51"
+  }
+}
