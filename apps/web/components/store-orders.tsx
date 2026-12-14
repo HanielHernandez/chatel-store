@@ -58,6 +58,7 @@ export function StoreOrders() {
   return (
     <section className="space-y-4">
       <PageHeader
+        tourId="orders"
         title="Pedidos"
         description="Arrastrá cada pedido a su siguiente etapa o usá los botones."
       />

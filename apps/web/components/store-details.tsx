@@ -764,7 +764,9 @@ export function StoreDetails() {
       ) : null}
       {stores?.map((store) => (
         <div key={store.id} className="space-y-4">
-          <StoreStatusNotice store={store} onPublished={updateListedStore} />
+          <div data-tour="store-status">
+            <StoreStatusNotice store={store} onPublished={updateListedStore} />
+          </div>
           <StoreCard store={store} onUpdated={updateListedStore} />
         </div>
       ))}

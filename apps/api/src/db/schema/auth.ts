@@ -21,6 +21,8 @@ export const user = pgTable("user", {
   }),
   phone: text("phone"),
   address: text("address"),
+  /** When the store owner finished or skipped the dashboard walkthrough. */
+  ownerTourSeenAt: timestamp("owner_tour_seen_at", { withTimezone: true }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at")
     .defaultNow()

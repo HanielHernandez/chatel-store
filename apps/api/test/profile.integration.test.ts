@@ -56,6 +56,34 @@ describe("profile", {
       body: JSON.stringify(body),
     });
 
+  it("remembers the owner walkthrough once, keeping the first date", async () => {
+    const before = await app.request("/api/me", {
+      headers: { origin, cookie },
+    });
+    const initial = (await before.json()) as {
+      data: { ownerTourSeenAt: string | null };
+    };
+    assert.equal(initial.data.ownerTourSeenAt, null);
+
+    const mark = () =>
+      app.request("/api/me/owner-tour", {
+        method: "POST",
+        headers: { origin, cookie },
+      });
+    const first = (await (await mark()).json()) as {
+      data: { ownerTourSeenAt: string };
+    };
+    assert.ok(first.data.ownerTourSeenAt);
+    const second = (await (await mark()).json()) as {
+      data: { ownerTourSeenAt: string };
+    };
+    assert.equal(second.data.ownerTourSeenAt, first.data.ownerTourSeenAt);
+    assert.equal(
+      (await app.request("/api/me/owner-tour", { method: "POST" })).status,
+      401,
+    );
+  });
+
   it("requires signing in", async () => {
     assert.equal((await app.request("/api/me")).status, 401);
   });

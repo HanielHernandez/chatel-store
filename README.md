@@ -277,6 +277,12 @@ Migration `0033_store_stats`, `apps/api/src/modules/stats/`. Visits and orders p
 
 `PUT /api/stores/:id/product-categories/order` with `{ ids }` (every live category of the store, each once) numbers them 1, 2, 3… in one statement; a list that doesn't match answers `409 CATEGORY_ORDER_STALE`. New categories, by hand or from an import, go last. The public store page shows categories in this order. `/dashboard/products/categories` has up and down buttons, and admins can open it too, with a store picker.
 
+## Owner walkthrough
+
+The first time a store owner reaches `/dashboard` (right after onboarding), a guided tour opens (driver.js). It visits the summary, the store page (edit, cover and logo, publishing), products (new product, import, categories), orders, stats and plan usage, pointing at elements marked `data-tour="…"`. Steps live in `apps/web/lib/owner-tour.ts`; a step whose element isn't on screen is shown centered.
+
+Finishing or closing it calls `POST /api/me/owner-tour`, which sets `user.owner_tour_seen_at` (migration `0036_owner_tour`, first date kept), so it doesn't open again on other devices. `GET /api/me` returns `ownerTourSeenAt`. The "Ver guía otra vez" buttons (summary page and sidebar) replay it. Owners who existed before the migration also see it once.
+
 ## Search
 
 Public product search runs on Postgres full-text search (migration `0021`). The `product_search` table holds one row per product anyone may see: active, undeleted products of stores that are not deleted.
