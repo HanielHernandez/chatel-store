@@ -1,4 +1,4 @@
-import type { Order } from "@/lib/orders";
+import { type Order, paymentMethodLabels } from "@/lib/orders";
 import { formatProductPrice } from "@/lib/products";
 
 /**
@@ -13,27 +13,43 @@ export function whatsappNumber(value: string | null): string | null {
   return digits.length >= 10 && digits.length <= 15 ? digits : null;
 }
 
-/** The order as a message the buyer sends to the store. */
+/**
+ * The order as a message the buyer sends to the store. The address goes only
+ * with a delivery.
+ */
 export function orderWhatsAppMessage(order: Order): string {
   const money = (amount: number) => formatProductPrice(amount, order.currency);
   const lines = [
-    `Hola ${order.store.name}, acabo de hacer este pedido en Chatel:`,
+    `Hola, soy ${order.contactName}.`,
     "",
-    `*Pedido #${order.id.slice(0, 8).toUpperCase()}*`,
+    `Esta es mi orden en Chatel (#${order.id.slice(0, 8).toUpperCase()}):`,
     ...order.items.map(
       (item) => `• ${item.quantity} × ${item.name}: ${money(item.lineTotal)}`,
     ),
+    `Subtotal: ${money(order.subtotal)}`,
+    ...(order.deliveryFee > 0 ? [`Envío: ${money(order.deliveryFee)}`] : []),
+    `*Total: ${money(order.total)}*`,
     "",
-    `*Subtotal: ${money(order.subtotal)}*`,
     order.fulfillment === "delivery"
-      ? `Entrega a domicilio: ${order.deliveryAddress ?? ""}`
-      : "Retiro en la tienda",
-    `Contacto: ${order.contactName}, ${order.contactPhone}`,
+      ? `Quisiera delivery a esta dirección: ${order.deliveryAddress ?? ""}`
+      : "Retiro en local.",
   ];
+  if (order.paymentMethod) {
+    lines.push(
+      `Pago ${order.paymentMethod === "cash" ? "en" : "con"} ${paymentMethodLabels[order.paymentMethod].toLowerCase()}.`,
+    );
+  }
   if (order.notes) {
     lines.push(`Notas: ${order.notes}`);
   }
-  lines.push("", "¿Me confirman el pedido? ¡Gracias!");
+  // Messages are built in the browser, so the link is to the site in use. The
+  // store's owner signs in to open it.
+  lines.push(
+    "",
+    `Ver el pedido: ${window.location.origin}/orders/${order.id}`,
+    "",
+    "¿Me confirman el pedido? ¡Gracias!",
+  );
   return lines.join("\n");
 }
 

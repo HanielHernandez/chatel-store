@@ -19,6 +19,7 @@ import {
   type Order,
   type OrderStatus,
   orderStatusLabels,
+  paymentMethodLabels,
 } from "@/lib/orders";
 import { formatProductPrice } from "@/lib/products";
 import { isCustomerOnly, myOrdersPath } from "@/lib/roles";
@@ -136,7 +137,7 @@ function Invoice({ order }: { order: Order }) {
         </div>
       </header>
 
-      <dl className="grid gap-4 border-b border-brand-line p-6 text-sm sm:grid-cols-3">
+      <dl className="grid gap-4 border-b border-brand-line p-6 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-xs text-muted-foreground">Fecha</dt>
           <dd className="font-medium">
@@ -159,6 +160,14 @@ function Invoice({ order }: { order: Order }) {
             <dd className="text-muted-foreground">{order.deliveryAddress}</dd>
           ) : null}
         </div>
+        {order.paymentMethod ? (
+          <div>
+            <dt className="text-xs text-muted-foreground">Método de pago</dt>
+            <dd className="font-medium">
+              {paymentMethodLabels[order.paymentMethod]}
+            </dd>
+          </div>
+        ) : null}
       </dl>
 
       <div className="p-6">

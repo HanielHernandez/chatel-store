@@ -183,7 +183,7 @@ Successful JSON responses use `{ "data": ... }`. Errors use `{ "error": { "code"
 When an order is placed (`POST /api/orders`), the store hears about it in two ways that need no Meta business account:
 
 - **Email to the store owner** (`src/services/email/new-order.ts`, Resend): sent to the owner's account email from `RESEND_FROM_EMAIL`, with the lines, total, contact and delivery details, reply-to the customer. The customer gets a confirmation email too. Both are sent after the order commits, through `ctx.waitUntil` on Workers, and never fail or delay the order. Needs `RESEND_API_KEY` and `RESEND_FROM_EMAIL`.
-- **"Enviar pedido por WhatsApp" for the buyer** (web, `lib/whatsapp.ts`): after placing the order, and on a pending order's page, the buyer gets a `wa.me` link to the store's `whatsapp` number with the order already written (number, products, subtotal, delivery, contact, notes). The buyer sends it from their own WhatsApp. An 8-digit number gets the `505` prefix; a store without a WhatsApp number shows no button. Order responses include `store.whatsapp` for this.
+- **"Enviar pedido por WhatsApp" for the buyer** (web, `lib/whatsapp.ts`): after placing the order, and on a pending order's page, the buyer gets a `wa.me` link to the store's `whatsapp` number with the order already written (buyer's name, order number, products, subtotal, delivery address or "Retiro en local", payment method if chosen, notes, and a link to `/orders/<id>`, which the customer and the store's owner can open after signing in). The buyer sends it from their own WhatsApp. An 8-digit number gets the `505` prefix; a store without a WhatsApp number shows no button. Order responses include `store.whatsapp` for this. In the cart the buyer picks transfer or cash (see "Payment methods and delivery fee"); "Pedir por WhatsApp" creates the order like "Crear pedido" and then opens that `wa.me` link in a new tab (the same tab if the browser blocks it); The cart prefills phone and address from the profile.
 
 ## WhatsApp order notifications (Cloud API, dormant)
 
@@ -210,6 +210,10 @@ Both are public and show only active products of active stores; the web shows ea
 
 - `GET /api/featured/products` (up to 20): best rated first.
 - `GET /api/featured/best-sellers` (up to 10): most units sold, all time, counting orders in `accepted`, `ready` or `completed`. Quantities are not exposed. The home section is left out until something sells.
+
+## Payment methods and delivery fee
+
+Migration `0036_payment_and_delivery_fee`. A store has `acceptsCash`, `acceptsTransfer` (at least one), `transferBanks` (up to 12 names) and `deliveryFee` (fixed, in the store currency; reset to 0 if the currency changes), edited under "Pagos y envío" in `/dashboard/store` through `PATCH /api/stores/:id`; all are public. `POST /api/orders` takes an optional `paymentMethod` (`transfer` or `cash`, saved on the order; 409 `PAYMENT_METHOD_UNAVAILABLE` if the store does not take it) and sets the order`s delivery fee to the store`s on delivery orders. The store can still change the fee while the order is pending. The cart offers only the methods every store in it takes, lists their banks and adds the fees to the total.
 
 ## Live notifications (SSE)
 

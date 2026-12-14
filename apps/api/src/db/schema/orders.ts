@@ -36,6 +36,10 @@ export const fulfillmentKinds = ["pickup", "delivery"] as const;
 
 export type FulfillmentKind = (typeof fulfillmentKinds)[number];
 
+export const paymentMethods = ["transfer", "cash"] as const;
+
+export type PaymentMethod = (typeof paymentMethods)[number];
+
 /**
  * One customer's order from one store. Prices are copied from the products
  * when the order is placed, so later price changes don't alter it.
@@ -89,6 +93,10 @@ export const orders = pgTable(
       .$type<FulfillmentKind>()
       .notNull(),
     deliveryAddress: text("delivery_address"),
+    /** How the buyer said they will pay; null on orders from before it was asked. */
+    paymentMethod: varchar("payment_method", {
+      length: 10,
+    }).$type<PaymentMethod>(),
     contactName: varchar("contact_name", { length: 120 }).notNull(),
     contactPhone: varchar("contact_phone", { length: 30 }).notNull(),
     notes: text("notes"),
@@ -125,6 +133,10 @@ export const orders = pgTable(
     check(
       "orders_fulfillment_check",
       sql`${table.fulfillment} in ('pickup', 'delivery')`,
+    ),
+    check(
+      "orders_payment_method_check",
+      sql`${table.paymentMethod} in ('transfer', 'cash')`,
     ),
     check(
       "orders_delivery_has_address",

@@ -136,6 +136,7 @@ async function toResponses(
       total: row.total,
       fulfillment: row.fulfillment,
       deliveryAddress: row.deliveryAddress,
+      paymentMethod: row.paymentMethod,
       contactName: row.contactName,
       contactPhone: row.contactPhone,
       notes: row.notes,
@@ -217,6 +218,9 @@ export async function notifyNewOrder(
       notes: order.notes,
       currency: order.currency,
       subtotal: order.subtotal,
+      deliveryFee: order.deliveryFee,
+      total: order.total,
+      paymentMethod: order.paymentMethod,
       items: order.items,
     };
     tasks.push(sendNewOrderEmail(email), sendOrderReceivedEmail(email));
@@ -236,7 +240,8 @@ export async function notifyNewOrder(
         deliveryAddress: order.deliveryAddress,
         notes: order.notes,
         currency: order.currency,
-        subtotal: order.subtotal,
+        // The template shows one amount, labeled as the total.
+        subtotal: order.total,
         items: order.items,
       }),
     );
@@ -343,6 +348,9 @@ export async function placeOrder(
           id: stores.id,
           name: stores.name,
           currency: stores.currency,
+          acceptsCash: stores.acceptsCash,
+          acceptsTransfer: stores.acceptsTransfer,
+          deliveryFee: stores.deliveryFee,
           whatsapp: stores.whatsapp,
           ownerEmail: user.email,
         })
@@ -358,6 +366,19 @@ export async function placeOrder(
         .limit(1);
       if (!store) {
         throw new ApiError(404, "NOT_FOUND", "Esta tienda no está disponible.");
+      }
+
+      if (
+        input.paymentMethod &&
+        !(input.paymentMethod === "cash"
+          ? store.acceptsCash
+          : store.acceptsTransfer)
+      ) {
+        throw new ApiError(
+          409,
+          "PAYMENT_METHOD_UNAVAILABLE",
+          "Esta tienda no acepta ese método de pago.",
+        );
       }
 
       const ids = [...new Set(input.items.map((item) => item.productId))];
@@ -497,6 +518,8 @@ export async function placeOrder(
           customerId: actor.id,
           currency: store.currency,
           subtotal: fromCents(subtotalCents),
+          deliveryFee: input.fulfillment === "delivery" ? store.deliveryFee : 0,
+          paymentMethod: input.paymentMethod ?? null,
           fulfillment: input.fulfillment,
           deliveryAddress:
             input.fulfillment === "delivery" ? input.deliveryAddress : null,

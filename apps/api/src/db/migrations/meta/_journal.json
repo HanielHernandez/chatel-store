@@ -260,6 +260,13 @@
       "when": 1797284570660,
       "tag": "0036_owner_tour",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797286919426,
+      "tag": "0037_payment_and_delivery_fee",
+      "breakpoints": true
     }
   ]
 }

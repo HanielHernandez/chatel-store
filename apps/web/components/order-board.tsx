@@ -39,6 +39,7 @@ import {
   type OrderPricingInput,
   type OrderStatus,
   orderStatusLabels,
+  paymentMethodLabels,
   storeOrderMoves,
   updateOrderPricing,
   updateOrderStatus,
@@ -243,6 +244,9 @@ function OrderTicket({
           )}
           {order.fulfillment === "delivery" ? "A domicilio" : "Retiro"}
         </span>
+        {order.paymentMethod ? (
+          <span>{paymentMethodLabels[order.paymentMethod]}</span>
+        ) : null}
         <span>
           {units} unidad{units === 1 ? "" : "es"}
         </span>

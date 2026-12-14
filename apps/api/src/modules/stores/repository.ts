@@ -49,6 +49,10 @@ export type StoreRow = {
   longitude: number | null;
   openingHours: OpeningHours | null;
   currency: Currency;
+  acceptsCash: boolean;
+  acceptsTransfer: boolean;
+  transferBanks: string[];
+  deliveryFee: number;
   status: StoreStatus;
   statusReason: string | null;
   suspendedForPayment: boolean;
@@ -79,6 +83,10 @@ const selection = {
   longitude: stores.longitude,
   openingHours: stores.openingHours,
   currency: stores.currency,
+  acceptsCash: stores.acceptsCash,
+  acceptsTransfer: stores.acceptsTransfer,
+  transferBanks: stores.transferBanks,
+  deliveryFee: stores.deliveryFee,
   status: stores.status,
   statusReason: stores.statusReason,
   suspendedForPayment: stores.suspendedForPayment,
@@ -463,6 +471,10 @@ export async function updateStore(
     longitude: number | null;
     openingHours: OpeningHours | null;
     currency: Currency;
+    acceptsCash: boolean;
+    acceptsTransfer: boolean;
+    transferBanks: string[];
+    deliveryFee: number;
     status: StoreStatus;
     statusReason: string | null;
     suspendedForPayment: boolean;

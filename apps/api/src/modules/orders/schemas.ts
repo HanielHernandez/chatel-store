@@ -6,6 +6,8 @@ import {
   type OrderStatus,
   type OrderStatusChange,
   orderStatuses,
+  type PaymentMethod,
+  paymentMethods,
 } from "../../db/schema/orders.js";
 
 /** The most lines one order can have. */
@@ -42,6 +44,8 @@ export const createOrderSchema = z
       .min(1, { error: "El pedido no tiene productos." })
       .max(maxOrderItems),
     fulfillment: z.enum(fulfillmentKinds),
+    /** Optional so a web app from before it was asked can still order. */
+    paymentMethod: z.enum(paymentMethods).optional(),
     deliveryAddress: optionalText(500),
     /** Defaults to the signed-in user's account name. */
     contactName: z.string().trim().min(1).max(120).optional(),
@@ -174,6 +178,7 @@ export type OrderResponse = {
   total: number;
   fulfillment: FulfillmentKind;
   deliveryAddress: string | null;
+  paymentMethod: PaymentMethod | null;
   contactName: string;
   contactPhone: string;
   notes: string | null;

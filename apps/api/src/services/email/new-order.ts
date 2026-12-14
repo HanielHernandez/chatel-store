@@ -14,6 +14,9 @@ export type NewOrderEmail = {
   notes: string | null;
   currency: string;
   subtotal: number;
+  deliveryFee: number;
+  total: number;
+  paymentMethod: "transfer" | "cash" | null;
   items: { name: string; quantity: number; lineTotal: number }[];
 };
 
@@ -52,7 +55,18 @@ function summary(order: NewOrderEmail): string[] {
       (item) => `- ${item.quantity} × ${item.name}: ${money(item.lineTotal)}`,
     ),
     "",
-    `Total: ${money(order.subtotal)}`,
+    ...(order.deliveryFee > 0
+      ? [
+          `Subtotal: ${money(order.subtotal)}`,
+          `Envío: ${money(order.deliveryFee)}`,
+        ]
+      : []),
+    `Total: ${money(order.total)}`,
+    ...(order.paymentMethod
+      ? [
+          `Pago: ${order.paymentMethod === "cash" ? "efectivo" : "transferencia"}`,
+        ]
+      : []),
     "",
     `Contacto: ${order.contactName}, ${order.contactPhone}`,
     order.fulfillment === "delivery"

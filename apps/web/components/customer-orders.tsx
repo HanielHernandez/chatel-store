@@ -16,6 +16,7 @@ import {
   listMyOrders,
   type Order,
   type OrderPage,
+  paymentMethodLabels,
 } from "@/lib/orders";
 import { formatProductPrice } from "@/lib/products";
 
@@ -119,6 +120,9 @@ function OrderCard({
             {order.fulfillment === "delivery"
               ? "Entrega a domicilio"
               : "Retiro en la tienda"}
+            {order.paymentMethod
+              ? ` · ${paymentMethodLabels[order.paymentMethod]}`
+              : ""}
           </span>
           <span className="text-lg font-semibold text-brand tabular-nums">
             {formatProductPrice(order.total, order.currency)}

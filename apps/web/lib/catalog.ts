@@ -42,6 +42,13 @@ export type StoreRecord = {
   latitude: number | null;
   longitude: number | null;
   openingHours: OpeningHours | null;
+  currency: "NIO" | "USD";
+  acceptsCash: boolean;
+  acceptsTransfer: boolean;
+  /** The banks the store takes transfers in. */
+  transferBanks: string[];
+  /** Added to delivery orders, in the store's currency. */
+  deliveryFee: number;
   status: StoreStatus;
   /** Why it is suspended; null otherwise. */
   statusReason: string | null;
@@ -184,6 +191,10 @@ export function createStore(input: CreateStoreInput) {
 }
 
 export type UpdateStoreInput = {
+  acceptsCash?: boolean;
+  acceptsTransfer?: boolean;
+  transferBanks?: string[];
+  deliveryFee?: number;
   name?: string;
   description?: string | null;
   logoUrl?: string | null;
