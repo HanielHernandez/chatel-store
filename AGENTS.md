@@ -42,7 +42,7 @@ This Next.js version differs from older releases. Before editing `apps/web`, rea
 - Use **Drizzle ORM** for schema definitions, typed queries, and migrations.
 - Use **Zod** to validate external input and important data boundaries.
 - Keep database access inside the Hono backend.
-- Use migrations committed to source control. Do not rely on manual production schema changes.
+- Use migrations committed to source control. Do not rely on manual production schema changes. Each API deploy applies pending migrations before the new Worker goes live (README, "Production migrations"), so keep every migration backward compatible with the code already running.
 - Use transactions for operations that must succeed or fail together, such as confirming an import and creating its products.
 
 ### Files and catalog extraction
