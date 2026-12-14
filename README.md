@@ -43,6 +43,7 @@ Run one app with `pnpm dev:web` or `pnpm dev:api`.
 | `pnpm db:up`          | Start local PostgreSQL                        |
 | `pnpm db:down`        | Stop local PostgreSQL                         |
 | `pnpm db:migrate`     | Apply database migrations                     |
+| `pnpm --filter api db:migrate:deploy` | Apply pending migrations to production (`MIGRATION_DATABASE_URL`); `-- --check` only lists them |
 | `pnpm db:seed`        | Seed super admin and store categories         |
 | `pnpm search:reindex` | Rebuild the product search rows from products |
 | `pnpm files:backfill` | Create the `file` rows of images saved before migration `0027`, once per environment |
@@ -253,6 +254,17 @@ Public product search runs on Postgres full-text search (migration `0021`). The 
 - It needs the `unaccent` and `fuzzystrmatch` extensions. Both are trusted, so the database owner can create them, also on managed Postgres such as Neon.
 - `pnpm search:reindex` rebuilds every row in one transaction, for when the document shape changes.
 - The browser never queries the database: it searches through the API, and a future mobile app uses the same endpoint.
+
+## Production migrations
+
+Production migrations run automatically on every API deploy. The chatel-api Workers Build runs `pnpm run deploy` in `apps/api`, which runs `src/db/migrate-deploy.ts` and then `wrangler deploy`. If the migration fails, nothing is deployed and the old Worker keeps running.
+
+- It connects with the build secret `MIGRATION_DATABASE_URL` (Workers & Pages → chatel-api → Settings → Build → Variables and secrets): Neon's direct host, without `-pooler`. It never reads `DATABASE_URL`, so a local `.env` can't migrate production by accident.
+- All pending migrations run in one transaction, under an advisory lock, with `lock_timeout` 10 s so a blocked `ALTER TABLE` fails instead of stalling the site. A failed deploy can just be retried.
+- Only builds of `main` migrate (`WORKERS_CI_BRANCH`); the non-production branch deploy command must stay `npx wrangler versions upload`.
+- It records rows in `drizzle.__drizzle_migrations` like `drizzle-kit migrate`. Drizzle only compares with the newest applied `created_at`, so a migration merged with an older `when` than one already applied would be skipped silently; this script stops the deploy instead. Fix it by giving that migration a `when` newer than the last one in `meta/_journal.json`.
+- For a short while after the migration, the old API code runs on the new schema, and the web Worker deploys on its own. Write migrations so the running code keeps working: add columns and tables (nullable or with a default) in one deploy, and drop or rename them in a later deploy, after no code uses them.
+- To see what is pending without applying it: `MIGRATION_DATABASE_URL=… pnpm --filter api db:migrate:deploy -- --check`.
 
 ## Repository
 
