@@ -1,3 +1,4 @@
+import { Store } from "lucide-react";
 import Link from "next/link";
 import { Suspense } from "react";
 import { AccountMenu } from "@/components/account-menu";
@@ -25,6 +26,16 @@ export function SiteHeader() {
               Managua
             </span>
             */}
+            <Link
+              href="/stores"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full px-2 font-medium sm:px-3 text-brand-ink transition-colors hover:bg-brand-cream focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+              <Store
+                aria-hidden="true"
+                className="hidden size-4 text-brand sm:block"
+              />
+              Tiendas
+            </Link>
             <AccountMenu />
             <CartButton />
           </nav>

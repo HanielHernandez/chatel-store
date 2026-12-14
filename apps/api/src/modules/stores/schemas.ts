@@ -19,6 +19,14 @@ const description = z.string().trim().min(1).max(5000).nullable();
 const logoUrl = z.url().max(2000).nullable();
 const coverImageUrl = z.url().max(2000).nullable();
 const address = z.string().trim().min(1).max(500).nullable();
+/** Free text, so a town missing from the web's list still fits; spaces are collapsed. */
+const city = z
+  .string()
+  .trim()
+  .min(2)
+  .max(80)
+  .transform((value) => value.replace(/\s+/g, " "))
+  .nullable();
 const latitude = z.number().min(-90).max(90).nullable();
 const longitude = z.number().min(-180).max(180).nullable();
 const categoryId = z.uuid();
@@ -45,6 +53,56 @@ export const listStoresQuerySchema = listQuerySchema.extend({
   status: z.enum(storeStatuses).optional(),
 });
 
+/** The public store directory: active stores, filtered by city, category or name. */
+export const storeDirectoryQuerySchema = z
+  .object({
+    page: listQuerySchema.shape.page,
+    pageSize: z.preprocess(
+      (value) => (value === undefined || value === "" ? 24 : value),
+      z.coerce.number().int().min(1).max(60),
+    ),
+    city: z.string().trim().min(1).max(80).optional(),
+    categoryId: z.uuid().optional(),
+    q: z.string().trim().min(1).max(100).optional(),
+    /**
+     * The buyer's location ("Cerca de mí"): with it, only stores with a map
+     * point are listed, nearest first, each with its distance.
+     */
+    lat: z.coerce.number().min(-90).max(90).optional(),
+    lng: z.coerce.number().min(-180).max(180).optional(),
+    /** With a location, leaves out stores farther than this. */
+    radiusKm: z.coerce.number().positive().max(500).optional(),
+  })
+  .refine((value) => (value.lat === undefined) === (value.lng === undefined), {
+    error: "lat and lng must be sent together.",
+  })
+  .refine((value) => value.radiusKm === undefined || value.lat !== undefined, {
+    error: "radiusKm needs lat and lng.",
+  });
+
+export type StoreDirectoryQuery = z.infer<typeof storeDirectoryQuerySchema>;
+
+/** A store as the directory lists it: only what its card shows. */
+export type DirectoryStoreResponse = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  logoUrl: string | null;
+  city: string | null;
+  avgRating: number | null;
+  reviewCount: number;
+  category: { id: string; name: string };
+  /** Straight-line distance from the buyer, in km; null without a location. */
+  distanceKm: number | null;
+};
+
+/** A city with how many active stores it has, for the directory's filter. */
+export type DirectoryCityResponse = {
+  name: string;
+  storeCount: number;
+};
+
 /** Publishes (or reactivates) a store, or suspends it with a reason. */
 export const storeStatusSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("ACTIVE") }),
@@ -65,6 +123,7 @@ export const createStoreSchema = z
     logoUrl: logoUrl.optional(),
     coverImageUrl: coverImageUrl.optional(),
     address: address.optional(),
+    city: city.optional(),
     latitude: latitude.optional(),
     longitude: longitude.optional(),
     openingHours: openingHoursSchema.optional(),
@@ -90,6 +149,7 @@ export const ownerStoreSchema = z
     logoUrl: z.url().max(2000).optional(),
     coverImageUrl: z.url().max(2000).optional(),
     address: z.string().trim().min(1).max(500).optional(),
+    city: city.unwrap().optional(),
     latitude: latitude.optional(),
     longitude: longitude.optional(),
     phone: z.string().trim().min(1).max(30).optional(),
@@ -108,6 +168,7 @@ export const updateStoreSchema = z
     logoUrl: logoUrl.optional(),
     coverImageUrl: coverImageUrl.optional(),
     address: address.optional(),
+    city: city.optional(),
     latitude: latitude.optional(),
     longitude: longitude.optional(),
     openingHours: openingHoursSchema.optional(),
@@ -143,6 +204,7 @@ export type StoreResponse = {
   whatsapp: string | null;
   email: string;
   address: string | null;
+  city: string | null;
   latitude: number | null;
   longitude: number | null;
   openingHours: OpeningHours | null;

@@ -26,6 +26,8 @@ import {
   hasPricesInOtherCurrency,
   hasSellableProduct,
   insertStore,
+  listDirectoryCities,
+  listDirectoryStores,
   listStores,
   listStoresByOwner,
   publishDraftStore,
@@ -37,8 +39,11 @@ import {
 } from "./repository.js";
 import type {
   CreateStoreInput,
+  DirectoryCityResponse,
+  DirectoryStoreResponse,
   ListStoresQuery,
   OwnerStoreInput,
+  StoreDirectoryQuery,
   StoreResponse,
   StoreStatusInput,
   UpdateStoreInput,
@@ -61,6 +66,7 @@ function toStore(row: StoreRow): StoreResponse {
     whatsapp: row.whatsapp,
     email: row.email,
     address: row.address,
+    city: row.city,
     latitude: row.latitude,
     longitude: row.longitude,
     openingHours: row.openingHours,
@@ -157,6 +163,31 @@ export async function getStore(
   id: string,
 ): Promise<StoreResponse> {
   return visibleStore(await requireStore(id), actor);
+}
+
+/** The public store directory, with the cities buyers can filter by. */
+export async function getStoreDirectory(
+  query: StoreDirectoryQuery,
+): Promise<Page<DirectoryStoreResponse> & { cities: DirectoryCityResponse[] }> {
+  const [result, cities] = await Promise.all([
+    listDirectoryStores(query),
+    listDirectoryCities(),
+  ]);
+  return {
+    items: result.items.map(
+      ({ categoryId, categoryName, distanceKm, ...store }) => ({
+        ...store,
+        category: { id: categoryId, name: categoryName },
+        // To 100 m: the map point of a store is not more precise than that.
+        distanceKm:
+          distanceKm == null ? null : Math.round(distanceKm * 10) / 10,
+      }),
+    ),
+    page: query.page,
+    pageSize: query.pageSize,
+    total: result.total,
+    cities,
+  };
 }
 
 /** The public store page: what anyone sees, signed in or not. */
@@ -359,6 +390,7 @@ export async function createStore(
       whatsapp: input.whatsapp ?? null,
       email,
       address: input.address ?? null,
+      city: input.city ?? null,
       latitude: input.latitude ?? null,
       longitude: input.longitude ?? null,
       openingHours: input.openingHours ?? null,
@@ -426,6 +458,7 @@ export async function createOwnerStore(
       whatsapp: null,
       email: (input.email ?? account.email).trim().toLowerCase(),
       address: input.address ?? null,
+      city: input.city ?? null,
       latitude: input.latitude ?? null,
       longitude: input.longitude ?? null,
       openingHours: null,

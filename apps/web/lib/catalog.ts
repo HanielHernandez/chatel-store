@@ -38,6 +38,7 @@ export type StoreRecord = {
   whatsapp: string | null;
   email: string;
   address: string | null;
+  city: string | null;
   latitude: number | null;
   longitude: number | null;
   openingHours: OpeningHours | null;
@@ -83,6 +84,7 @@ export type CreateStoreInput = {
   logoUrl?: string;
   coverImageUrl?: string;
   address?: string | null;
+  city?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   openingHours?: OpeningHours | null;
@@ -187,6 +189,7 @@ export type UpdateStoreInput = {
   logoUrl?: string | null;
   coverImageUrl?: string | null;
   address?: string | null;
+  city?: string | null;
   latitude?: number | null;
   longitude?: number | null;
   openingHours?: OpeningHours | null;

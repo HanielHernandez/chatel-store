@@ -80,6 +80,16 @@ function contactHref(store: StoreRecord) {
   return null;
 }
 
+/** The address with the city after it, unless the address already says it. */
+function placeLine(store: StoreRecord): string {
+  const address = store.address?.trim() ?? "";
+  const city = store.city?.trim() ?? "";
+  if (!city || address.toLowerCase().includes(city.toLowerCase())) {
+    return address || city;
+  }
+  return address ? `${address}, ${city}` : city;
+}
+
 function Detail({ label, value }: { label: string; value: string | null }) {
   return (
     <div>
@@ -218,6 +228,7 @@ function StoreInfo({ store }: { store: StoreRecord }) {
         <p className="text-sm text-muted-foreground">Sin descripción.</p>
       )}
       <dl className="grid gap-4 sm:grid-cols-2">
+        <Detail label="Ciudad" value={store.city} />
         <Detail label="Dirección" value={store.address} />
         <Detail
           label="Ubicación"
@@ -306,13 +317,13 @@ export function StoreProfile({
                   </p>
                 ) : null}
                 <div className="mt-3 flex flex-col gap-1.5 text-sm text-brand-ink">
-                  {store.address?.trim() ? (
+                  {store.address?.trim() || store.city ? (
                     <p className="flex items-center gap-2">
                       <MapPin
                         aria-hidden="true"
                         className="size-4 shrink-0 text-brand"
                       />
-                      {store.address}
+                      {placeLine(store)}
                     </p>
                   ) : null}
                   {hoursToday ? (

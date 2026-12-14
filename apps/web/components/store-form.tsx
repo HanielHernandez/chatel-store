@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { CityPicker } from "@/components/city-picker";
 import { ImageDropzone } from "@/components/image-dropzone";
 import { OpeningHoursEditor } from "@/components/opening-hours-editor";
 import { StoreLocationPicker } from "@/components/store-location-picker";
@@ -63,6 +64,7 @@ export function StoreForm() {
   const router = useRouter();
   const [categories, setCategories] = useState<CategoryRecord[]>([]);
   const [categoryId, setCategoryId] = useState("");
+  const [city, setCity] = useState("");
   const [status, setStatus] = useState<StoreStatus>("DRAFT");
   const [hours, setHours] = useState<OpeningHours>([]);
   const [formError, setFormError] = useState<string | null>(null);
@@ -148,6 +150,7 @@ export function StoreForm() {
 
       const description = String(data.get("description") ?? "").trim();
       const address = String(data.get("address") ?? "").trim();
+      const city = String(data.get("city") ?? "").trim();
       const phone = String(data.get("phone") ?? "").trim();
       const whatsapp = String(data.get("whatsapp") ?? "").trim();
       const slug = String(data.get("slug") ?? "").trim();
@@ -159,6 +162,7 @@ export function StoreForm() {
         status,
         ...(description ? { description } : {}),
         ...(address ? { address } : {}),
+        ...(city ? { city } : {}),
         ...(phone ? { phone } : {}),
         ...(whatsapp ? { whatsapp } : {}),
         ...(slug ? { slug } : {}),
@@ -315,6 +319,14 @@ export function StoreForm() {
                 required
                 autoComplete="email"
                 className={fieldClass}
+              />
+            </Field>
+            <Field id="store-city" label="Ciudad">
+              <CityPicker
+                id="store-city"
+                name="city"
+                value={city}
+                onChange={setCity}
               />
             </Field>
             <div className="md:col-span-2">
