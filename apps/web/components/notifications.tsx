@@ -19,6 +19,11 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { ApiRequestError } from "@/lib/api";
 import {
   type AppNotification,
@@ -403,29 +408,48 @@ export function NotificationBell({
         }
       }}
     >
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={label}
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={label}
+                  className={cn(
+                    "relative size-10",
+                    tone === "dark"
+                      ? "text-white hover:bg-white/10 hover:text-white"
+                      : "rounded-full bg-primary text-primary-foreground hover:bg-primary/80 hover:text-primary-foreground",
+                    className,
+                  )}
+                />
+              }
+            />
+          }
+        >
+          <Bell
             className={cn(
-              "relative size-10",
-              tone === "dark"
-                ? "text-white hover:bg-white/10 hover:text-white"
-                : "rounded-full text-brand-ink hover:bg-brand-cream",
-              className,
+              "size-5",
+              tone === "dark" ? "text-primary" : "text-primary-foreground",
             )}
           />
-        }
-      >
-        <Bell className="size-5" />
-        {unread > 0 ? (
-          <span className="absolute top-1 right-1 flex min-w-4.5 items-center justify-center rounded-full bg-brand-peach px-1 text-[11px] leading-4.5 font-semibold text-brand-ink">
-            {unread > 9 ? "9+" : unread}
-          </span>
-        ) : null}
-      </DropdownMenuTrigger>
+          {unread > 0 ? (
+            <span
+              className={cn(
+                "absolute flex min-w-4.5 items-center justify-center rounded-full bg-brand-peach px-1 text-[11px] leading-4.5 font-semibold text-brand-ink",
+                tone === "dark"
+                  ? "top-1 right-1"
+                  : "-top-1.5 -right-1.5 border-2 border-white",
+              )}
+            >
+              {unread > 9 ? "9+" : unread}
+            </span>
+          ) : null}
+        </TooltipTrigger>
+        <TooltipContent side="bottom">Notificaciones</TooltipContent>
+      </Tooltip>
       <DropdownMenuContent
         align="end"
         className="max-h-[70vh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto p-0"
