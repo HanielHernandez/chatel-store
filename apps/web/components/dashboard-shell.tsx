@@ -3,6 +3,7 @@
 import {
   ArrowLeft,
   CalendarClock,
+  ChartColumn,
   CircleUser,
   Gauge,
   ImageIcon,
@@ -71,7 +72,18 @@ const adminItems: NavItem[] = [
     label: "Suscripciones",
     icon: CalendarClock,
   },
-  { href: "/dashboard/products", label: "Productos", icon: Package },
+  {
+    href: "/dashboard/products",
+    label: "Productos",
+    icon: Package,
+    excludePaths: ["/dashboard/products/categories"],
+  },
+  {
+    href: "/dashboard/products/categories",
+    label: "Categorías",
+    icon: Tags,
+  },
+  { href: "/dashboard/stats", label: "Estadísticas", icon: ChartColumn },
   {
     href: "/dashboard/banners",
     label: "Contenido del sitio",
@@ -86,6 +98,7 @@ const ownerItems: NavItem[] = [
   { href: "/dashboard", label: "Resumen", icon: LayoutDashboard, exact: true },
   { href: "/dashboard/store", label: "Mi tienda", icon: Store, exact: true },
   { href: "/dashboard/orders", label: "Pedidos", icon: ShoppingBag },
+  { href: "/dashboard/stats", label: "Estadísticas", icon: ChartColumn },
   {
     href: "/dashboard/products",
     label: "Productos",
@@ -118,7 +131,6 @@ const adminOnlyPaths = [
 const ownerProductPaths = [
   "/dashboard/products/new",
   "/dashboard/products/import",
-  "/dashboard/products/categories",
   "/dashboard/usage",
 ];
 

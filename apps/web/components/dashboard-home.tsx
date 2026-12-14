@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ChartColumn,
   CircleUser,
   ImageIcon,
   type LucideIcon,
@@ -41,6 +42,12 @@ const adminSections: {
     icon: Package,
   },
   {
+    href: "/dashboard/stats",
+    title: "Estadísticas",
+    description: "Visitas y pedidos de cada tienda.",
+    icon: ChartColumn,
+  },
+  {
     href: "/dashboard/banners",
     title: "Contenido del sitio",
     description: "Editar el aviso de arriba y los banners del inicio.",
@@ -77,6 +84,12 @@ const ownerSections: {
     title: "Pedidos",
     description: "Los pedidos que llegan a tu tienda.",
     icon: ShoppingBag,
+  },
+  {
+    href: "/dashboard/stats",
+    title: "Estadísticas",
+    description: "Visitas a tu tienda y pedidos por día.",
+    icon: ChartColumn,
   },
   {
     href: "/dashboard/products",

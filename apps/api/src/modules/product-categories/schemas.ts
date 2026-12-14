@@ -24,6 +24,15 @@ export type UpdateProductCategoryInput = z.infer<
   typeof updateProductCategorySchema
 >;
 
+export const reorderProductCategoriesSchema = z.strictObject({
+  /** Every live category of the store, each once, first to last. */
+  ids: z.array(z.uuid()).min(1).max(200),
+});
+
+export type ReorderProductCategoriesInput = z.infer<
+  typeof reorderProductCategoriesSchema
+>;
+
 /** A store's product category as the API returns it to the store's owner. */
 export type ProductCategoryResponse = {
   id: string;

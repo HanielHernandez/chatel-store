@@ -245,6 +245,20 @@ Migration `0031_subscription_expiry`, `apps/api/src/modules/subscriptions/`. Own
 - The public doesn't see the reason of a payment suspension (`details.reason` is null). An owner whose plan expired can't publish a draft (`409 SUBSCRIPTION_EXPIRED`). An admin suspending a store emails the owner with the reason.
 - Emails are in `services/email/subscription.ts` (Resend). `SUPPORT_EMAIL`, optional, is their reply-to.
 
+## Store stats
+
+Migration `0033_store_stats`, `apps/api/src/modules/stats/`. Visits and orders per day for each store, at `/dashboard/stats` ("Estadísticas"): owners see their store, admins pick any store.
+
+- The public store and product pages call `POST /api/stats/views` with `{ storeId, productId? }` once per page load (`components/view-tracker.tsx`), without cookies. Admins and the store's own owner aren't counted; bots and browsers without a user agent are ignored; views of stores or products that aren't public are ignored (`counted: false`).
+- Counts are kept as one row per store and day in Nicaragua time (`store_daily_stat`: store views, product views, visitors), so the table grows by at most one row per store a day.
+- Visitors: a visitor counts once per store and day by `store_visitor_seen`, keyed by an HMAC (with `BETTER_AUTH_SECRET`) of the day, store, IP and user agent, cut to 32 hex characters. No IP or user agent is stored, and keys differ per store and day. The daily cron deletes keys older than yesterday (`pruneVisitorKeys`). The visitor total over a period sums days, so someone who came on two days counts twice.
+- `GET /api/stores/:id/stats?days=7|30|90` (owner or admin): every day of the period with zeros on quiet days, plus totals, orders received per day (from `orders`) and completed orders with their sales per currency.
+- The counter is public, so anyone can inflate it with scripted requests; it is for guidance, not billing.
+
+## Product category order
+
+`PUT /api/stores/:id/product-categories/order` with `{ ids }` (every live category of the store, each once) numbers them 1, 2, 3… in one statement; a list that doesn't match answers `409 CATEGORY_ORDER_STALE`. New categories, by hand or from an import, go last. The public store page shows categories in this order. `/dashboard/products/categories` has up and down buttons, and admins can open it too, with a store picker.
+
 ## Search
 
 Public product search runs on Postgres full-text search (migration `0021`). The `product_search` table holds one row per product anyone may see: active, undeleted products of stores that are not deleted.

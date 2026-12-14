@@ -14,7 +14,7 @@ export default function ProductCategoriesPage() {
     <section className="space-y-6">
       <PageHeader
         title="Categorías"
-        description="Agrupá tus productos, por ejemplo Bebidas o Postres."
+        description="Agrupá tus productos, por ejemplo Bebidas o Postres. Tus clientes ven las categorías en este orden."
         actions={
           <Link
             href="/dashboard/products"

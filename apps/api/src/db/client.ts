@@ -11,6 +11,7 @@ import * as planSchema from "./schema/plans.js";
 import * as reviewSchema from "./schema/reviews.js";
 import * as searchSchema from "./schema/search.js";
 import * as siteSchema from "./schema/site.js";
+import * as statsSchema from "./schema/stats.js";
 
 const schema = {
   ...authSchema,
@@ -22,6 +23,7 @@ const schema = {
   ...reviewSchema,
   ...searchSchema,
   ...siteSchema,
+  ...statsSchema,
 };
 
 export type Database = NodePgDatabase<typeof schema> & { $client: Pool };

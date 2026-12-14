@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { StoreProfile } from "@/components/store-profile";
 import { buttonVariants } from "@/components/ui/button";
+import { ViewTracker } from "@/components/view-tracker";
 import { ApiRequestError } from "@/lib/api";
 import { getStoreBySlug, type StoreRecord } from "@/lib/catalog";
 
@@ -86,5 +87,10 @@ export function PublicStore({ slug }: { slug: string }) {
     return <p className="text-sm text-muted-foreground">Cargando…</p>;
   }
 
-  return <StoreProfile store={store} />;
+  return (
+    <>
+      <ViewTracker storeId={store.id} ownerUserId={store.ownerUserId} />
+      <StoreProfile store={store} />
+    </>
+  );
 }
