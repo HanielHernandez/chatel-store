@@ -44,14 +44,14 @@ export function CartButton() {
             />
           }
         >
-          <ShoppingCart />
+          <ShoppingCart className="size-5" />
           {count > 0 ? (
             <Badge className="absolute -top-1.5 -right-1.5 h-5 min-w-5 border-2 border-white px-1">
               {count}
             </Badge>
           ) : null}
         </TooltipTrigger>
-        <TooltipContent side="bottom">{label}</TooltipContent>
+        <TooltipContent side="bottom">Mi carrito</TooltipContent>
       </Tooltip>
       <CartDrawer />
     </>
