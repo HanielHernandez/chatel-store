@@ -153,7 +153,9 @@ export const ownerStoreSchema = z
     latitude: latitude.optional(),
     longitude: longitude.optional(),
     phone: z.string().trim().min(1).max(30).optional(),
+    whatsapp: whatsapp.unwrap().optional(),
     email: z.email().optional(),
+    openingHours: openingHoursSchema.optional(),
     currency: z.enum(currencies).optional(),
   })
   .refine(coordinatesTogether, {

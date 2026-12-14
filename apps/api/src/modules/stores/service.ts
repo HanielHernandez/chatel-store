@@ -9,6 +9,7 @@ import { sendStoreAccountEmail } from "../../services/email/store-account.js";
 import { sendStoresSuspendedEmail } from "../../services/email/subscription.js";
 import { findActiveCategory } from "../categories/repository.js";
 import { uploadedImagesAllowed } from "../files/service.js";
+import { listOwnerStoreIds } from "../plans/repository.js";
 import { subscriptionExpired } from "../subscriptions/repository.js";
 import {
   canAssignStoreOwner,
@@ -440,6 +441,12 @@ export async function createOwnerStore(
     throw new ApiError(403, "FORBIDDEN", "You cannot create this store.");
   }
 
+  // An owner creates their own store once, from onboarding or later from the
+  // dashboard; any other store comes from an admin.
+  if ((await listOwnerStoreIds(actor.id)).length > 0) {
+    throw new ApiError(409, "CONFLICT", "Ya tenés una tienda.");
+  }
+
   await requireCategory(input.categoryId);
   await checkStoreImages(actor, null, input);
   const context = await auth.$context;
@@ -455,13 +462,13 @@ export async function createOwnerStore(
       logoUrl: input.logoUrl ?? null,
       coverImageUrl: input.coverImageUrl ?? null,
       phone: input.phone ?? null,
-      whatsapp: null,
+      whatsapp: input.whatsapp ?? null,
       email: (input.email ?? account.email).trim().toLowerCase(),
       address: input.address ?? null,
       city: input.city ?? null,
       latitude: input.latitude ?? null,
       longitude: input.longitude ?? null,
-      openingHours: null,
+      openingHours: input.openingHours ?? null,
       currency: input.currency ?? "NIO",
       status: "DRAFT",
       categoryId: input.categoryId,

@@ -293,6 +293,13 @@ describe("owner onboarding", {
       longitude: 200,
     });
     assert.equal(blocked.status, 400);
+
+    const second = await send("/api/stores/onboarding", "POST", ownerCookie, {
+      name: `Segunda ${stamp}`,
+      description: "Ya tiene una tienda.",
+      categoryId,
+    });
+    assert.equal(second.status, 409);
   });
 
   it("gives the invited owner the invitation's plan, once", async () => {
