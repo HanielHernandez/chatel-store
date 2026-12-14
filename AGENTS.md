@@ -335,4 +335,6 @@ Done:
 
 - Store stats and category order (migration `0033_store_stats`, `modules/stats/`, see the README): daily per-store counts of store views, product views and visitors (no cookies, a daily keyed hash dedupes visitors), plus orders, at `/dashboard/stats` for owners and admins. Owners and admins reorder product categories at `/dashboard/products/categories`.
 
+- Live notifications (migration `0034_notifications`, `modules/notifications/`, see the README): triggers on `import_jobs` and `store` status changes write `notification` rows; `GET /api/notifications/stream` (SSE, session cookie, resumes with Last-Event-ID) feeds toasts, a dashboard bell and the import pages, with polling as the fallback.
+
 Next: not decided.
