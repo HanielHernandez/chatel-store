@@ -1,11 +1,14 @@
 import { apiRequest, apiUrl } from "@/lib/api";
+import { formatProductPrice } from "@/lib/products";
 
 export type NotificationType =
   | "import_progress"
   | "import_review"
   | "import_failed"
   | "import_completed"
-  | "store_status";
+  | "store_status"
+  | "order_status"
+  | "order_total";
 
 export type AppNotification = {
   id: number;
@@ -64,6 +67,16 @@ function text(value: unknown): string | null {
 
 function count(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function money(value: unknown, currency: unknown): string | null {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return null;
+  }
+  return formatProductPrice(
+    value,
+    currency === "USD" || currency === "NIO" ? currency : null,
+  );
 }
 
 function products(n: number): string {
@@ -155,6 +168,71 @@ export function describeNotification(
         title: "Tu tienda pasó a borrador",
         body: `${storeName} no aparece en Chatel hasta que la publiques.`,
         href: "/dashboard/store",
+        tone: "info",
+      };
+    }
+    case "order_status": {
+      const href = text(data.orderId)
+        ? `/orders/${text(data.orderId)}`
+        : "/orders";
+      const from = text(data.storeName) ?? "La tienda";
+      const total = money(data.total, data.currency);
+      switch (data.status) {
+        case "accepted":
+          return {
+            title: "Tu pedido fue aceptado",
+            body: `${from} aceptó tu pedido y lo está preparando.${total ? ` Total: ${total}.` : ""}`,
+            href,
+            tone: "success",
+          };
+        case "ready":
+          return {
+            title: "Tu pedido está listo",
+            body:
+              data.fulfillment === "delivery"
+                ? `${from} tiene listo tu pedido para enviártelo.`
+                : `${from} tiene listo tu pedido. Ya podés pasar a retirarlo.`,
+            href,
+            tone: "success",
+          };
+        case "completed":
+          return {
+            title: "Pedido completado",
+            body: `${from} marcó tu pedido como entregado. ¡Contanos qué te parecieron los productos!`,
+            href,
+            tone: "success",
+          };
+        case "rejected":
+          return {
+            title: "Tu pedido no pudo ser atendido",
+            body: `${from} no puede atender este pedido. Podés escribirle o pedir en otra tienda.`,
+            href,
+            tone: "error",
+          };
+        default:
+          return {
+            title: "Tu pedido fue actualizado",
+            body: `${from} actualizó tu pedido.`,
+            href,
+            tone: "info",
+          };
+      }
+    }
+    case "order_total": {
+      const href = text(data.orderId)
+        ? `/orders/${text(data.orderId)}`
+        : "/orders";
+      const from = text(data.storeName) ?? "La tienda";
+      const total = money(data.total, data.currency);
+      const fee = typeof data.deliveryFee === "number" ? data.deliveryFee : 0;
+      const details = [
+        fee > 0 ? `envío ${money(fee, data.currency)}` : null,
+        text(data.adjustmentNote),
+      ].filter(Boolean);
+      return {
+        title: "Nuevo total de tu pedido",
+        body: `${from} confirmó el total: ${total ?? "revisalo en tu pedido"}${details.length > 0 ? ` (${details.join(", ")})` : ""}.`,
+        href,
         tone: "info",
       };
     }

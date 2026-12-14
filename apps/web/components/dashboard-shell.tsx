@@ -25,10 +25,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
-import {
-  NotificationBell,
-  NotificationsProvider,
-} from "@/components/notifications";
+import { NotificationBell } from "@/components/notifications";
 import { OwnerTour } from "@/components/owner-tour";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -399,20 +396,16 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           </SheetContent>
         </Sheet>
         {brand}
-        {customer ? null : (
-          <div data-tour="bell" className="ml-auto">
-            <NotificationBell />
-          </div>
-        )}
+        <div data-tour="bell" className="ml-auto">
+          <NotificationBell />
+        </div>
       </header>
       <aside className="hidden w-60 shrink-0 flex-col bg-brand-ink text-white md:flex">
         <div className="flex items-start justify-between gap-2 py-5 pr-3 pl-5">
           {brand}
-          {customer ? null : (
-            <div data-tour="bell">
-              <NotificationBell />
-            </div>
-          )}
+          <div data-tour="bell">
+            <NotificationBell />
+          </div>
         </div>
         <div data-tour="nav" className="flex flex-1 flex-col">
           {sidebarBody()}
@@ -423,11 +416,6 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     </div>
   );
 
-  // Owners and admins hear about imports and store changes; customers
-  // have nothing to hear about yet.
-  return customer ? (
-    shell
-  ) : (
-    <NotificationsProvider>{shell}</NotificationsProvider>
-  );
+  // The notifications themselves come from the provider in the root layout.
+  return shell;
 }

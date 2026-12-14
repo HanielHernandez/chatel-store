@@ -3,6 +3,7 @@
 import { ArrowLeft, Check, Printer } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useNotificationEvents } from "@/components/notifications";
 import {
   LineImage,
   OrderStatusBadge,
@@ -269,6 +270,18 @@ export function OrderInvoice({ orderId }: { orderId: string }) {
   const role = useSessionStore((state) => state.user?.role);
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Goes up when the store changes this order, to load it again. */
+  const [version, setVersion] = useState(0);
+
+  useNotificationEvents((notification) => {
+    if (
+      (notification.type === "order_status" ||
+        notification.type === "order_total") &&
+      notification.data.orderId === orderId
+    ) {
+      setVersion((value) => value + 1);
+    }
+  });
 
   useEffect(() => {
     if (useSessionStore.getState().status === "unknown") {
@@ -281,6 +294,7 @@ export function OrderInvoice({ orderId }: { orderId: string }) {
       return;
     }
     let active = true;
+    void version;
     getOrder(orderId)
       .then((result) => {
         if (active) {
@@ -301,7 +315,7 @@ export function OrderInvoice({ orderId }: { orderId: string }) {
     return () => {
       active = false;
     };
-  }, [orderId, status]);
+  }, [orderId, status, version]);
 
   return (
     <div className="space-y-4">

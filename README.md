@@ -225,6 +225,8 @@ Owners see import results and store status changes without reloading: a toast, a
 - The web app (`components/notifications.tsx`) opens the stream only while the tab is visible, catches up when the tab comes back, and polls every 15 seconds if the stream fails 3 times. The import pages reload a job as soon as its status changes and poll only every 20 seconds while the stream is open.
 - The daily cron deletes progress rows after a day and the rest after 30 days.
 
+Buyers get notices too (migration `0039_buyer_notifications`): a trigger on `orders` notifies the customer when the store moves their order (`order_status`: accepted, ready, completed, rejected; their own cancel isn't notified) or changes a pending order's total (`order_total`, with the delivery fee and adjustment note). `data` carries `orderId`, the store's name and slug, the status and the total. The provider (`NotificationsProvider`) is mounted once in the root layout and follows the session, so the stream survives navigation; the bell sits in the site header for every signed-in user and in the dashboard for everyone, customers included. "Mis pedidos" and an order's page reload when one of these arrives.
+
 ## Stock and final price
 
 - **Stock.** `product.stock` is optional: `null` means the store doesn't track it. Placing an order locks the ordered products (`SELECT … FOR UPDATE`, in id order so concurrent orders never deadlock), refuses quantities above the stock with `409 OUT_OF_STOCK` (`details.items[]` gives each `productId` and `available`), and takes the units in the same transaction. Each line records what it took in `order_items.reserved_quantity`; rejecting or cancelling the order gives those units back once and resets it to 0. Stock moves don't touch the product's `updated_at`.
@@ -293,6 +295,10 @@ Migration `0033_store_stats`, `apps/api/src/modules/stats/`. Visits and orders p
 The first time a store owner reaches `/dashboard` (right after onboarding), a guided tour opens (driver.js). It visits the summary, the store page (edit, cover and logo, publishing), products (new product, import, categories), orders, stats and plan usage, pointing at elements marked `data-tour="…"`. Steps live in `apps/web/lib/owner-tour.ts`; a step whose element isn't on screen is shown centered.
 
 Finishing or closing it calls `POST /api/me/owner-tour`, which sets `user.owner_tour_seen_at` (migration `0036_owner_tour`, first date kept), so it doesn't open again on other devices. `GET /api/me` returns `ownerTourSeenAt`. The "Ver guía otra vez" buttons (summary page and sidebar) replay it. Owners who existed before the migration also see it once.
+
+### Buyer walkthrough
+
+The first time a signed-in customer (`CUSTOMER` only) reaches the home page, a shorter tour shows the search, the store directory, the cart, the bell, "Mis pedidos" and the account menu (steps in `apps/web/lib/customer-tour.ts`, mounted in the root layout). `POST /api/me/customer-tour` sets `user.customer_tour_seen_at` (migration `0039`); "Ver guía" in the account menu replays it. Both tours share `components/guided-tour.tsx`.
 
 ## Search
 

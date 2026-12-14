@@ -29,6 +29,8 @@ import {
   type NotificationText,
   notificationStreamUrl,
 } from "@/lib/notifications";
+import { isCustomerOnly } from "@/lib/roles";
+import { useSessionStore } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 /** Polling when the live stream can't stay open. */
@@ -44,6 +46,8 @@ type Listener = (notification: AppNotification) => void;
 type Toast = NotificationText & { id: number };
 
 type NotificationsValue = {
+  /** True once someone is signed in; the bell hides otherwise. */
+  enabled: boolean;
   items: AppNotification[];
   unread: number;
   /** True while the live stream is open; screens can poll less then. */
@@ -55,6 +59,10 @@ type NotificationsValue = {
 const NotificationsContext = createContext<NotificationsValue | null>(null);
 
 /**
+ * Mounted once for the whole site (root layout), so moving between pages
+ * keeps one stream. It waits for the session and starts over when the user
+ * changes; signed out it does nothing.
+ *
  * Keeps the signed-in user's notifications: the latest for the bell, a toast
  * for each new one, and every event (import progress included) for screens
  * that follow a job. New ones arrive over Server-Sent Events while the tab
@@ -63,6 +71,7 @@ const NotificationsContext = createContext<NotificationsValue | null>(null);
  */
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const userId = useSessionStore((state) => state.user?.id ?? null);
   const pathRef = useRef(pathname);
   pathRef.current = pathname;
   const [items, setItems] = useState<AppNotification[]>([]);
@@ -109,6 +118,15 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
+    // A new user (or none) starts from nothing.
+    cursor.current = null;
+    setItems([]);
+    setUnread(0);
+    setToasts([]);
+    setLive(false);
+    if (!userId) {
+      return;
+    }
     let stopped = false;
     let source: EventSource | null = null;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
@@ -235,7 +253,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       closeStream();
       stopPolling();
     };
-  }, [receive]);
+  }, [receive, userId]);
 
   const markAllRead = useCallback(() => {
     const upTo = cursor.current ?? undefined;
@@ -254,8 +272,15 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ items, unread, live, markAllRead, subscribe }),
-    [items, unread, live, markAllRead, subscribe],
+    () => ({
+      enabled: userId !== null,
+      items,
+      unread,
+      live,
+      markAllRead,
+      subscribe,
+    }),
+    [userId, items, unread, live, markAllRead, subscribe],
   );
 
   return (
@@ -349,10 +374,21 @@ function timeAgo(value: string): string {
   return format.format(Math.round(seconds / 86_400), "day");
 }
 
-/** The bell: unread count, and the latest notifications when opened. */
-export function NotificationBell({ className }: { className?: string }) {
+/**
+ * The bell: unread count, and the latest notifications when opened. `dark`
+ * sits on the dashboard's dark sidebar and header, `light` on the site's
+ * white header.
+ */
+export function NotificationBell({
+  className,
+  tone = "dark",
+}: {
+  className?: string;
+  tone?: "dark" | "light";
+}) {
   const context = useContext(NotificationsContext);
-  if (!context) {
+  const role = useSessionStore((state) => state.user?.role);
+  if (!context?.enabled) {
     return null;
   }
   const { items, unread, markAllRead } = context;
@@ -374,7 +410,10 @@ export function NotificationBell({ className }: { className?: string }) {
             size="icon"
             aria-label={label}
             className={cn(
-              "relative size-10 text-white hover:bg-white/10 hover:text-white",
+              "relative size-10",
+              tone === "dark"
+                ? "text-white hover:bg-white/10 hover:text-white"
+                : "rounded-full text-brand-ink hover:bg-brand-cream",
               className,
             )}
           />
@@ -396,8 +435,9 @@ export function NotificationBell({ className }: { className?: string }) {
         </p>
         {items.length === 0 ? (
           <p className="px-4 py-6 text-center text-sm text-muted-foreground">
-            Sin novedades por ahora. Te avisamos aquí cuando una importación
-            termine o cambie el estado de tu tienda.
+            {isCustomerOnly(role)
+              ? "Sin novedades por ahora. Te avisamos aquí cuando una tienda acepte, confirme o tenga listo tu pedido."
+              : "Sin novedades por ahora. Te avisamos aquí cuando una importación termine, cambie el estado de tu tienda o una tienda actualice tus pedidos."}
           </p>
         ) : (
           <ul className="divide-y divide-brand-line">

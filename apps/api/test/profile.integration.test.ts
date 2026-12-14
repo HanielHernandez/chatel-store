@@ -84,6 +84,26 @@ describe("profile", {
     );
   });
 
+  it("remembers the buyer walkthrough apart from the owner one", async () => {
+    const mark = () =>
+      app.request("/api/me/customer-tour", {
+        method: "POST",
+        headers: { origin, cookie },
+      });
+    const first = (await (await mark()).json()) as {
+      data: { customerTourSeenAt: string };
+    };
+    assert.ok(first.data.customerTourSeenAt);
+    const second = (await (await mark()).json()) as {
+      data: { customerTourSeenAt: string };
+    };
+    assert.equal(second.data.customerTourSeenAt, first.data.customerTourSeenAt);
+    assert.equal(
+      (await app.request("/api/me/customer-tour", { method: "POST" })).status,
+      401,
+    );
+  });
+
   it("requires signing in", async () => {
     assert.equal((await app.request("/api/me")).status, 401);
   });

@@ -1,22 +1,12 @@
 "use client";
 
 import { create } from "zustand";
+import type { TourStep } from "@/components/guided-tour";
 import { apiRequest } from "@/lib/api";
 import type { Profile } from "@/lib/profile";
 
 /** One stop of the store owner walkthrough. */
-export type OwnerTourStep = {
-  /** The dashboard page the step is shown on. */
-  path: string;
-  /**
-   * `data-tour` values to point at, first visible one wins (the sidebar on a
-   * computer, the menu button on a phone). Without one the step is centered.
-   */
-  targets?: string[];
-  title: string;
-  description: string;
-  side?: "top" | "right" | "bottom" | "left";
-};
+export type OwnerTourStep = TourStep;
 
 export const ownerTourSteps: OwnerTourStep[] = [
   {
