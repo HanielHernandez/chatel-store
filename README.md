@@ -277,10 +277,63 @@ Production migrations run automatically on every API deploy. The chatel-api Work
 
 - It connects with the build secret `MIGRATION_DATABASE_URL` (Workers & Pages → chatel-api → Settings → Build → Variables and secrets): Neon's direct host, without `-pooler`. It never reads `DATABASE_URL`, so a local `.env` can't migrate production by accident.
 - All pending migrations run in one transaction, under an advisory lock, with `lock_timeout` 10 s so a blocked `ALTER TABLE` fails instead of stalling the site. A failed deploy can just be retried.
-- Only builds of `main` migrate (`WORKERS_CI_BRANCH`); the non-production branch deploy command must stay `npx wrangler versions upload`.
+- Only builds of `main` migrate production, and only builds of `staging` migrate staging (`WORKERS_CI_BRANCH`). The script also reads the database's environment mark (see "Staging") and stops if the URL points at the other environment.
 - It records rows in `drizzle.__drizzle_migrations` like `drizzle-kit migrate`. Drizzle only compares with the newest applied `created_at`, so a migration merged with an older `when` than one already applied would be skipped silently; this script stops the deploy instead. Fix it by giving that migration a `when` newer than the last one in `meta/_journal.json`.
 - For a short while after the migration, the old API code runs on the new schema, and the web Worker deploys on its own. Write migrations so the running code keeps working: add columns and tables (nullable or with a default) in one deploy, and drop or rename them in a later deploy, after no code uses them.
 - To see what is pending without applying it: `MIGRATION_DATABASE_URL=… pnpm --filter api db:migrate:deploy -- --check`.
+
+## Staging
+
+Staging is a second copy of the whole site, with fake data, for trying changes before they reach customers.
+
+| | Production | Staging |
+| --- | --- | --- |
+| Web | https://chatelmarket.com (Worker `chatel-store`) | https://staging.chatelmarket.com (Worker `chatel-store-staging`) |
+| API | https://api.chatelmarket.com (Worker `chatel-api`) | https://staging-api.chatelmarket.com (Worker `chatel-api-staging`) |
+| Images | https://img.chatelmarket.com (R2 `chatel-public`) | https://img-staging.chatelmarket.com (R2 `chatel-public-staging`) |
+| Private files | R2 `chatel-private` | R2 `chatel-private-staging` |
+| Import queues | `chatel-imports`, `chatel-imports-dlq` | `chatel-imports-staging`, `chatel-imports-staging-dlq` |
+| Database | Neon branch `production` (Hyperdrive `chatel-db`) | Neon branch `staging` (Hyperdrive `chatel-db-staging`) |
+| Git branch that deploys | `main` | `staging` |
+
+### How it is kept apart from production
+
+- **Data.** The Neon branch `staging` was created *schema-only* from production: same tables, no customer rows. `apps/api/src/db/staging-seed.sql` loads fake stores, products and users (all `@staging.chatelmarket.com`). Its `neondb_owner` password was reset on that branch only, so staging credentials can't open production.
+- **Environment mark.** The staging database carries `COMMENT ON DATABASE chatelstore IS 'chatel-environment=staging'`. `migrate-deploy.ts --target staging` refuses a database without it, and the production run refuses one with it, so a URL pasted into the wrong build fails instead of migrating the wrong database. The seed file checks it too.
+- **Email.** `APP_ENV=staging` requires `EMAIL_REDIRECT_TO`: every email (orders, invites, password resets, subscription reminders) goes only to that address, with the real recipients in the subject. Staging sends from `staging@chatelmarket.com` with its own Resend key (sending only).
+- **WhatsApp.** The Cloud API notice never runs when `APP_ENV=staging`, even with its secrets set.
+- **Search engines.** The staging web build has `NEXT_PUBLIC_APP_ENV=staging`: `robots.txt` disallows everything, pages carry `noindex`, and every response has `X-Robots-Tag: noindex, nofollow`. The staging Workers have no `workers.dev` or preview URLs.
+- **Access.** Put `staging.chatelmarket.com` behind Cloudflare Access (Zero Trust → Access → Applications → Self-hosted, allow your own emails). Leave `staging-api` outside Access: the browser calls it across origins and Access would block those requests; it has its own sign-in and no data worth protecting.
+
+### Configuration
+
+Each Worker's settings are in the `env.staging` block of its `wrangler.jsonc` (bindings, routes and non-secret vars). Secrets are set on the staging Worker itself (Workers & Pages → `chatel-api-staging` → Settings → Variables and secrets, or `wrangler secret put NAME --env staging`):
+
+- `BETTER_AUTH_SECRET`, `DATABASE_URL` (staging branch, pooler host), `RESEND_API_KEY`: set.
+- `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`: an R2 API token limited to `chatel-public-staging` and `chatel-private-staging`. Needed for image uploads.
+- `ANTHROPIC_API_KEY`: optional; without it, image imports fail in staging.
+
+The Workers Builds of the staging Workers watch the `staging` branch and run `pnpm run deploy:staging` in `apps/api` and `apps/web`. The API build has its own `MIGRATION_DATABASE_URL` (staging branch, direct host); the web build has `NEXT_PUBLIC_API_URL=https://staging-api.chatelmarket.com` and `NEXT_PUBLIC_APP_ENV=staging`.
+
+### Promoting a change: staging → main
+
+1. Merge the feature's pull request into `staging` (or push to `staging`). Both staging Workers build; the API build migrates the staging database first.
+2. Try it on https://staging.chatelmarket.com.
+3. Open a pull request from `staging` to `main` and merge it. Production builds the same commits and runs the same migrations.
+4. If `main` gets a hotfix directly, merge `main` back into `staging` so they don't drift.
+
+Migrations run on staging first, so a migration that fails there never reaches production. Still keep them backward compatible (see "Production migrations").
+
+### Resetting staging data
+
+Don't use Neon's "Reset from parent" on `staging`: it copies production's data. To start over, delete the branch and create it again from `production` with "Schema only", then:
+
+1. Reset `neondb_owner`'s password on the new branch and update `DATABASE_URL` (Worker), `MIGRATION_DATABASE_URL` (build) and the `chatel-db-staging` Hyperdrive origin.
+2. Run `COMMENT ON DATABASE chatelstore IS 'chatel-environment=staging';`.
+3. Fill `drizzle.__drizzle_migrations` (one row per migration in `meta/_journal.json`, `created_at` = its `when`), so the deploy doesn't re-run migrations on the copied schema.
+4. Run `apps/api/src/db/staging-seed.sql` in the Neon SQL editor on the `staging` branch.
+
+Seeded users have no password: use "Olvidé mi contraseña" and the link arrives at `EMAIL_REDIRECT_TO`.
 
 ## Repository
 
