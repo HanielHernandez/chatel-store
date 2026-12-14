@@ -54,6 +54,9 @@ function ImportSummary({ result }: { result: ImportConfirmResult }) {
           {result.created + result.updated > 0
             ? `Guardamos ${plural(result.created + result.updated, "producto", "productos")} en tu catálogo como activos.`
             : "No se guardó ningún producto."}
+          {result.variants
+            ? ` Incluyen ${plural(result.variants, "variante", "variantes")}.`
+            : ""}
           {result.categoriesCreated
             ? ` Creamos ${plural(result.categoriesCreated, "categoría nueva", "categorías nuevas")}.`
             : ""}

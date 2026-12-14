@@ -40,11 +40,14 @@ export type ImportConfirmResult = {
   invalid: number;
   /** Categories the confirm created; missing on older imports. */
   categoriesCreated?: number;
+  /** Variants written from grouped items; missing when none. */
+  variants?: number;
 };
 
 export type ImportColumnMapping = {
   headers: string[];
-  fields: Partial<Record<ImportItemField, string | null>>;
+  /** `variant`: a column of sizes or flavors, used to group rows. */
+  fields: Partial<Record<ImportItemField | "variant", string | null>>;
 };
 
 export type ImportJob = {
@@ -81,8 +84,21 @@ export type ImportItem = {
   categoryChange: { from: string; to: string } | null;
   position: number;
   sourceRow: number | null;
+  /** Items with the same group become one product with a variant each. */
+  groupId: string | null;
+  /** The item's variant name ("500 g") while it is in a group. */
+  variantName: string | null;
   createdAt: string;
 };
+
+/** Fields the items of a group share: those of the product. */
+export const productLevelFields: ImportItemField[] = [
+  "name",
+  "description",
+  "currency",
+  "sku",
+  "category",
+];
 
 export type ImportJobDetail = ImportJob & { items: ImportItem[] };
 
@@ -198,11 +214,28 @@ export function updateImportItem(
     data?: ImportItemData;
     action?: ImportItemAction;
     matchedProductId?: string | null;
+    variantName?: string | null;
   },
 ) {
   return apiRequest<ImportItem>(
     `/api/imports/${encodeURIComponent(jobId)}/items/${encodeURIComponent(itemId)}`,
     { method: "PATCH", body: JSON.stringify(body) },
+  );
+}
+
+/** Makes these items one product with a variant each. */
+export function groupImportItems(jobId: string, itemIds: string[]) {
+  return apiRequest<ImportJobDetail>(
+    `/api/imports/${encodeURIComponent(jobId)}/groups`,
+    { method: "POST", body: JSON.stringify({ itemIds }) },
+  );
+}
+
+/** Takes these items out of their groups, each a product of its own again. */
+export function ungroupImportItems(jobId: string, itemIds: string[]) {
+  return apiRequest<ImportJobDetail>(
+    `/api/imports/${encodeURIComponent(jobId)}/ungroup`,
+    { method: "POST", body: JSON.stringify({ itemIds }) },
   );
 }
 
@@ -227,6 +260,7 @@ const sellerFacingCodes = new Set([
   "UPLOAD_MISSING",
   "STORAGE_NOT_CONFIGURED",
   "CATEGORY_LIMIT",
+  "PLAN_LIMIT_REACHED",
 ]);
 
 export function importErrorMessage(caught: unknown, fallback: string): string {

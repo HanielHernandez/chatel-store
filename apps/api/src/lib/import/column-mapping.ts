@@ -21,6 +21,7 @@ export const sheetFields = [
   "sku",
   "stock",
   "category",
+  "variant",
 ] as const;
 export type SheetField = (typeof sheetFields)[number];
 
@@ -40,6 +41,8 @@ const fieldDescriptions: Record<SheetField, string> = {
     "The quantity available (e.g. Existencia, Inventario, Cantidad, Stock, Qty).",
   category:
     "The product's category or section in the store (e.g. Categoría, Sección, Línea, Departamento, Tipo, Category). Not a brand or supplier.",
+  variant:
+    "A column that holds only the presentation that tells apart rows of the same product, such as size, weight, volume, flavor or color (e.g. Tamaño, Presentación, Talla, Medida, Sabor, Color, Variante, Size). Null when the presentation is part of the name or there is no such column.",
 };
 
 const instructions = `Map the columns of a product spreadsheet from a small store in Nicaragua to our product fields. Headers may be in Spanish or English, abbreviated or misspelled.

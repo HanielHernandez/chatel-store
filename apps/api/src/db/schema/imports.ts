@@ -47,6 +47,13 @@ export type ImportConfirmResult = {
   invalid: number;
   /** Product categories the confirm created; missing on older results. */
   categoriesCreated?: number;
+  /**
+   * Variants written to the created and updated products, from grouped
+   * items; missing on older results. `created` and `updated` count
+   * products, so a group of three sizes counts once there. Missing when
+   * the confirm wrote none.
+   */
+  variants?: number;
 };
 
 /**
@@ -63,7 +70,7 @@ export type ImportItemError = {
   path: string;
   message: string;
   /** Set on errors the API recomputes, such as a SKU repeated in the import. */
-  code?: "DUPLICATE_SKU";
+  code?: "DUPLICATE_SKU" | "VARIANT_NAME";
 };
 
 /**
@@ -148,6 +155,16 @@ export const importItems = pgTable(
     position: integer("position").notNull().default(0),
     /** The spreadsheet row the item came from; null for images. */
     sourceRow: integer("source_row"),
+    /**
+     * Items of one job that share a group become ONE product with a
+     * variant per item when confirmed: the first item by position gives the
+     * product's name, description, currency, code and category (the API
+     * keeps those equal across the group), and each item its own variant
+     * name, price and stock. Null for an item that is a product of its own.
+     */
+    groupId: text("group_id"),
+    /** The item's variant name ("500 g") while it is in a group. */
+    variantName: varchar("variant_name", { length: 100 }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
