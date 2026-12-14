@@ -20,6 +20,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useNotificationEvents } from "@/components/notifications";
 import { OrderPricingDialog } from "@/components/order-pricing-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -585,6 +586,13 @@ export function OrderBoard({ storeId }: { storeId: string }) {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [checkNewOrders]);
+
+  // A new order's notification: check the pending lane right away.
+  useNotificationEvents((notification) => {
+    if (notification.type === "order_new" && notification.storeId === storeId) {
+      void checkNewOrders();
+    }
+  });
 
   async function refresh() {
     setRefreshing(true);

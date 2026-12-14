@@ -8,7 +8,8 @@ export type NotificationType =
   | "import_completed"
   | "store_status"
   | "order_status"
-  | "order_total";
+  | "order_total"
+  | "order_new";
 
 export type AppNotification = {
   id: number;
@@ -22,13 +23,23 @@ export type AppNotification = {
 
 export type NotificationPage = {
   items: AppNotification[];
+  /** There are older notifications than these ("Cargar más"). */
+  hasMore: boolean;
   unread: number;
   lastId: number;
 };
 
-/** The bell's latest notifications, newest first. */
-export function listNotifications(limit = 15): Promise<NotificationPage> {
-  return apiRequest<NotificationPage>(`/api/notifications?limit=${limit}`);
+/**
+ * The bell's latest notifications, newest first; with `before`, the next
+ * page of older ones.
+ */
+export function listNotifications(
+  limit = 10,
+  before?: number,
+): Promise<NotificationPage> {
+  return apiRequest<NotificationPage>(
+    `/api/notifications?limit=${limit}${before === undefined ? "" : `&before=${before}`}`,
+  );
 }
 
 /** Notifications after `after`, oldest first: the polling fallback. */
@@ -217,6 +228,22 @@ export function describeNotification(
             tone: "info",
           };
       }
+    }
+    case "order_new": {
+      const total = money(data.total, data.currency);
+      const who = text(data.contactName) ?? "Un cliente";
+      const how =
+        data.fulfillment === "delivery"
+          ? "envío a domicilio"
+          : data.fulfillment === "pickup"
+            ? "retiro en tienda"
+            : null;
+      return {
+        title: "Nuevo pedido",
+        body: `${who} hizo un pedido en ${storeName}${total ? ` por ${total}` : ""}${how ? `, ${how}` : ""}. Revisalo y aceptalo.`,
+        href: "/dashboard/orders",
+        tone: "info",
+      };
     }
     case "order_total": {
       const href = text(data.orderId)

@@ -10,7 +10,7 @@
  *   every day at 8:00 in Nicaragua, sends plan reminders and suspends the
  *   stores of owners whose plan ended (`subscriptionCron`), and forgets
  *   the visitor keys of past days (`pruneVisitorKeys`) and old
- *   notifications (`pruneNotifications`).
+ *   import progress rows (`pruneNotifications`; other notifications are kept).
  *
  * Run it locally with `pnpm --filter api dev:worker` (wrangler simulates
  * the queues, R2 and the cron). The Node server (`pnpm dev`) keeps the
@@ -120,7 +120,7 @@ export default {
           const pruned = await pruneVisitorKeys();
           console.log(`Forgot ${pruned} visitor key(s) of past days.`);
           const forgotten = await pruneNotifications();
-          console.log(`Deleted ${forgotten} old notification(s).`);
+          console.log(`Deleted ${forgotten} old import progress row(s).`);
         }),
       );
       return;

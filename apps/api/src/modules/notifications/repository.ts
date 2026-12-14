@@ -8,7 +8,6 @@ import {
   lt,
   lte,
   max,
-  or,
   sql,
 } from "drizzle-orm";
 import { type Database, db } from "../../db/client.js";
@@ -36,10 +35,14 @@ function toItem(row: Row): NotificationItem {
  */
 const fresh = sql`${notifications.createdAt} <= now()`;
 
-/** The newest notifications of a user, newest first, for the bell. */
+/**
+ * The newest notifications of a user, newest first, for the bell; with
+ * `before`, the ones older than that id ("Cargar más").
+ */
 export async function listLatest(
   userId: string,
   limit: number,
+  before?: number,
 ): Promise<NotificationItem[]> {
   const rows = await db
     .select()
@@ -48,6 +51,7 @@ export async function listLatest(
       and(
         eq(notifications.userId, userId),
         fresh,
+        before === undefined ? undefined : lt(notifications.id, before),
         // Progress is only for live screens.
         sql`${notifications.type} <> 'import_progress'`,
       ),
@@ -108,20 +112,18 @@ export async function markRead(userId: string, upTo?: number): Promise<void> {
 }
 
 /**
- * Forgets old notifications, for the daily cron: progress ones after a
- * day, the rest after 30 days.
+ * For the daily cron: forgets import progress rows after a day. They only
+ * drive live screens and are never listed; every other notification is
+ * kept, so the bell's history goes back to the first one.
  */
 export async function deleteOldNotifications(now: Date): Promise<number> {
   const day = 24 * 60 * 60 * 1000;
   const rows = await db
     .delete(notifications)
     .where(
-      or(
-        lt(notifications.createdAt, new Date(now.getTime() - 30 * day)),
-        and(
-          eq(notifications.type, "import_progress"),
-          lt(notifications.createdAt, new Date(now.getTime() - day)),
-        ),
+      and(
+        eq(notifications.type, "import_progress"),
+        lt(notifications.createdAt, new Date(now.getTime() - day)),
       ),
     )
     .returning({ id: notifications.id });

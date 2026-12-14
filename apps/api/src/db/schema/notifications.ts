@@ -20,6 +20,8 @@ import { importJobs } from "./imports.js";
  *   suspended, reactivated, closed).
  * - order_status: the store moved one of the user's orders (accepted,
  *   ready, completed, rejected). Only for the buyer; their own cancel isn't.
+ * - order_new: a customer placed an order at one of the user's stores
+ *   (migration 0040), for the store's owner.
  * - order_total: the store set the delivery fee or an adjustment of one of
  *   the user's pending orders, so its total changed.
  */
@@ -31,6 +33,7 @@ export const notificationTypes = [
   "store_status",
   "order_status",
   "order_total",
+  "order_new",
 ] as const;
 
 export type NotificationType = (typeof notificationTypes)[number];
@@ -40,7 +43,8 @@ export type NotificationType = (typeof notificationTypes)[number];
  * `import_jobs` and `store` (migration 0034) and `orders` (migration 0039), so every code path that
  * changes a status records it. The id only grows, so it is also the
  * position the live stream (`GET /api/notifications/stream`) resumes from.
- * The daily cron deletes old rows.
+ * Rows are kept: only `import_progress` ones, never listed, are deleted by
+ * the daily cron.
  */
 export const notifications = pgTable(
   "notification",

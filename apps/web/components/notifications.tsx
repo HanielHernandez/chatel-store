@@ -39,7 +39,8 @@ const fallbackPollMs = 15_000;
 const maxStreamErrors = 3;
 const toastMs = 7000;
 const maxToasts = 3;
-const bellSize = 15;
+/** Notifications per page of the bell. */
+const bellSize = 10;
 
 type Listener = (notification: AppNotification) => void;
 
@@ -49,6 +50,10 @@ type NotificationsValue = {
   /** True once someone is signed in; the bell hides otherwise. */
   enabled: boolean;
   items: AppNotification[];
+  /** Older notifications exist; `loadMore` brings the next page. */
+  hasMore: boolean;
+  loadingMore: boolean;
+  loadMore: () => void;
   unread: number;
   /** True while the live stream is open; screens can poll less then. */
   live: boolean;
@@ -75,10 +80,15 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const pathRef = useRef(pathname);
   pathRef.current = pathname;
   const [items, setItems] = useState<AppNotification[]>([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [unread, setUnread] = useState(0);
   const [live, setLive] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const listeners = useRef(new Set<Listener>());
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const loadingMoreRef = useRef(false);
   const cursor = useRef<number | null>(null);
 
   const dismiss = useCallback((id: number) => {
@@ -99,9 +109,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         return;
       }
       setItems((current) =>
-        [notification, ...current.filter((n) => n.id !== notification.id)]
-          .sort((a, b) => b.id - a.id)
-          .slice(0, bellSize),
+        // Kept whole: the bell's history only grows while the page is open.
+        [notification, ...current.filter((n) => n.id !== notification.id)].sort(
+          (a, b) => b.id - a.id,
+        ),
       );
       if (!notification.read) {
         setUnread((current) => current + 1);
@@ -121,6 +132,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     // A new user (or none) starts from nothing.
     cursor.current = null;
     setItems([]);
+    setHasMore(false);
     setUnread(0);
     setToasts([]);
     setLive(false);
@@ -220,6 +232,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           return;
         }
         setItems(page.items);
+        setHasMore(page.hasMore);
         setUnread(page.unread);
         cursor.current = page.lastId;
         openStream();
@@ -255,6 +268,33 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     };
   }, [receive, userId]);
 
+  const loadMore = useCallback(() => {
+    const oldest = itemsRef.current.at(-1)?.id;
+    if (oldest === undefined || loadingMoreRef.current) {
+      return;
+    }
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    void listNotifications(bellSize, oldest)
+      .then((page) => {
+        setItems((current) => {
+          const known = new Set(current.map((item) => item.id));
+          return [
+            ...current,
+            ...page.items.filter((item) => !known.has(item.id)),
+          ].sort((a, b) => b.id - a.id);
+        });
+        setHasMore(page.hasMore);
+      })
+      .catch(() => {
+        // The button stays; another tap tries again.
+      })
+      .finally(() => {
+        loadingMoreRef.current = false;
+        setLoadingMore(false);
+      });
+  }, []);
+
   const markAllRead = useCallback(() => {
     const upTo = cursor.current ?? undefined;
     setUnread(0);
@@ -275,12 +315,25 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     () => ({
       enabled: userId !== null,
       items,
+      hasMore,
+      loadingMore,
+      loadMore,
       unread,
       live,
       markAllRead,
       subscribe,
     }),
-    [userId, items, unread, live, markAllRead, subscribe],
+    [
+      userId,
+      items,
+      hasMore,
+      loadingMore,
+      loadMore,
+      unread,
+      live,
+      markAllRead,
+      subscribe,
+    ],
   );
 
   return (
@@ -391,7 +444,8 @@ export function NotificationBell({
   if (!context?.enabled) {
     return null;
   }
-  const { items, unread, markAllRead } = context;
+  const { items, unread, markAllRead, hasMore, loadingMore, loadMore } =
+    context;
   const label =
     unread > 0 ? `Notificaciones, ${unread} sin leer` : "Notificaciones";
 
@@ -472,6 +526,19 @@ export function NotificationBell({
             })}
           </ul>
         )}
+        {hasMore ? (
+          <div className="border-t border-brand-line p-2">
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full rounded-xl text-brand"
+              disabled={loadingMore}
+              onClick={loadMore}
+            >
+              {loadingMore ? "Cargando…" : "Cargar más notificaciones"}
+            </Button>
+          </div>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );
