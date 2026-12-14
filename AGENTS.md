@@ -337,4 +337,6 @@ Done:
 
 - Live notifications (migration `0034_notifications`, `modules/notifications/`, see the README): triggers on `import_jobs` and `store` status changes write `notification` rows; `GET /api/notifications/stream` (SSE, session cookie, resumes with Last-Event-ID) feeds toasts, a dashboard bell and the import pages, with polling as the fallback.
 
+- Owner walkthrough (migration `0036_owner_tour`, see the README): a driver.js tour (`components/owner-tour.tsx`, steps in `lib/owner-tour.ts`) opens by itself the first time a store owner reaches `/dashboard`, walks through the store, products, import, categories, orders, stats and plan pages (elements marked with `data-tour`), and `POST /api/me/owner-tour` saves `user.owner_tour_seen_at` when it is finished or closed. "Ver guía otra vez" (summary page and sidebar) replays it.
+
 Next: not decided.

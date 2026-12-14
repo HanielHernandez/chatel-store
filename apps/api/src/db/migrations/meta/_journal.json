@@ -253,6 +253,13 @@
       "when": 1797282294693,
       "tag": "0035_import_item_variants",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797284570660,
+      "tag": "0036_owner_tour",
+      "breakpoints": true
     }
   ]
 }

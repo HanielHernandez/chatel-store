@@ -33,4 +33,6 @@ export type ProfileResponse = {
   address: string | null;
   image: string | null;
   role: string | null;
+  /** Set once the owner finished or skipped the dashboard walkthrough. */
+  ownerTourSeenAt: Date | null;
 };

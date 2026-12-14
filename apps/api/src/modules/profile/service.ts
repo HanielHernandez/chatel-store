@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { AuthUser } from "../../auth/session.js";
 import { db } from "../../db/client.js";
 import { user } from "../../db/schema/auth.js";
@@ -15,6 +15,7 @@ const columns = {
   address: user.address,
   image: user.image,
   role: user.role,
+  ownerTourSeenAt: user.ownerTourSeenAt,
 };
 
 export async function getProfile(actor: AuthUser): Promise<ProfileResponse> {
@@ -23,6 +24,24 @@ export async function getProfile(actor: AuthUser): Promise<ProfileResponse> {
     .from(user)
     .where(eq(user.id, actor.id))
     .limit(1);
+  if (!row) {
+    throw new ApiError(404, "NOT_FOUND", "Account was not found.");
+  }
+  return row;
+}
+
+/**
+ * Records that the owner finished or skipped the dashboard walkthrough, so it
+ * doesn't open again on any device. Replaying it later keeps the first date.
+ */
+export async function markOwnerTourSeen(
+  actor: AuthUser,
+): Promise<ProfileResponse> {
+  const [row] = await db
+    .update(user)
+    .set({ ownerTourSeenAt: sql`coalesce(${user.ownerTourSeenAt}, now())` })
+    .where(eq(user.id, actor.id))
+    .returning(columns);
   if (!row) {
     throw new ApiError(404, "NOT_FOUND", "Account was not found.");
   }

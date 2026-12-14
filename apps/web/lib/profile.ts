@@ -8,6 +8,8 @@ export type Profile = {
   address: string | null;
   image: string | null;
   role: string | null;
+  /** When the owner finished or skipped the dashboard walkthrough. */
+  ownerTourSeenAt: string | null;
 };
 
 export type ProfileChanges = {
