@@ -185,6 +185,7 @@ describe("owner onboarding", {
         token: invite.token,
         password,
         passwordConfirmation: password,
+        acceptTerms: true,
       },
     );
     assert.equal(accepted.status, 201);
@@ -324,6 +325,7 @@ describe("owner onboarding", {
         token,
         password,
         passwordConfirmation: password,
+        acceptTerms: true,
       },
     );
     assert.equal(accepted.status, 201);

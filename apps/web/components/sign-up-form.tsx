@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useState } from "react";
-import { LegalConsentNote } from "@/components/legal-page";
+import { LegalConsentCheckbox } from "@/components/legal-page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,9 +26,16 @@ export function SignUpForm() {
     const email = String(form.get("email") ?? "").trim();
     const password = String(form.get("password") ?? "");
     const confirmation = String(form.get("passwordConfirmation") ?? "");
+    const acceptTerms = form.get("acceptTerms") === "on";
 
     if (password !== confirmation) {
       setError("Las contraseñas no coinciden.");
+      return;
+    }
+    if (!acceptTerms) {
+      setError(
+        "Para crear tu cuenta, aceptá los Términos y condiciones y la Política de privacidad.",
+      );
       return;
     }
 
@@ -36,7 +43,7 @@ export function SignUpForm() {
     setError(null);
 
     try {
-      await signUp({ name, email, password });
+      await signUp({ name, email, password, acceptTerms });
       // Read the session back so the role comes from the API.
       await useSessionStore.getState().loadSession();
       router.push(callback ?? "/");
@@ -99,6 +106,7 @@ export function SignUpForm() {
           className={fieldClass}
         />
       </div>
+      <LegalConsentCheckbox />
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -111,7 +119,6 @@ export function SignUpForm() {
       >
         {pending ? "Creando cuenta…" : "Crear cuenta"}
       </Button>
-      <LegalConsentNote action="crear tu cuenta" />
       <p className="text-center text-sm text-muted-foreground">
         ¿Ya tenés cuenta?{" "}
         <Link

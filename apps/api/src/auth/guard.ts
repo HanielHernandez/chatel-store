@@ -10,6 +10,7 @@ import {
   parseRoles,
   ROLES,
 } from "./roles.js";
+import { requireTermsOnSignUp } from "./terms.js";
 
 const roleAssignmentPaths = new Set([
   "/admin/create-user",
@@ -68,7 +69,9 @@ function rolesRequested(path: string, body: Record<string, unknown>): string[] {
   return readRoleList(data.role);
 }
 
-export const guardRoleAssignment = createAuthMiddleware(async (ctx) => {
+export const guardAuthRequests = createAuthMiddleware(async (ctx) => {
+  requireTermsOnSignUp(ctx.path, ctx.body);
+
   const assignsRole = roleAssignmentPaths.has(ctx.path);
   const managesAccount = accountManagementPaths.has(ctx.path);
 

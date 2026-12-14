@@ -27,6 +27,8 @@ export const user = pgTable("user", {
   customerTourSeenAt: timestamp("customer_tour_seen_at", {
     withTimezone: true,
   }),
+  /** When the person ticked "I accept the terms and privacy policy". */
+  termsAcceptedAt: timestamp("terms_accepted_at", { withTimezone: true }),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at")
     .defaultNow()
