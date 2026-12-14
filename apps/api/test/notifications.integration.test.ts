@@ -252,7 +252,12 @@ describe("notifications", {
     const theirs = (
       await (await get("/api/notifications", other.cookie)).json()
     ).data;
-    assert.deepEqual(theirs, { items: [], unread: 0, lastId: 0 });
+    assert.deepEqual(theirs, {
+      items: [],
+      hasMore: false,
+      unread: 0,
+      lastId: 0,
+    });
 
     const since = await get(
       `/api/notifications?after=${page.lastId - 1}`,
@@ -341,10 +346,46 @@ describe("notifications", {
     assert.equal(quiet[0]?.event, "ready");
   });
 
-  it("prunes old notifications", async () => {
+  it("pages the bell ten at a time, newest first", async () => {
+    await db.insert(notifications).values(
+      Array.from({ length: 12 }, (_, index) => ({
+        userId: other.id,
+        type: "store_status" as const,
+        data: { status: "ACTIVE", n: index },
+      })),
+    );
+    type Page = {
+      data: { items: { id: number }[]; hasMore: boolean; unread: number };
+    };
+    const first = (await (
+      await get("/api/notifications", other.cookie)
+    ).json()) as Page;
+    assert.equal(first.data.items.length, 10);
+    assert.equal(first.data.hasMore, true);
+    const ids = first.data.items.map((item) => item.id);
+    assert.deepEqual(
+      ids,
+      [...ids].sort((a, b) => b - a),
+    );
+    const oldest = ids[ids.length - 1];
+    const second = (await (
+      await get(`/api/notifications?before=${oldest}`, other.cookie)
+    ).json()) as Page;
+    assert.equal(second.data.items.length, 2);
+    assert.equal(second.data.hasMore, false);
+    assert.ok(second.data.items.every((item) => item.id < (oldest ?? 0)));
+    // Reading a page doesn't mark anything read.
+    assert.equal(second.data.unread, 12);
+  });
+
+  it("keeps notifications, forgetting only import progress", async () => {
+    const before = await db
+      .select({ type: notifications.type })
+      .from(notifications)
+      .where(eq(notifications.userId, owner.id));
     await db
       .update(notifications)
-      .set({ createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) })
+      .set({ createdAt: new Date(Date.now() - 90 * 24 * 60 * 60 * 1000) })
       .where(eq(notifications.userId, owner.id));
     const deleted = await pruneNotifications();
     assert.ok(deleted >= 2);
@@ -352,6 +393,10 @@ describe("notifications", {
       .select({ type: notifications.type })
       .from(notifications)
       .where(eq(notifications.userId, owner.id));
+    assert.equal(
+      left.length,
+      before.filter((row) => row.type !== "import_progress").length,
+    );
     assert.ok(left.length > 0);
     assert.ok(left.every((row) => row.type !== "import_progress"));
   });

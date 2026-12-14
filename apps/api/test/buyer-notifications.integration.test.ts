@@ -190,7 +190,11 @@ describe("buyer order notifications", {
 
     // The store's owner doesn't get the buyer's notices.
     const owner = await bell(ownerCookie);
-    assert.ok(owner.items.every((item) => item.data.orderId !== orderId));
+    assert.ok(
+      owner.items.every(
+        (item) => item.type === "order_new" || item.data.orderId !== orderId,
+      ),
+    );
   });
 
   it("tells the buyer when the store changes the total or rejects", async () => {
@@ -217,7 +221,7 @@ describe("buyer order notifications", {
       .from(notifications)
       .where(eq(notifications.storeId, storeId));
     const mine = rows
-      .filter((row) => row.data.orderId === orderId)
+      .filter((row) => row.data.orderId === orderId && row.type !== "order_new")
       .sort((a, b) => a.id - b.id);
     assert.deepEqual(
       mine.map((row) => row.type),
@@ -231,6 +235,25 @@ describe("buyer order notifications", {
     assert.equal(mine[1]?.data.status, "rejected");
   });
 
+  it("tells the store's owner about each new order", async () => {
+    const orderId = await placeOrder();
+    const { items } = await bell(ownerCookie);
+    const notice = items.find((item) => item.data.orderId === orderId);
+    assert.equal(notice?.type, "order_new");
+    assert.equal(notice?.storeId, storeId);
+    assert.equal(notice?.read, false);
+    assert.equal(notice?.data.contactName, "Ana Cliente");
+    assert.equal(notice?.data.total, 40);
+    assert.equal(notice?.data.fulfillment, "delivery");
+    // The buyer doesn't get the store's notice.
+    const buyer = await bell(customerCookie);
+    assert.ok(
+      buyer.items.every(
+        (item) => !(item.type === "order_new" && item.data.orderId === orderId),
+      ),
+    );
+  });
+
   it("stays quiet when the buyer cancels their own order", async () => {
     const orderId = await placeOrder();
     const cancelled = await patch(customerCookie, orderId, "status", {
@@ -238,9 +261,12 @@ describe("buyer order notifications", {
     });
     assert.equal(cancelled.status, 200);
     const rows = await db
-      .select({ data: notifications.data })
+      .select({ type: notifications.type, data: notifications.data })
       .from(notifications)
       .where(eq(notifications.storeId, storeId));
-    assert.ok(rows.every((row) => row.data.orderId !== orderId));
+    assert.deepEqual(
+      rows.filter((row) => row.data.orderId === orderId).map((row) => row.type),
+      ["order_new"],
+    );
   });
 });
