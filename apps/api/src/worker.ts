@@ -9,7 +9,8 @@
  * - scheduled: every 10 minutes, sends stale jobs to the queue again;
  *   every day at 8:00 in Nicaragua, sends plan reminders and suspends the
  *   stores of owners whose plan ended (`subscriptionCron`), and forgets
- *   the visitor keys of past days (`pruneVisitorKeys`).
+ *   the visitor keys of past days (`pruneVisitorKeys`) and old
+ *   notifications (`pruneNotifications`).
  *
  * Run it locally with `pnpm --filter api dev:worker` (wrangler simulates
  * the queues, R2 and the cron). The Node server (`pnpm dev`) keeps the
@@ -34,6 +35,7 @@ import {
   type QueueProducer,
   setImportQueue,
 } from "./modules/imports/queue.js";
+import { pruneNotifications } from "./modules/notifications/service.js";
 import { pruneVisitorKeys } from "./modules/stats/service.js";
 import { runSubscriptionChecks } from "./modules/subscriptions/service.js";
 import {
@@ -80,8 +82,10 @@ export default {
     ctx: ExecutionContext,
   ): Promise<Response> {
     applyBindings(env);
-    return withDatabase(connectionString(env), async () =>
-      app.fetch(request, env, ctx),
+    return withDatabase(
+      connectionString(env),
+      async () => app.fetch(request, env, ctx),
+      (pending) => ctx.waitUntil(pending),
     );
   },
 
@@ -115,6 +119,8 @@ export default {
           );
           const pruned = await pruneVisitorKeys();
           console.log(`Forgot ${pruned} visitor key(s) of past days.`);
+          const forgotten = await pruneNotifications();
+          console.log(`Deleted ${forgotten} old notification(s).`);
         }),
       );
       return;

@@ -2,7 +2,8 @@
 
 import { Rocket } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useNotificationEvents } from "@/components/notifications";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
@@ -198,21 +199,38 @@ export function StoreStatusNotice({
 export function OwnerStoreNotices() {
   const [stores, setStores] = useState<StoreRecord[]>([]);
 
+  const load = useCallback(async () => {
+    try {
+      return await listMyStores();
+    } catch {
+      // The dashboard works without the notice.
+      return null;
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    listMyStores()
-      .then((items) => {
-        if (active) {
-          setStores(items);
-        }
-      })
-      .catch(() => {
-        // The dashboard works without the notice.
-      });
+    void load().then((items) => {
+      if (active && items) {
+        setStores(items);
+      }
+    });
     return () => {
       active = false;
     };
-  }, []);
+  }, [load]);
+
+  // Published, suspended or reactivated elsewhere (an admin, the plan
+  // cron): show the new status without a reload.
+  useNotificationEvents((notification) => {
+    if (notification.type === "store_status") {
+      void load().then((items) => {
+        if (items) {
+          setStores(items);
+        }
+      });
+    }
+  });
 
   return stores.map((store) => (
     <StoreStatusNotice

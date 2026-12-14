@@ -24,6 +24,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import {
+  NotificationBell,
+  NotificationsProvider,
+} from "@/components/notifications";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Sheet,
@@ -328,7 +332,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     </div>
   );
 
-  return (
+  const shell = (
     <div className="flex min-h-full flex-1 flex-col md:flex-row">
       <header className="flex items-center gap-3 bg-brand-ink px-4 py-3 text-white md:hidden">
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
@@ -375,12 +379,24 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           </SheetContent>
         </Sheet>
         {brand}
+        {customer ? null : <NotificationBell className="ml-auto" />}
       </header>
       <aside className="hidden w-60 shrink-0 flex-col bg-brand-ink text-white md:flex">
-        <div className="px-5 py-5">{brand}</div>
+        <div className="flex items-start justify-between gap-2 py-5 pr-3 pl-5">
+          {brand}
+          {customer ? null : <NotificationBell />}
+        </div>
         {sidebarBody()}
       </aside>
       <div className="flex-1 px-4 py-6 sm:px-8">{children}</div>
     </div>
+  );
+
+  // Owners and admins hear about imports and store changes; customers
+  // have nothing to hear about yet.
+  return customer ? (
+    shell
+  ) : (
+    <NotificationsProvider>{shell}</NotificationsProvider>
   );
 }

@@ -204,6 +204,16 @@ This is off until its secrets are set: with no `WHATSAPP_ACCESS_TOKEN` and `WHAT
 
   `{{1}}` store, `{{2}}` order number (first 8 characters of its id), `{{3}}` contact name, `{{4}}` contact phone, `{{5}}` products on one line, `{{6}}` total, `{{7}}` pickup or delivery address, plus notes. Parameters can't contain line breaks, so the code flattens them.
 
+## Live notifications (SSE)
+
+Owners see import results and store status changes without reloading: a toast, and a bell with an unread count in the dashboard.
+
+- Migration `0034_notifications` adds the `notification` table and two triggers: a status change on `import_jobs` notifies the user who uploaded it (`import_progress` for queued/processing, born read and never listed; `import_review`, `import_failed`, `import_completed`), and a status change on `store` notifies its owner (`store_status`). Any code path, admin edit or cron that changes a status is covered.
+- `GET /api/notifications` (the bell, or `?after=<id>` for polling), `POST /api/notifications/read` (`{ upTo? }`), and `GET /api/notifications/stream`, a Server-Sent Events stream authenticated by the session cookie. It sends `ready` (its id is the starting point), then a `notification` event per new row, looking at the database every 4 seconds. It closes after 2 minutes (a hard bound even if a disconnect goes unnoticed); EventSource reconnects by itself with `Last-Event-ID`, so nothing is lost.
+- In the Worker, the stream keeps its own database connection until it ends (`keepDatabaseOpenUntil` in `db/client.ts`, closed through `ctx.waitUntil`). Its queries contain `now()`, which Hyperdrive never caches.
+- The web app (`components/notifications.tsx`) opens the stream only while the tab is visible, catches up when the tab comes back, and polls every 15 seconds if the stream fails 3 times. The import pages reload a job as soon as its status changes and poll only every 20 seconds while the stream is open.
+- The daily cron deletes progress rows after a day and the rest after 30 days.
+
 ## Stock and final price
 
 - **Stock.** `product.stock` is optional: `null` means the store doesn't track it. Placing an order locks the ordered products (`SELECT … FOR UPDATE`, in id order so concurrent orders never deadlock), refuses quantities above the stock with `409 OUT_OF_STOCK` (`details.items[]` gives each `productId` and `available`), and takes the units in the same transaction. Each line records what it took in `order_items.reserved_quantity`; rejecting or cancelling the order gives those units back once and resets it to 0. Stock moves don't touch the product's `updated_at`.

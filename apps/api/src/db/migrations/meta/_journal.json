@@ -239,6 +239,13 @@
       "when": 1797264231474,
       "tag": "0033_store_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797279395688,
+      "tag": "0034_notifications",
+      "breakpoints": true
     }
   ]
 }
