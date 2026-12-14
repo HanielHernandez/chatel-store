@@ -1,6 +1,6 @@
-import { Resend } from "resend";
 import { env } from "../../config/env.js";
 import { ApiError } from "../../http/errors.js";
+import { createResend } from "./client.js";
 
 export async function sendStoreAccountEmail(input: {
   to: string;
@@ -19,7 +19,7 @@ export async function sendStoreAccountEmail(input: {
     );
   }
 
-  const resend = new Resend(env.RESEND_API_KEY);
+  const resend = createResend();
   const { error } = await resend.emails.send({
     from: env.RESEND_FROM_EMAIL,
     to: input.to,

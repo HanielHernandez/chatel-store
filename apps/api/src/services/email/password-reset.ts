@@ -1,5 +1,5 @@
-import { Resend } from "resend";
 import { env } from "../../config/env.js";
+import { createResend } from "./client.js";
 
 /**
  * Sends the password reset link. Never throws: the reset request must answer
@@ -20,7 +20,7 @@ export async function sendPasswordResetEmail(input: {
   }
 
   try {
-    const resend = new Resend(env.RESEND_API_KEY);
+    const resend = createResend();
     const { error } = await resend.emails.send({
       from: env.RESEND_FROM_EMAIL,
       to: input.to,

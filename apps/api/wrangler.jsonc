@@ -77,8 +77,87 @@
   // Reading a 5,000-row spreadsheet is CPU work; waiting on Claude is not.
   "limits": {
     "cpu_ms": 120000
-  }
+  },
   // Production database: create a Hyperdrive config for Neon and add
   //   "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "<id from wrangler hyperdrive create>" }]
   // Without it the Worker connects to DATABASE_URL directly.
+
+  // Staging (README, "Staging"): `pnpm run deploy:staging` deploys the
+  // Worker chatel-api-staging at staging-api.chatelmarket.com, with its own
+  // Neon branch, queues and buckets. Bindings are not inherited from the
+  // top level, so every one is repeated here with the staging resource.
+  // Its secrets are set with `wrangler secret put <NAME> --env staging`.
+  "env": {
+    "staging": {
+      "name": "chatel-api-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        { "pattern": "staging-api.chatelmarket.com", "custom_domain": true }
+      ],
+      // Settings that are not secret. Secrets (BETTER_AUTH_SECRET,
+      // DATABASE_URL, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY,
+      // RESEND_API_KEY, ANTHROPIC_API_KEY) are set on chatel-api-staging.
+      "vars": {
+        "APP_ENV": "staging",
+        "NODE_ENV": "production",
+        "BETTER_AUTH_URL": "https://staging-api.chatelmarket.com",
+        "WEB_ORIGIN": "https://staging.chatelmarket.com",
+        "FILE_STORAGE": "r2",
+        "R2_BUCKET": "chatel-public-staging",
+        "R2_PRIVATE_BUCKET": "chatel-private-staging",
+        "R2_PUBLIC_URL": "https://img-staging.chatelmarket.com",
+        "R2_ENDPOINT": "https://75644dcf4086cc31717c86e3a1325f51.r2.cloudflarestorage.com",
+        "RESEND_FROM_EMAIL": "staging@chatelmarket.com",
+        "SUPPORT_EMAIL": "soporte@chatelmarket.com",
+        "EMAIL_REDIRECT_TO": "soporte@chatelmarket.com"
+      },
+      "hyperdrive": [
+        { "binding": "HYPERDRIVE", "id": "9fb8d1efa8df455f8ec91db81fa36e4d" }
+      ],
+      "queues": {
+        "producers": [
+          { "binding": "IMPORT_QUEUE", "queue": "chatel-imports-staging" }
+        ],
+        "consumers": [
+          {
+            "queue": "chatel-imports-staging",
+            "max_batch_size": 1,
+            "max_batch_timeout": 1,
+            "max_retries": 4,
+            "retry_delay": 30,
+            // Fewer Claude calls at once than production.
+            "max_concurrency": 2,
+            "dead_letter_queue": "chatel-imports-staging-dlq"
+          },
+          {
+            "queue": "chatel-imports-staging-dlq",
+            "max_batch_size": 10,
+            "max_retries": 3
+          }
+        ]
+      },
+      "r2_buckets": [
+        {
+          "binding": "IMPORTS_BUCKET",
+          "bucket_name": "chatel-private-staging"
+        },
+        {
+          "bucket_name": "chatel-private-staging",
+          "binding": "chatel_private",
+          "remote": true
+        },
+        {
+          "bucket_name": "chatel-public-staging",
+          "binding": "chatel_public",
+          "remote": true
+        }
+      ],
+      // The same jobs as production. Subscription emails go to
+      // EMAIL_REDIRECT_TO like every other staging email.
+      "triggers": {
+        "crons": ["*/10 * * * *", "0 14 * * *"]
+      }
+    }
+  }
 }

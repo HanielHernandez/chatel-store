@@ -99,6 +99,8 @@ export function templateParameters(order: NewOrderWhatsApp) {
 
 /** Whether the Cloud API secrets are set, so a notice can be sent at all. */
 export function isWhatsAppCloudConfigured(): boolean {
+  // Staging uses fake stores, but never risk a message to a real number.
+  if (env.APP_ENV === "staging") return false;
   return Boolean(env.WHATSAPP_ACCESS_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID);
 }
 
@@ -108,7 +110,7 @@ export async function sendNewOrderWhatsApp(
   if (env.NODE_ENV === "test") {
     return { sent: true, messageId: null };
   }
-  if (!env.WHATSAPP_ACCESS_TOKEN || !env.WHATSAPP_PHONE_NUMBER_ID) {
+  if (!isWhatsAppCloudConfigured()) {
     console.warn("Order WhatsApp skipped: WhatsApp is not configured.");
     return { sent: false, reason: "not_configured" };
   }

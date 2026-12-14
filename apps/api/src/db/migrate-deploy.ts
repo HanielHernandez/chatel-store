@@ -1,11 +1,20 @@
 /**
- * Applies the pending Drizzle migrations to production before the API is
- * deployed. It is the first half of `pnpm run deploy`, the deploy command
- * of the chatel-api Workers Build, so a failed migration stops the deploy
- * and the old Worker keeps running.
+ * Applies the pending Drizzle migrations before the API is deployed. It is
+ * the first half of `pnpm run deploy` (production, branch main) and
+ * `pnpm run deploy:staging` (staging, branch staging), the deploy commands
+ * of the chatel-api and chatel-api-staging Workers Builds, so a failed
+ * migration stops the deploy and the old Worker keeps running.
  *
- *   MIGRATION_DATABASE_URL=… tsx src/db/migrate-deploy.ts          apply
- *   MIGRATION_DATABASE_URL=… tsx src/db/migrate-deploy.ts --check  list only
+ *   MIGRATION_DATABASE_URL=… tsx src/db/migrate-deploy.ts                    production
+ *   MIGRATION_DATABASE_URL=… tsx src/db/migrate-deploy.ts --target staging   staging
+ *   … --check                                                               list only
+ *
+ * The staging database is marked with
+ *   COMMENT ON DATABASE chatelstore IS 'chatel-environment=staging'
+ * and the script checks the mark before changing anything: a staging run
+ * stops on a database without it, and a production run stops on one with
+ * it. So a URL copied into the wrong build fails instead of migrating the
+ * other environment's database.
  *
  * It reads MIGRATION_DATABASE_URL, never DATABASE_URL, so a build or a
  * laptop with a local .env can't migrate production by accident. The URL
@@ -36,6 +45,22 @@ const ADVISORY_LOCK_KEY = 7_412_031;
 const LOCK_WAIT_MS = 120_000;
 
 const checkOnly = process.argv.includes("--check");
+
+type Target = "production" | "staging";
+const STAGING_MARK = "chatel-environment=staging";
+
+/** --target staging|production; production when not given. */
+function targetFromArgs(): Target {
+  const index = process.argv.indexOf("--target");
+  if (index === -1) return "production";
+  const value = process.argv[index + 1];
+  if (value !== "production" && value !== "staging") {
+    fail('--target debe ser "production" o "staging".');
+  }
+  return value;
+}
+
+const target = targetFromArgs();
 
 function fail(message: string): never {
   console.error(`✖ ${message}`);
@@ -83,11 +108,13 @@ async function waitForLock(client: pg.Client): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  // Workers Builds also builds other branches; only main may touch production.
+  // Workers Builds also builds other branches: only main may migrate
+  // production, and only staging may migrate staging.
   const branch = process.env.WORKERS_CI_BRANCH;
-  if (branch && branch !== "main") {
+  const allowedBranch = target === "production" ? "main" : "staging";
+  if (branch && branch !== allowedBranch) {
     fail(
-      `Rama ${branch}: las migraciones de producción solo corren desde main.`,
+      `Rama ${branch}: las migraciones de ${target} solo corren desde ${allowedBranch}.`,
     );
   }
 
@@ -110,6 +137,7 @@ async function main(): Promise<void> {
   });
   await client.connect();
   try {
+    await checkEnvironmentMark(client);
     await client.query("set lock_timeout = '10s'");
     await client.query("set statement_timeout = '5min'");
     await waitForLock(client);
@@ -182,6 +210,28 @@ async function main(): Promise<void> {
   } finally {
     await client.end();
   }
+}
+
+/** Stops unless the database's mark matches the target (see the top). */
+async function checkEnvironmentMark(client: pg.Client): Promise<void> {
+  const { rows } = await client.query<{ mark: string | null }>(
+    `select shobj_description(
+       (select oid from pg_database where datname = current_database()),
+       'pg_database'
+     ) as mark`,
+  );
+  const isStaging = rows[0]?.mark === STAGING_MARK;
+  if (target === "staging" && !isStaging) {
+    fail(
+      "La base de MIGRATION_DATABASE_URL no está marcada como staging. No se migró nada: revisá que la URL sea la del branch staging de Neon.",
+    );
+  }
+  if (target === "production" && isStaging) {
+    fail(
+      "La base de MIGRATION_DATABASE_URL es la de staging, pero el destino es producción. No se migró nada.",
+    );
+  }
+  console.log(`Destino: ${target}.`);
 }
 
 /** Migration file names by their journal timestamp, for messages. */
