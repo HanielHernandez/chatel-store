@@ -103,11 +103,11 @@ export function StoreUsageView() {
           hint="Cuentan los activos, borradores y archivados; los eliminados no."
         />
         <UsageBar
-          label="Espacio de fotos"
+          label="Espacio de imágenes"
           used={used.storageBytes}
           limit={limits.maxStorageBytes}
           format={formatBytes}
-          hint="Las fotos de tus productos. Al eliminar un producto o quitarle una foto, ese espacio se libera."
+          hint="Las fotos de tus productos, el logo y el banner. Al eliminar un producto o quitarle una foto, ese espacio se libera. Mirá cada una en Imágenes."
         />
         <UsageBar
           label="Importaciones este mes"

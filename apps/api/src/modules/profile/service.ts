@@ -1,10 +1,10 @@
 import { eq } from "drizzle-orm";
 import type { AuthUser } from "../../auth/session.js";
-import { env } from "../../config/env.js";
 import { db } from "../../db/client.js";
 import { user } from "../../db/schema/auth.js";
 import { ApiError } from "../../http/errors.js";
-import { avatarImagePrefix } from "../uploads/images.js";
+import { fileIdAt } from "../files/repository.js";
+import { uploadedImagesAllowed } from "../files/service.js";
 import type { ProfileResponse, UpdateProfileInput } from "./schemas.js";
 
 const columns = {
@@ -29,10 +29,29 @@ export async function getProfile(actor: AuthUser): Promise<ProfileResponse> {
   return row;
 }
 
-/** A picture must come from our avatar upload, not any address on the web. */
-function checkImage(url: string | null | undefined): void {
-  const base = env.R2_PUBLIC_URL?.replace(/\/$/, "");
-  if (url && base && !url.startsWith(`${base}/${avatarImagePrefix}`)) {
+/**
+ * A picture must come from our avatar upload, by this user, not any address
+ * on the web. The picture the profile already has passes.
+ */
+async function checkImage(
+  actor: AuthUser,
+  url: string | null | undefined,
+): Promise<void> {
+  if (!url) {
+    return;
+  }
+  const [current] = await db
+    .select({ image: user.image })
+    .from(user)
+    .where(eq(user.id, actor.id))
+    .limit(1);
+  const allowed = await uploadedImagesAllowed(actor, {
+    urls: [url],
+    kind: "avatar",
+    storeId: null,
+    saved: [current?.image ?? null],
+  });
+  if (!allowed) {
     throw new ApiError(400, "VALIDATION_ERROR", "Request validation failed", {
       formErrors: [],
       fieldErrors: { image: ["Subí la imagen desde tu perfil."] },
@@ -44,14 +63,16 @@ export async function updateProfile(
   actor: AuthUser,
   input: UpdateProfileInput,
 ): Promise<ProfileResponse> {
-  checkImage(input.image);
+  await checkImage(actor, input.image);
   const [row] = await db
     .update(user)
     .set({
       name: input.name,
       phone: input.phone,
       address: input.address,
-      ...(input.image === undefined ? {} : { image: input.image }),
+      ...(input.image === undefined
+        ? {}
+        : { image: input.image, imageFileId: fileIdAt(input.image) }),
     })
     .where(eq(user.id, actor.id))
     .returning(columns);

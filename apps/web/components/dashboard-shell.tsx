@@ -5,6 +5,7 @@ import {
   CircleUser,
   Gauge,
   ImageIcon,
+  Images,
   LayoutDashboard,
   LogOut,
   type LucideIcon,
@@ -66,6 +67,7 @@ const adminItems: NavItem[] = [
   },
   { href: "/dashboard/products", label: "Productos", icon: Package },
   { href: "/dashboard/banners", label: "Banners", icon: ImageIcon },
+  { href: "/dashboard/store/media", label: "Imágenes", icon: Images },
   { href: "/dashboard/users", label: "Usuarios", icon: Users },
   { href: "/dashboard/orders", label: "Pedidos", icon: ShoppingBag },
 ];
@@ -85,6 +87,7 @@ const ownerItems: NavItem[] = [
     label: "Categorías",
     icon: Tags,
   },
+  { href: "/dashboard/store/media", label: "Imágenes", icon: Images },
   { href: "/dashboard/usage", label: "Uso del plan", icon: Gauge },
   { href: "/dashboard/profile", label: "Mi perfil", icon: CircleUser },
 ];

@@ -6,6 +6,7 @@ export default defineConfig({
   schema: [
     "./src/db/schema/auth.ts",
     "./src/db/schema/catalog.ts",
+    "./src/db/schema/files.ts",
     "./src/db/schema/imports.ts",
     "./src/db/schema/orders.ts",
     "./src/db/schema/plans.ts",

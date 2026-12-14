@@ -45,6 +45,7 @@ Run one app with `pnpm dev:web` or `pnpm dev:api`.
 | `pnpm db:migrate`     | Apply database migrations                     |
 | `pnpm db:seed`        | Seed super admin and store categories         |
 | `pnpm search:reindex` | Rebuild the product search rows from products |
+| `pnpm files:backfill` | Create the `file` rows of images saved before migration `0027`, once per environment |
 | `pnpm build`          | Build both apps                               |
 | `pnpm start`          | Run the production builds                     |
 | `pnpm lint`           | Check formatting and lint with Biome          |
@@ -105,7 +106,7 @@ Uploading and processing are separate steps: nothing is read until the user asks
   - A draft may have no price. A price needs a currency, and an `ACTIVE` product needs a price. These are checked on the values the product will have, and refused with `400 VALIDATION_ERROR` and Spanish `fieldErrors`.
   - A SKU another live product of the store uses, ignoring case, answers `409 SKU_TAKEN`.
   - `categoryId` must be one of the store's own product categories, or `null` for none; another store's category answers `400 VALIDATION_ERROR` with a `categoryId` field error.
-  - `images` is the whole ordered list of image URLs, up to 8, without repeats; the first is the main image. When `R2_PUBLIC_URL` is set, each URL must be under `{R2_PUBLIC_URL}/products/`, where `POST /api/uploads` with `kind=product` stores them. They live in `product_image` (migration `0010`), and `product.image_url` keeps a copy of the main image for lists. A product response includes `images`.
+  - `images` is the whole ordered list of image URLs, up to 8, without repeats; the first is the main image. When `R2_PUBLIC_URL` is set, each URL must be a `product` file from `POST /api/uploads` of this store (or uploaded by the actor and not yet in any store), unless the product already shows it. They live in `product_image` (migration `0010`), and `product.image_url` keeps a copy of the main image for lists. A product response includes `images`.
 - Product categories belong to one store and group its products, such as "Bebidas" (table `product_category`, migration `0011`; `product.category_id` is optional). They are separate from the admin-managed `category` list that classifies stores.
   - `GET /api/stores/:id/product-categories` lists a store's categories with `productCount`, and `POST` creates one (`name`, optional `sortOrder`), for the store's owner or an admin; anyone else gets `403`. A store has at most 200, and is not paginated.
   - `PATCH` and `DELETE /api/product-categories/:id` rename and delete one. A name another category of the store has, ignoring case and accents, answers `409 CATEGORY_NAME_TAKEN`. Deleting is a soft delete that leaves its products without a category.
@@ -156,7 +157,19 @@ A failure the API may recover from (rate limit, overload, server error, storage 
 
 To deploy: create the queues (`wrangler queues create chatel-imports` and `chatel-imports-dlq`), the private bucket (`chatel-private`, the same one as `R2_PRIVATE_BUCKET`), and a Hyperdrive config for the production database, add its binding to `wrangler.jsonc`, set each secret with `wrangler secret put`, then `wrangler deploy`. The consumer reads spreadsheets with SheetJS, which needs the Workers Paid plan's CPU time (`limits.cpu_ms`).
 
-`POST /api/uploads` accepts a logo, banner or product image (`kind`: `logo`, `cover` or `product`) for an admin, super admin, or business owner. The file must be a JPEG, PNG, or WebP of at most 5 MB. The API stores it with the S3 client in the configured R2 bucket and returns the public URL.
+`POST /api/uploads` accepts a logo, banner or product image (`kind`: `logo`, `cover` or `product`) for an admin, super admin, or business owner, and a profile picture (`avatar`) for any signed-in user. The file must be a JPEG, PNG, or WebP of at most 5 MB. The API stores it with the S3 client in the configured R2 bucket and returns `{ id, url }`.
+
+### Files
+
+Every upload makes a row in `file` (migrations `0027` and `0028`, which replaced `store_upload`): its object key, public URL, kind, content type, size in bytes, store and uploader. A `storeId` in the upload names the store, which the actor must manage; a product photo without one goes to the owner's first store. A logo or cover uploaded before its store exists has no store until the store is saved with it. Avatars never have a store.
+
+The rows that show an image point to its file and keep a copy of its URL, so public responses, orders and search are unchanged: `product_image.file_id`, `store.logo_file_id` and `store.cover_file_id`, and `user.image_file_id`. Saving a product, store or profile looks the file up by URL. When `R2_PUBLIC_URL` is set, the URL must be a file of the right kind, either of that store or not yet in any store and uploaded by the actor (an admin may use anyone's), and saving gives the file the store. A URL the record already has is always accepted. A profile picture must be an `avatar` uploaded by that user.
+
+A store's plan storage counts the bytes of its files that are shown (on an undeleted product, or as its logo or cover) plus those uploaded in the last day, which may belong to a form still open. Removing a photo from a product, or deleting the product, frees its space.
+
+`GET /api/stores/:id/files` lists a store's files for its owner or an admin, newest first, paginated, with `kind` (`product`, `logo` or `cover`) and `used` (`true` or `false`) filters. Each item has `bytes` and `usedBy`, the products that show it, or `logo` or `cover`. The response adds `storageBytes` (what counts toward the plan) and `limitBytes` (null when unlimited). The web page is `/dashboard/store/media` ("Imágenes").
+
+Images saved before files were kept have no `file` row. `pnpm files:backfill` creates them: it reads each one's size from R2 with `HeadObject` (null when it can't), then points the rows that show them at them. It needs the R2 settings, and running it again only adds what is still missing.
 
 An admin invites a store owner with `POST /api/owner-invites`. The email contains a link to `/onboarding?token=...`. The token is signed with the invited email address and expires after 24 hours. The invited person creates a `BUSINESS_OWNER` account, then finishes the store in the same wizard through `POST /api/stores/onboarding`. After the store is saved, the owner is sent to the dashboard, where they see that store, its orders, a blank products page, and their profile. `GET /api/stores/mine` returns only the signed-in user's stores. The location step can save `latitude` and `longitude` from the map. Both may be omitted. An update that does not send coordinates leaves the saved point unchanged. Updating or deleting a store requires an admin, a super admin, or that owner user. Delete sets `deletedAt`, and those records leave the public lists. A category that still has stores cannot be deleted. New stores default to status `DRAFT`. Creating, updating, and deleting a category requires an admin or super admin.
 

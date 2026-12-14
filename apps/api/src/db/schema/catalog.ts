@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   check,
   index,
   integer,
@@ -12,6 +13,7 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
+import { files } from "./files.js";
 
 export const storeStatuses = [
   "DRAFT",
@@ -80,6 +82,13 @@ export const stores = pgTable(
     description: text("description"),
     logoUrl: text("logo_url"),
     coverImageUrl: text("cover_image_url"),
+    /** The uploaded files of the logo and cover; their URLs are copied above. */
+    logoFileId: text("logo_file_id").references((): AnyPgColumn => files.id, {
+      onDelete: "set null",
+    }),
+    coverFileId: text("cover_file_id").references((): AnyPgColumn => files.id, {
+      onDelete: "set null",
+    }),
     phone: varchar("phone", { length: 30 }),
     whatsapp: varchar("whatsapp", { length: 30 }),
     email: text("email").notNull(),
@@ -280,6 +289,10 @@ export const productImages = pgTable(
       .notNull()
       .references(() => products.id, { onDelete: "cascade" }),
     url: text("url").notNull(),
+    /** The uploaded file; null for an image saved before files were kept. */
+    fileId: text("file_id").references((): AnyPgColumn => files.id, {
+      onDelete: "set null",
+    }),
     position: integer("position").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()

@@ -2,7 +2,12 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { atLimit, getStoreUsage, type StoreUsage } from "@/lib/plans";
+import {
+  atLimit,
+  formatBytes,
+  getStoreUsage,
+  type StoreUsage,
+} from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
 /**
@@ -132,12 +137,14 @@ export function CompactUsage({
   used,
   limit,
   title,
+  format = (value) => value.toLocaleString("es-NI"),
 }: {
   label: string;
   used: number;
   limit: number | null;
   /** The longer explanation, shown on hover. */
   title?: string;
+  format?: (value: number) => string;
 }) {
   if (limit === null) {
     return null;
@@ -159,7 +166,7 @@ export function CompactUsage({
             full && "font-medium text-destructive",
           )}
         >
-          {used.toLocaleString("es-NI")}/{limit.toLocaleString("es-NI")}
+          {format(used)}/{format(limit)}
         </span>
       </span>
       <span
@@ -168,7 +175,7 @@ export function CompactUsage({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={percent}
-        aria-valuetext={`${used} de ${limit}`}
+        aria-valuetext={`${format(used)} de ${format(limit)}`}
         className="block h-1 overflow-hidden rounded-full bg-brand-line/60"
       >
         <span
@@ -210,6 +217,24 @@ export function ImportsUsageMeter({ usage }: { usage: StoreUsage }) {
       used={usage.usage.importsThisMonth}
       limit={limit}
       title="Cada foto o archivo que subís cuenta como una importación. Se reinician el primer día de cada mes."
+    />
+  );
+}
+
+/** The plan's image storage, for the images page header. */
+export function StorageUsageMeter({ usage }: { usage: StoreUsage }) {
+  const limit = usage.plan.limits.maxStorageBytes;
+  return (
+    <CompactUsage
+      label="Espacio de imágenes"
+      used={usage.usage.storageBytes}
+      limit={limit}
+      format={formatBytes}
+      title={
+        atLimit(usage.usage.storageBytes, limit)
+          ? `Llegaste al espacio de imágenes de tu plan ${usage.plan.name}. Quitá fotos que ya no usás para subir nuevas.`
+          : "Cuentan las imágenes de tus productos, el logo y el banner, y las subidas en el último día."
+      }
     />
   );
 }

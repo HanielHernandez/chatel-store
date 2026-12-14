@@ -22,6 +22,7 @@ import {
   productVariants,
   stores,
 } from "../../db/schema/catalog.js";
+import { claimProductFiles, fileIdAt } from "../files/repository.js";
 
 export type ProductRow = typeof products.$inferSelect;
 export type VariantRow = typeof productVariants.$inferSelect;
@@ -241,9 +242,11 @@ async function replaceImages(
         id: randomUUID(),
         productId,
         url,
+        fileId: fileIdAt(url),
         position,
       })),
     );
+    await claimProductFiles(tx, productId);
   }
 }
 

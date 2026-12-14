@@ -15,9 +15,8 @@ const { categories, productImages, products, stores } = await import(
   "../src/db/schema/catalog.ts"
 );
 const { importItems, importJobs } = await import("../src/db/schema/imports.ts");
-const { ownerSubscriptions, plans, storeUploads } = await import(
-  "../src/db/schema/plans.ts"
-);
+const { ownerSubscriptions, plans } = await import("../src/db/schema/plans.ts");
+const { files } = await import("../src/db/schema/files.ts");
 
 const origin = "http://localhost:3001";
 const password = "test-password-1";
@@ -75,6 +74,37 @@ describe("plan limits", {
     return `${base}/products/${stamp}-${name}.jpg`;
   }
 
+  function imageBase(): string {
+    return (env.R2_PUBLIC_URL ?? "https://images.chatel.test").replace(
+      /\/$/,
+      "",
+    );
+  }
+
+  /** Records uploaded files of the store, as the image upload would. */
+  async function recordFiles(
+    values: {
+      url: string;
+      kind?: "product" | "logo";
+      bytes?: number;
+      createdAt?: Date;
+    }[],
+  ): Promise<string[]> {
+    const rows = values.map((value) => ({
+      id: randomUUID(),
+      key: value.url.slice(imageBase().length + 1),
+      url: value.url,
+      kind: value.kind ?? ("product" as const),
+      contentType: "image/jpeg",
+      bytes: value.bytes ?? 0,
+      storeId,
+      uploadedByUserId: owner.id,
+      ...(value.createdAt ? { createdAt: value.createdAt } : {}),
+    }));
+    await db.insert(files).values(rows);
+    return rows.map((row) => row.id);
+  }
+
   async function expectLimit(response: Response, resource: string) {
     assert.equal(response.status, 409);
     const body = (await response.json()) as ErrorBody;
@@ -123,7 +153,11 @@ describe("plan limits", {
 
   after(async () => {
     await db.delete(importJobs).where(eq(importJobs.storeId, storeId));
-    await db.delete(storeUploads).where(eq(storeUploads.storeId, storeId));
+    await db
+      .update(stores)
+      .set({ logoFileId: null })
+      .where(eq(stores.id, storeId));
+    await db.delete(files).where(eq(files.storeId, storeId));
     await db.delete(products).where(eq(products.storeId, storeId));
     await db.delete(stores).where(eq(stores.id, storeId));
     await db.delete(categories).where(eq(categories.id, categoryId));
@@ -132,6 +166,9 @@ describe("plan limits", {
   });
 
   it("limits photos and variants, but keeps what a product already has", async () => {
+    await recordFiles(
+      ["a", "b", "c", "d"].map((name) => ({ url: imageUrl(name) })),
+    );
     const tooManyPhotos = await send(
       "POST",
       `/api/stores/${storeId}/products`,
@@ -276,7 +313,7 @@ describe("plan limits", {
     assert.notEqual(nextMonth.status, 409);
   });
 
-  it("counts photo storage of live products and recent uploads", async () => {
+  it("counts image storage of live products, the logo and recent uploads", async () => {
     const [product] = await db
       .select({ id: products.id })
       .from(products)
@@ -284,36 +321,43 @@ describe("plan limits", {
       .limit(1);
     assert.ok(product);
     const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
-    await db.insert(storeUploads).values([
+    const logoUrl = `${imageBase()}/stores/logos/${stamp}.png`;
+    const [usedId, , logoId] = await recordFiles([
       // On a live product: counts.
-      {
-        key: `products/${stamp}-used.jpg`,
-        url: imageUrl("used"),
-        storeId,
-        bytes: 700 * 1024,
-        createdAt: old,
-      },
+      { url: imageUrl("used"), bytes: 500 * 1024, createdAt: old },
       // Old and on no product: doesn't count.
-      {
-        key: `products/${stamp}-orphan.jpg`,
-        url: imageUrl("orphan"),
-        storeId,
-        bytes: 900 * 1024,
-        createdAt: old,
-      },
+      { url: imageUrl("orphan"), bytes: 900 * 1024, createdAt: old },
+      // The store's logo: counts too.
+      { url: logoUrl, kind: "logo", bytes: 200 * 1024, createdAt: old },
     ]);
     await db.insert(productImages).values({
       id: randomUUID(),
       productId: product.id,
       url: imageUrl("used"),
+      fileId: usedId,
       position: 0,
     });
+    await db
+      .update(stores)
+      .set({ logoUrl, logoFileId: logoId })
+      .where(eq(stores.id, storeId));
 
     const usage = await send("GET", `/api/stores/${storeId}/plan-usage`);
     const body = (await usage.json()) as {
       data: { usage: { storageBytes: number } };
     };
     assert.equal(body.data.usage.storageBytes, 700 * 1024);
+
+    const listed = await send("GET", `/api/stores/${storeId}/files?used=false`);
+    assert.equal(listed.status, 200);
+    const unused = (await listed.json()) as {
+      data: { items: { url: string }[]; storageBytes: number };
+    };
+    assert.ok(
+      unused.data.items.some((item) => item.url === imageUrl("orphan")),
+    );
+    assert.ok(!unused.data.items.some((item) => item.url === logoUrl));
+    assert.equal(unused.data.storageBytes, 700 * 1024);
 
     const form = new FormData();
     form.set("kind", "product");

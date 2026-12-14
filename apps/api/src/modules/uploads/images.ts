@@ -66,3 +66,14 @@ export const avatarImagePrefix = "avatars/";
 
 /** Where product images are stored; a product only accepts URLs under it. */
 export const productImagePrefix = "products/";
+
+/**
+ * The uploaded file's name, kept only to show it: without any folder,
+ * control characters or extra length. Null when nothing is left.
+ */
+export function displayName(value: string): string | null {
+  const base = value.split(/[\\/]/).pop() ?? "";
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: strips control characters.
+  const clean = base.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+  return clean === "" ? null : clean.slice(0, 255);
+}

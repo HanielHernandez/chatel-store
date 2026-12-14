@@ -3,11 +3,13 @@ import { isBusinessOwnerRole } from "../../auth/roles.js";
 import type { AuthUser } from "../../auth/session.js";
 import { ApiError } from "../../http/errors.js";
 import { putPublicImage } from "../../services/file-storage/s3.js";
-import { listOwnerStoreIds, recordStoreUpload } from "../plans/repository.js";
+import { insertFile } from "../files/repository.js";
+import { listOwnerStoreIds } from "../plans/repository.js";
 import { checkStorageLimit } from "../plans/service.js";
 import { canCreateStore, canManageStore } from "../stores/access.js";
 import { findActiveStore } from "../stores/repository.js";
 import {
+  displayName,
   type ImageKind,
   imageObjectKey,
   inspectImage,
@@ -15,14 +17,20 @@ import {
 } from "./images.js";
 
 /**
- * The store a product photo counts against: the one named, which the actor
- * must manage, or else an owner's only store. Null when there is none to
- * tell (an admin who named no store): the photo is not counted.
+ * The store an image belongs to and counts against: the one named, which
+ * the actor must manage, or else, for a product photo, an owner's only
+ * store. Null when there is none yet (a logo for a store not created yet,
+ * or an admin who named no store): the store is set when the image is
+ * saved on one. Avatars never have a store.
  */
-async function photoStore(
+async function imageStore(
   actor: AuthUser,
+  kind: ImageKind,
   storeId: string | undefined,
 ): Promise<{ id: string; ownerUserId: string } | null> {
+  if (kind === "avatar") {
+    return null;
+  }
   if (storeId) {
     const store = await findActiveStore(storeId);
     if (!store || !canManageStore(actor, store.ownerUserId)) {
@@ -30,7 +38,7 @@ async function photoStore(
     }
     return { id: store.id, ownerUserId: store.ownerUserId };
   }
-  if (isBusinessOwnerRole(actor.role)) {
+  if (kind === "product" && isBusinessOwnerRole(actor.role)) {
     const [first] = await listOwnerStoreIds(actor.id);
     if (first) {
       return { id: first, ownerUserId: actor.id };
@@ -44,7 +52,7 @@ export async function uploadStoreImage(
   kind: ImageKind,
   file: File,
   storeId?: string,
-): Promise<{ url: string }> {
+): Promise<{ id: string; url: string }> {
   // Any signed-in user can set a profile picture; store images need a store role.
   if (kind !== "avatar" && !canCreateStore(actor)) {
     throw new ApiError(403, "FORBIDDEN", "You cannot upload this image.");
@@ -69,28 +77,31 @@ export async function uploadStoreImage(
     );
   }
 
-  // Product photos count against the store's plan storage.
-  const store = kind === "product" ? await photoStore(actor, storeId) : null;
+  // A store's images count against its plan storage.
+  const store = await imageStore(actor, kind, storeId);
   if (store) {
     await checkStorageLimit(store.id, store.ownerUserId, bytes.length);
   }
 
-  const key = imageObjectKey(kind, image.extension, randomUUID());
+  const id = randomUUID();
+  const key = imageObjectKey(kind, image.extension, id);
   const stored = await putPublicImage({
     key,
     body: bytes,
     contentType: image.contentType,
   });
 
-  if (store) {
-    await recordStoreUpload({
-      key,
-      url: stored.url,
-      storeId: store.id,
-      bytes: bytes.length,
-      uploadedByUserId: actor.id,
-    });
-  }
+  await insertFile({
+    id,
+    key,
+    url: stored.url,
+    name: displayName(file.name),
+    kind,
+    contentType: image.contentType,
+    bytes: bytes.length,
+    storeId: store?.id ?? null,
+    uploadedByUserId: actor.id,
+  });
 
-  return stored;
+  return { id, url: stored.url };
 }

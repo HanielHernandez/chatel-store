@@ -3,7 +3,7 @@ import { apiRequest } from "@/lib/api";
 export type StoreImageKind = "logo" | "cover" | "product" | "avatar";
 
 /**
- * Uploads an image. A product photo names its store, whose plan storage
+ * Uploads an image. A store image names its store, whose plan storage
  * it counts against.
  */
 export function uploadStoreImage(
@@ -18,7 +18,7 @@ export function uploadStoreImage(
     body.set("storeId", storeId);
   }
 
-  return apiRequest<{ url: string }>("/api/uploads", {
+  return apiRequest<{ id: string; url: string }>("/api/uploads", {
     method: "POST",
     body,
   });
