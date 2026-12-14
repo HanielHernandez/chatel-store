@@ -213,7 +213,7 @@ export async function checkProductListsLimit(
   }
 }
 
-/** Refuses an upload that would pass the store's photo storage. */
+/** Refuses an upload that would pass the store's image storage. */
 export async function checkStorageLimit(
   storeId: string,
   ownerUserId: string,
@@ -232,7 +232,7 @@ export async function checkStorageLimit(
     plan,
     "storage",
     max,
-    `Llegaste al espacio de fotos de tu plan ${plan.name} (${formatStorage(max)}). Eliminá productos o fotos que ya no usás para subir nuevas.`,
+    `Llegaste al espacio de imágenes de tu plan ${plan.name} (${formatStorage(max)}). Eliminá productos o imágenes que ya no usás para subir nuevas.`,
   );
 }
 

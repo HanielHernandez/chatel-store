@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import { env } from "../config/env.js";
 import * as authSchema from "./schema/auth.js";
 import * as catalogSchema from "./schema/catalog.js";
+import * as fileSchema from "./schema/files.js";
 import * as importSchema from "./schema/imports.js";
 import * as orderSchema from "./schema/orders.js";
 import * as planSchema from "./schema/plans.js";
@@ -13,6 +14,7 @@ import * as searchSchema from "./schema/search.js";
 const schema = {
   ...authSchema,
   ...catalogSchema,
+  ...fileSchema,
   ...importSchema,
   ...orderSchema,
   ...planSchema,

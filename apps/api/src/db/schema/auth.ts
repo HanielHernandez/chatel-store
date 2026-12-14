@@ -1,5 +1,13 @@
 import { relations } from "drizzle-orm";
-import { boolean, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  type AnyPgColumn,
+  boolean,
+  index,
+  pgTable,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
+import { files } from "./files.js";
 
 export const user = pgTable("user", {
   id: text("id").primaryKey(),
@@ -7,6 +15,10 @@ export const user = pgTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").default(false).notNull(),
   image: text("image"),
+  /** The uploaded file of `image`. */
+  imageFileId: text("image_file_id").references((): AnyPgColumn => files.id, {
+    onDelete: "set null",
+  }),
   phone: text("phone"),
   address: text("address"),
   createdAt: timestamp("created_at").defaultNow().notNull(),

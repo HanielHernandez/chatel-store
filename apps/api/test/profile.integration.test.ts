@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
-import { eq } from "drizzle-orm";
+import { eq, like } from "drizzle-orm";
 
 process.env.NODE_ENV = "test";
 
@@ -10,6 +10,7 @@ const { auth } = await import("../src/auth/auth.ts");
 const { ROLES } = await import("../src/auth/roles.ts");
 const { db, pool } = await import("../src/db/client.ts");
 const { user } = await import("../src/db/schema/auth.ts");
+const { files } = await import("../src/db/schema/files.ts");
 
 const origin = "http://localhost:3001";
 const password = "test-password-1";
@@ -44,6 +45,7 @@ describe("profile", {
   });
 
   after(async () => {
+    await db.delete(files).where(like(files.key, `avatars/${stamp}%`));
     await db.delete(user).where(eq(user.id, userId));
   });
 
@@ -84,8 +86,36 @@ describe("profile", {
       process.env.R2_PUBLIC_URL?.replace(/\/$/, "") ??
       "https://cdn.chatel.test";
     const url = `${base}/avatars/${stamp}.png`;
+    // Another user's picture, as the avatar upload recorded it.
+    const theirs = `${base}/avatars/${stamp}-theirs.png`;
+    const fileId = randomUUID();
+    await db.insert(files).values([
+      {
+        id: fileId,
+        key: `avatars/${stamp}.png`,
+        url,
+        kind: "avatar",
+        contentType: "image/png",
+        bytes: 1000,
+        uploadedByUserId: userId,
+      },
+      {
+        id: randomUUID(),
+        key: `avatars/${stamp}-theirs.png`,
+        url: theirs,
+        kind: "avatar",
+        contentType: "image/png",
+        bytes: 1000,
+        uploadedByUserId: null,
+      },
+    ]);
     const set = await patch({ name: "Ana", image: url });
     assert.equal(set.status, 200);
+    const [saved] = await db
+      .select({ imageFileId: user.imageFileId })
+      .from(user)
+      .where(eq(user.id, userId));
+    assert.equal(saved?.imageFileId, fileId, "the picture points to its file");
     assert.equal(
       ((await set.json()) as { data: { image: string } }).data.image,
       url,
@@ -105,6 +135,11 @@ describe("profile", {
       assert.equal(
         (await patch({ name: "Ana", image: "https://evil.test/a.png" })).status,
         400,
+      );
+      assert.equal(
+        (await patch({ name: "Ana", image: theirs })).status,
+        400,
+        "a picture someone else uploaded",
       );
     }
 

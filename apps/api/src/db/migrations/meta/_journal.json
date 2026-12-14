@@ -190,6 +190,20 @@
       "when": 1797203368815,
       "tag": "0026_subscription_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797206716480,
+      "tag": "0027_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797206723105,
+      "tag": "0028_drop_store_upload",
+      "breakpoints": true
     }
   ]
 }

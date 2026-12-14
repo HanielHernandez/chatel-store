@@ -14,6 +14,7 @@ const { env } = await import("../src/config/env.ts");
 const { categories, productImages, products, stores } = await import(
   "../src/db/schema/catalog.ts"
 );
+const { files } = await import("../src/db/schema/files.ts");
 
 const origin = "http://localhost:3001";
 const password = "test-password-1";
@@ -110,6 +111,26 @@ describe("store product endpoints", {
         deletedAt: new Date(),
       },
     ]);
+    // The photos the tests save, as the product image upload records them.
+    const names = ["a", "b", "t1", "t2", "t3"];
+    for (let index = 0; index < 9; index += 1) {
+      names.push(`m${index}`);
+    }
+    await db.insert(files).values(
+      names.map((name) => {
+        const url = imageUrl(name);
+        return {
+          id: randomUUID(),
+          key: `products/${stamp}-${name}.jpg`,
+          url,
+          kind: "product" as const,
+          contentType: "image/jpeg",
+          bytes: 1000,
+          storeId,
+          uploadedByUserId: owner.id,
+        };
+      }),
+    );
   });
 
   after(async () => {
@@ -183,7 +204,7 @@ describe("store product endpoints", {
       /\/$/,
       "",
     );
-    return `${base}/products/${name}.jpg`;
+    return `${base}/products/${stamp}-${name}.jpg`;
   }
 
   type ProductBody = {
@@ -238,6 +259,15 @@ describe("store product endpoints", {
     assert.equal(active.body.data.status, "ACTIVE");
     assert.deepEqual(active.body.data.images, images);
     assert.equal(active.body.data.imageUrl, images[0], "first image is main");
+    const linked = await db
+      .select({ fileId: productImages.fileId })
+      .from(productImages)
+      .where(eq(productImages.productId, active.body.data.id));
+    assert.equal(linked.length, 2);
+    assert.ok(
+      linked.every((row) => row.fileId),
+      "each image points to its file",
+    );
 
     const fetched = await send(
       "GET",

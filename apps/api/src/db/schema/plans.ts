@@ -12,7 +12,6 @@ import {
   varchar,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
-import { stores } from "./catalog.js";
 
 /**
  * A subscription plan and its limits. Plans are data: a new plan is a new
@@ -160,34 +159,5 @@ export const ownerInvitations = pgTable(
       "owner_invitation_status_check",
       sql`${table.status} in ('PENDING', 'ACCEPTED')`,
     ),
-  ],
-);
-
-/**
- * A product photo uploaded for a store, with its size, so the store's
- * storage use can be measured. Photos uploaded before this table existed
- * are not counted.
- */
-export const storeUploads = pgTable(
-  "store_upload",
-  {
-    /** The object key in public storage. */
-    key: text("key").primaryKey(),
-    url: text("url").notNull(),
-    storeId: text("store_id")
-      .notNull()
-      .references(() => stores.id, { onDelete: "cascade" }),
-    bytes: integer("bytes").notNull(),
-    uploadedByUserId: text("uploaded_by_user_id").references(() => user.id, {
-      onDelete: "set null",
-    }),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-  },
-  (table) => [
-    index("store_upload_store_id_idx").on(table.storeId),
-    index("store_upload_url_idx").on(table.url),
-    check("store_upload_bytes_nonnegative", sql`${table.bytes} >= 0`),
   ],
 );

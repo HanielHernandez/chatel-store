@@ -1,4 +1,8 @@
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { env } from "../../config/env.js";
 import { ApiError } from "../../http/errors.js";
 
@@ -73,4 +77,21 @@ export async function putPublicImage(input: {
   }
 
   return { url: `${config.publicUrl}/${input.key}` };
+}
+
+/** The size and type of an object in public storage, or null if unreadable. */
+export async function headPublicObject(
+  key: string,
+): Promise<{ bytes: number; contentType: string | null } | null> {
+  const config = storageConfig();
+  try {
+    const head = await storageClient(config).send(
+      new HeadObjectCommand({ Bucket: config.bucket, Key: key }),
+    );
+    return head.ContentLength === undefined
+      ? null
+      : { bytes: head.ContentLength, contentType: head.ContentType ?? null };
+  } catch {
+    return null;
+  }
 }

@@ -19,6 +19,7 @@ import type {
 } from "../../db/schema/catalog.js";
 import { categories, products, stores } from "../../db/schema/catalog.js";
 import type { ListQuery } from "../../http/list-query.js";
+import { linkStoreFiles } from "../files/repository.js";
 import type { ListStoresQuery } from "./schemas.js";
 
 const sortColumns = {
@@ -241,7 +242,10 @@ export async function insertStore(values: {
   ownerUserId: string;
   sortOrder: number;
 }): Promise<void> {
-  await db.insert(stores).values(values);
+  await db.transaction(async (tx) => {
+    await tx.insert(stores).values(values);
+    await linkStoreFiles(tx, values.id);
+  });
 }
 
 /**
@@ -345,13 +349,20 @@ export async function updateStore(
     updatedAt: Date;
   }>,
 ): Promise<boolean> {
-  const rows = await db
-    .update(stores)
-    .set(values)
-    .where(and(eq(stores.id, id), isNull(stores.deletedAt)))
-    .returning({ id: stores.id });
-
-  return rows.length > 0;
+  return db.transaction(async (tx) => {
+    const rows = await tx
+      .update(stores)
+      .set(values)
+      .where(and(eq(stores.id, id), isNull(stores.deletedAt)))
+      .returning({ id: stores.id });
+    if (
+      rows.length > 0 &&
+      (values.logoUrl !== undefined || values.coverImageUrl !== undefined)
+    ) {
+      await linkStoreFiles(tx, id);
+    }
+    return rows.length > 0;
+  });
 }
 
 export async function deleteStore(id: string): Promise<void> {

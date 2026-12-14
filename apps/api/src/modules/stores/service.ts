@@ -7,6 +7,7 @@ import { ApiError } from "../../http/errors.js";
 import type { Page } from "../../http/list-query.js";
 import { sendStoreAccountEmail } from "../../services/email/store-account.js";
 import { findActiveCategory } from "../categories/repository.js";
+import { uploadedImagesAllowed } from "../files/service.js";
 import {
   canAssignStoreOwner,
   canCreateStore,
@@ -258,6 +259,46 @@ async function ownerForStoreEmail(email: string, storeName: string) {
   return { id: created.user.id, created: true, password };
 }
 
+/**
+ * A logo or cover must come from our store image upload, of this store or
+ * uploaded for it by the actor. Images the store already has pass.
+ */
+async function checkStoreImages(
+  actor: AuthUser,
+  storeId: string | null,
+  input: { logoUrl?: string | null; coverImageUrl?: string | null },
+  current?: { logoUrl: string | null; coverImageUrl: string | null },
+): Promise<void> {
+  const fieldErrors: Record<string, string[]> = {};
+  const message = "Subí la imagen desde el formulario de la tienda.";
+  const [logoAllowed, coverAllowed] = await Promise.all([
+    uploadedImagesAllowed(actor, {
+      urls: [input.logoUrl],
+      kind: "logo",
+      storeId,
+      saved: [current?.logoUrl ?? null],
+    }),
+    uploadedImagesAllowed(actor, {
+      urls: [input.coverImageUrl],
+      kind: "cover",
+      storeId,
+      saved: [current?.coverImageUrl ?? null],
+    }),
+  ]);
+  if (!logoAllowed) {
+    fieldErrors.logoUrl = [message];
+  }
+  if (!coverAllowed) {
+    fieldErrors.coverImageUrl = [message];
+  }
+  if (Object.keys(fieldErrors).length > 0) {
+    throw new ApiError(400, "VALIDATION_ERROR", "Request validation failed", {
+      formErrors: [],
+      fieldErrors,
+    });
+  }
+}
+
 export async function createStore(
   actor: AuthUser,
   input: CreateStoreInput,
@@ -267,6 +308,7 @@ export async function createStore(
   }
 
   await requireCategory(input.categoryId);
+  await checkStoreImages(actor, null, input);
   const email = input.email.trim().toLowerCase();
   const owner = await ownerForStoreEmail(email, input.name);
   const id = randomUUID();
@@ -333,6 +375,7 @@ export async function createOwnerStore(
   }
 
   await requireCategory(input.categoryId);
+  await checkStoreImages(actor, null, input);
   const context = await auth.$context;
   await context.internalAdapter.updateUser(actor.id, { name: input.name });
 
@@ -416,6 +459,8 @@ export async function editStore(
       },
     );
   }
+
+  await checkStoreImages(actor, id, input, current);
 
   if (input.slug && (await slugExists(input.slug, id))) {
     throw new ApiError(409, "CONFLICT", "Ya existe una tienda con ese slug.");

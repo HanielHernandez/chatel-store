@@ -18,6 +18,7 @@
     "db:migrate": "pnpm --filter api db:migrate",
     "db:seed": "pnpm --filter api db:seed",
     "search:reindex": "pnpm --filter api search:reindex",
+    "files:backfill": "pnpm --filter api files:backfill",
     "lint": "biome check",
     "format": "biome format --write",
     "typecheck": "pnpm --filter \"./apps/*\" typecheck",

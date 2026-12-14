@@ -1,6 +1,5 @@
 import { isAdminRole } from "../../auth/roles.js";
 import type { AuthUser } from "../../auth/session.js";
-import { env } from "../../config/env.js";
 import { isUniqueViolation } from "../../db/postgres.js";
 import type { Currency } from "../../db/schema/catalog.js";
 import { ApiError } from "../../http/errors.js";
@@ -10,6 +9,7 @@ import {
   searchStoreProducts,
   suggestProducts,
 } from "../../services/search/products.js";
+import { uploadedImagesAllowed } from "../files/service.js";
 import { checkProductLimit, checkProductListsLimit } from "../plans/service.js";
 import {
   findCategoryNames,
@@ -17,7 +17,6 @@ import {
 } from "../product-categories/repository.js";
 import { canManageStore } from "../stores/access.js";
 import { findActiveStore } from "../stores/repository.js";
-import { productImagePrefix } from "../uploads/images.js";
 import {
   findProduct,
   insertProduct,
@@ -212,16 +211,24 @@ function checkProductRules(product: {
 }
 
 /**
- * Product images must come from our product image upload: other URLs could
- * show anything on the store's page, or track its visitors.
+ * Product images must come from our product image upload, for this store:
+ * other URLs could show anything on the store's page, or track its visitors.
+ * Images the product already has pass.
  */
-function checkImageUrls(urls: string[]): void {
-  const base = env.R2_PUBLIC_URL?.replace(/\/$/, "");
-  if (!base) {
-    return;
-  }
-  const prefix = `${base}/${productImagePrefix}`;
-  if (urls.some((url) => !url.startsWith(prefix))) {
+async function checkImageUrls(
+  actor: AuthUser,
+  storeId: string,
+  urls: string[],
+  saved: string[] = [],
+): Promise<void> {
+  if (
+    !(await uploadedImagesAllowed(actor, {
+      urls,
+      kind: "product",
+      storeId,
+      saved,
+    }))
+  ) {
     invalid({
       images: ["Subí las imágenes desde el formulario del producto."],
     });
@@ -526,7 +533,7 @@ export async function createProduct(
   const store = await managedStore(actor, storeId);
   input = inStoreCurrency(input, store.currency);
   checkProductRules(input);
-  checkImageUrls(input.images);
+  await checkImageUrls(actor, store.id, input.images);
   await checkCategory(store.id, input.categoryId);
   if (input.sku && (await skuTaken(store.id, input.sku))) {
     throw skuConflict();
@@ -593,7 +600,12 @@ export async function updateProduct(
     status: values.status ?? current.status,
   });
   if (images) {
-    checkImageUrls(images);
+    await checkImageUrls(
+      actor,
+      current.storeId,
+      images,
+      await listProductImages(current.id),
+    );
   }
   await checkCategory(current.storeId, values.categoryId);
   if (values.sku && (await skuTaken(current.storeId, values.sku, current.id))) {

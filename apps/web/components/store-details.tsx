@@ -103,12 +103,15 @@ function FormActions({
 function StoreImageDialog({
   open,
   kind,
+  storeId,
   storeName,
   onOpenChange,
   onSave,
 }: {
   open: boolean;
   kind: StoreImageKind;
+  /** The store the image counts against. */
+  storeId: string;
   storeName: string;
   onOpenChange: (open: boolean) => void;
   onSave: (url: string) => Promise<void>;
@@ -186,7 +189,7 @@ function StoreImageDialog({
     setPending(true);
     setError(null);
     try {
-      const uploaded = await uploadStoreImage(kind, file);
+      const uploaded = await uploadStoreImage(kind, file, storeId);
       await onSave(uploaded.url);
       reset();
       onOpenChange(false);
@@ -572,6 +575,7 @@ function StoreCard({
       <StoreImageDialog
         open={imageKind !== null}
         kind={imageKind ?? "logo"}
+        storeId={store.id}
         storeName={store.name}
         onOpenChange={(open) => {
           if (!open) {

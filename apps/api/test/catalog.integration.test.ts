@@ -11,6 +11,8 @@ const { ROLES } = await import("../src/auth/roles.ts");
 const { db, pool } = await import("../src/db/client.ts");
 const { user } = await import("../src/db/schema/auth.ts");
 const { categories, stores } = await import("../src/db/schema/catalog.ts");
+const { files } = await import("../src/db/schema/files.ts");
+const { env } = await import("../src/config/env.ts");
 
 const password = "test-password-1";
 const origin = "http://localhost:3001";
@@ -18,6 +20,13 @@ const stamp = Date.now();
 const emails: string[] = [];
 const userIds: string[] = [];
 const categoryIds: string[] = [];
+const imageBase = (env.R2_PUBLIC_URL ?? "https://images.chatel.test").replace(
+  /\/$/,
+  "",
+);
+/** URLs the store image upload could have returned. */
+const logoUrl = `${imageBase}/stores/logos/${stamp}.png`;
+const coverUrl = `${imageBase}/stores/covers/${stamp}.png`;
 
 async function databaseReady(): Promise<boolean> {
   try {
@@ -135,8 +144,8 @@ function storeInput(categoryId: string, extra: Record<string, unknown> = {}) {
   return {
     name: `Tienda ${stamp}`,
     description: "Ropa y accesorios de Altamira.",
-    logoUrl: "https://example.com/logo.png",
-    coverImageUrl: "https://example.com/banner.png",
+    logoUrl,
+    coverImageUrl: coverUrl,
     address: "Altamira, Managua",
     latitude: 12.136389,
     longitude: -86.273056,
@@ -208,6 +217,21 @@ describe("stores and categories", {
 
     const owner = await createAccount(adminCookie, ROLES.BUSINESS_OWNER);
     ownerCookie = await signIn(owner.email);
+    await db.insert(files).values(
+      [
+        { url: logoUrl, kind: "logo" as const },
+        { url: coverUrl, kind: "cover" as const },
+      ].map(({ url, kind }) => ({
+        id: randomUUID(),
+        key: url.slice(imageBase.length + 1),
+        url,
+        kind,
+        contentType: "image/png",
+        bytes: 1000,
+        storeId: null,
+        uploadedByUserId: owner.id,
+      })),
+    );
 
     const otherOwner = await createAccount(adminCookie, ROLES.BUSINESS_OWNER);
     otherOwnerId = otherOwner.id;
@@ -220,6 +244,7 @@ describe("stores and categories", {
   });
 
   after(async () => {
+    await db.delete(files).where(inArray(files.url, [logoUrl, coverUrl]));
     const storeFilters = [];
     if (userIds.length > 0) {
       storeFilters.push(inArray(stores.ownerUserId, userIds));
@@ -304,8 +329,26 @@ describe("stores and categories", {
     assert.equal(Object.hasOwn(store, "password"), false);
     assert.equal(store.status, "DRAFT");
     assert.equal(store.slug, `tienda-${stamp}`);
-    assert.equal(store.logoUrl, "https://example.com/logo.png");
-    assert.equal(store.coverImageUrl, "https://example.com/banner.png");
+    assert.equal(store.logoUrl, logoUrl);
+    assert.equal(store.coverImageUrl, coverUrl);
+    const [linked] = await db
+      .select({
+        logoFileId: stores.logoFileId,
+        coverFileId: stores.coverFileId,
+      })
+      .from(stores)
+      .where(eq(stores.id, store.id));
+    assert.ok(linked?.logoFileId, "the logo points to its file");
+    assert.ok(linked?.coverFileId, "the cover points to its file");
+    const [claimed] = await db
+      .select({ storeId: files.storeId })
+      .from(files)
+      .where(eq(files.url, logoUrl));
+    assert.equal(
+      claimed?.storeId,
+      store.id,
+      "the logo now belongs to the store",
+    );
     assert.equal(store.whatsapp, "+505 8888 9999");
     assert.deepEqual(store.openingHours, [
       { days: ["monday", "friday"], open: "08:00", close: "17:00" },
@@ -409,11 +452,27 @@ describe("stores and categories", {
       storeInput(category.id, {
         name: `Segunda ${stamp}`,
         email: `segunda-${stamp}@example.com`,
+        // The first store's images are not this one's to use.
+        logoUrl: undefined,
+        coverImageUrl: undefined,
         sortOrder: 9,
       }),
     );
     assert.equal(secondStore.status, 201);
     const extra = ((await secondStore.json()) as { data: StoreBody }).data;
+
+    if (env.R2_PUBLIC_URL) {
+      // Another store's logo, or an address on the web, is refused.
+      for (const url of [logoUrl, "https://example.com/logo.png"]) {
+        const borrowed = await send(
+          `/api/stores/${extra.id}`,
+          "PATCH",
+          adminCookie,
+          { logoUrl: url },
+        );
+        assert.equal(borrowed.status, 400);
+      }
+    }
 
     const page = await send(
       `/api/stores?categoryId=${category.id}&page=1&pageSize=1&sort=order&order=asc`,
