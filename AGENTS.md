@@ -333,4 +333,6 @@ Done:
 
 - Store directory (migration `0032_store_city`, see the README): `store.city` (optional free text; the web forms offer a list of Nicaraguan cities plus "Otra ciudad"), the public `GET /api/stores/directory` with `city`, `categoryId` and `q` filters and city counts, "Cerca de mí" (`lat`/`lng` sort by distance to the store's map point), and the server-rendered page `/stores` (filters in the URL, a plain GET form that also works before JavaScript loads, link pagination).
 
+- Store stats and category order (migration `0033_store_stats`, `modules/stats/`, see the README): daily per-store counts of store views, product views and visitors (no cookies, a daily keyed hash dedupes visitors), plus orders, at `/dashboard/stats` for owners and admins. Owners and admins reorder product categories at `/dashboard/products/categories`.
+
 Next: not decided.

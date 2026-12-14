@@ -108,6 +108,42 @@ export async function findCategoryNames(
   return new Map(rows.map((row) => [row.id, row.name]));
 }
 
+/** The position after the store's last category, so a new one goes last. */
+export async function nextSortOrder(
+  storeId: string,
+  tx: Executor = db,
+): Promise<number> {
+  const [row] = await tx
+    .select({
+      next: sql<number>`coalesce(max(${productCategories.sortOrder}), 0)::int + 1`,
+    })
+    .from(productCategories)
+    .where(
+      and(
+        eq(productCategories.storeId, storeId),
+        isNull(productCategories.deletedAt),
+      ),
+    );
+  return row?.next ?? 1;
+}
+
+/**
+ * Numbers the store's categories 1, 2, 3… in the order of `ids`, in one
+ * statement. The caller checks that `ids` are exactly its live categories.
+ */
+export async function setCategoryOrder(
+  storeId: string,
+  ids: string[],
+): Promise<void> {
+  await db.execute(sql`
+    update ${productCategories} as c
+    set sort_order = o.position, updated_at = now()
+    from jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)
+      with ordinality as o(id, position)
+    where c.id = o.id and c.store_id = ${storeId} and c.deleted_at is null
+  `);
+}
+
 export async function insertCategory(
   storeId: string,
   values: { name: string; sortOrder: number },
@@ -193,13 +229,15 @@ export async function findOrCreateCategories(
     throw categoryLimitError();
   }
 
+  const first = await nextSortOrder(storeId, tx);
   const inserted = await tx
     .insert(productCategories)
     .values(
-      [...missing.values()].map((name) => ({
+      [...missing.values()].map((name, index) => ({
         id: randomUUID(),
         storeId,
         name,
+        sortOrder: first + index,
       })),
     )
     .onConflictDoNothing()

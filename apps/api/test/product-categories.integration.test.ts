@@ -843,4 +843,56 @@ describe("product categories", {
       400,
     );
   });
+  it("puts new categories last and reorders them all at once", async () => {
+    const list = async (id = storeId, cookie = owner.cookie) =>
+      data<Category[]>(
+        await send("GET", `/api/stores/${id}/product-categories`, cookie),
+      );
+    await createCategory("Zeta orden");
+    const names = (await list()).map((category) => category.name);
+    assert.equal(names.at(-1), "Zeta orden");
+
+    const reversed = (await list()).map((category) => category.id).reverse();
+    const reordered = await send(
+      "PUT",
+      `/api/stores/${storeId}/product-categories/order`,
+      owner.cookie,
+      { ids: reversed },
+    );
+    assert.equal(reordered.status, 200);
+    assert.deepEqual(
+      (await data<Category[]>(reordered)).map((category) => category.id),
+      reversed,
+    );
+    assert.deepEqual(
+      (await list()).map((category) => category.id),
+      reversed,
+    );
+
+    // A list that misses a category, or names one twice, is refused.
+    for (const ids of [
+      reversed.slice(1),
+      [...reversed.slice(1), reversed[1]],
+    ]) {
+      const stale = await send(
+        "PUT",
+        `/api/stores/${storeId}/product-categories/order`,
+        owner.cookie,
+        { ids },
+      );
+      assert.equal(stale.status, 409);
+    }
+    // Someone else's store answers forbidden.
+    assert.equal(
+      (
+        await send(
+          "PUT",
+          `/api/stores/${storeId}/product-categories/order`,
+          other.cookie,
+          { ids: reversed },
+        )
+      ).status,
+      403,
+    );
+  });
 });

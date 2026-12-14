@@ -1,10 +1,21 @@
 "use client";
 
-import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useEffect, useState } from "react";
 import { DataTable } from "@/components/dashboard/data-table";
-import { StoreFilter } from "@/components/dashboard/store-filter";
+import {
+  StoreFilter,
+  useStoreOptions,
+} from "@/components/dashboard/store-filter";
 import { EmptyProducts } from "@/components/empty-products";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -15,7 +26,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { listMyStores, type StoreRecord } from "@/lib/catalog";
 import {
   categoryErrorMessage,
   createProductCategory,
@@ -24,7 +34,10 @@ import {
   maxCategoryNameLength,
   type ProductCategory,
   renameProductCategory,
+  reorderProductCategories,
 } from "@/lib/product-categories";
+import { isAdminRole } from "@/lib/roles";
+import { useSessionStore } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 function productCount(count: number): string {
@@ -148,17 +161,26 @@ function CategoryName({
           </>
         )}
       </div>
+      {editing ? null : (
+        <p className="text-xs text-muted-foreground sm:hidden">
+          {productCount(category.productCount)}
+        </p>
+      )}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
     </div>
   );
 }
 
 /**
- * The owner's product categories: create, rename and delete them. Imports
- * also create categories, which show up here.
+ * A store's product categories: create, rename, reorder and delete them.
+ * The order is the one buyers see on the store page. Imports also create
+ * categories, which show up last. An owner sees their store; an admin
+ * picks one.
  */
 export function ProductCategoriesManager() {
-  const [stores, setStores] = useState<StoreRecord[] | null>(null);
+  const user = useSessionStore((state) => state.user);
+  const admin = user ? isAdminRole(user.role) : false;
+  const { stores, error: storesError } = useStoreOptions(admin);
   const [storeId, setStoreId] = useState<string | null>(null);
   const [categories, setCategories] = useState<ProductCategory[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -167,25 +189,19 @@ export function ProductCategoriesManager() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<ProductCategory | null>(null);
   const [deletePending, setDeletePending] = useState(false);
+  const [moving, setMoving] = useState(false);
 
   useEffect(() => {
-    let active = true;
-    listMyStores()
-      .then((items) => {
-        if (active) {
-          setStores(items);
-          setStoreId(items[0]?.id ?? null);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setError("No se pudo cargar tu tienda.");
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    if (stores && !storeId) {
+      setStoreId(stores[0]?.id ?? null);
+    }
+  }, [storeId, stores]);
+
+  useEffect(() => {
+    if (storesError) {
+      setError(storesError);
+    }
+  }, [storesError]);
 
   useEffect(() => {
     if (!storeId) {
@@ -231,6 +247,40 @@ export function ProductCategoriesManager() {
     }
   }
 
+  /** Moves a category one place up or down and saves the whole order. */
+  async function move(index: number, step: -1 | 1) {
+    if (!storeId || !categories || moving) {
+      return;
+    }
+    const target = index + step;
+    if (target < 0 || target >= categories.length) {
+      return;
+    }
+    const before = categories;
+    const next = [...categories];
+    const [moved] = next.splice(index, 1);
+    if (!moved) {
+      return;
+    }
+    next.splice(target, 0, moved);
+    setCategories(next);
+    setMoving(true);
+    setError(null);
+    try {
+      setCategories(
+        await reorderProductCategories(
+          storeId,
+          next.map((category) => category.id),
+        ),
+      );
+    } catch (caught) {
+      setCategories(before);
+      setError(categoryErrorMessage(caught, "No se pudo guardar el orden."));
+    } finally {
+      setMoving(false);
+    }
+  }
+
   async function confirmDelete() {
     if (!deleting) {
       return;
@@ -248,6 +298,12 @@ export function ProductCategoriesManager() {
     } finally {
       setDeletePending(false);
     }
+  }
+
+  if (stores && stores.length === 0 && admin) {
+    return (
+      <p className="text-sm text-muted-foreground">Todavía no hay tiendas.</p>
+    );
   }
 
   if (stores && stores.length === 0) {
@@ -271,7 +327,7 @@ export function ProductCategoriesManager() {
 
   return (
     <div className="space-y-4">
-      {stores && stores.length > 1 && storeId ? (
+      {stores && (admin || stores.length > 1) && storeId ? (
         <StoreFilter stores={stores} value={storeId} onChange={setStoreId} />
       ) : null}
 
@@ -310,6 +366,41 @@ export function ProductCategoriesManager() {
         label="Categorías"
         columns={[
           {
+            id: "order",
+            header: "Orden",
+            className: "w-20",
+            cell: (category: ProductCategory) => {
+              const index = (categories ?? []).findIndex(
+                (item) => item.id === category.id,
+              );
+              const last = (categories?.length ?? 0) - 1;
+              return (
+                <div className="flex gap-0.5">
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={`Subir ${category.name}`}
+                    disabled={moving || index <= 0}
+                    onClick={() => void move(index, -1)}
+                  >
+                    <ArrowUp aria-hidden="true" />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={`Bajar ${category.name}`}
+                    disabled={moving || index === last}
+                    onClick={() => void move(index, 1)}
+                  >
+                    <ArrowDown aria-hidden="true" />
+                  </Button>
+                </div>
+              );
+            },
+          },
+          {
             id: "name",
             header: "Categoría",
             cell: (category: ProductCategory) => (
@@ -330,7 +421,7 @@ export function ProductCategoriesManager() {
           {
             id: "count",
             header: "Productos",
-            className: "w-32 text-right tabular-nums",
+            className: "hidden w-24 text-right tabular-nums sm:table-cell",
             cell: (category: ProductCategory) =>
               category.productCount.toLocaleString("es-NI"),
           },

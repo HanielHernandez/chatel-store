@@ -30,6 +30,7 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ViewTracker } from "@/components/view-tracker";
 import { avatarUrl } from "@/lib/avatar";
 import { otherCartStore, useCartStore } from "@/lib/cart";
 import {
@@ -483,6 +484,7 @@ export function ProductDetails({ product: base }: { product: PublicProduct }) {
 
   return (
     <article className="flex flex-col gap-6 sm:gap-8">
+      <ViewTracker storeId={base.store.id} productId={base.id} />
       <Breadcrumb>
         <BreadcrumbList>
           <BreadcrumbItem>

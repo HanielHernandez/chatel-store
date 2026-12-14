@@ -232,6 +232,13 @@
       "when": 1797261990895,
       "tag": "0032_store_city",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797264231474,
+      "tag": "0033_store_stats",
+      "breakpoints": true
     }
   ]
 }

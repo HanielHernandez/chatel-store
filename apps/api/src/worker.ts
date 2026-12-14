@@ -8,7 +8,8 @@
  *   from its dead letter queue mark their jobs failed.
  * - scheduled: every 10 minutes, sends stale jobs to the queue again;
  *   every day at 8:00 in Nicaragua, sends plan reminders and suspends the
- *   stores of owners whose plan ended (`subscriptionCron`).
+ *   stores of owners whose plan ended (`subscriptionCron`), and forgets
+ *   the visitor keys of past days (`pruneVisitorKeys`).
  *
  * Run it locally with `pnpm --filter api dev:worker` (wrangler simulates
  * the queues, R2 and the cron). The Node server (`pnpm dev`) keeps the
@@ -33,6 +34,7 @@ import {
   type QueueProducer,
   setImportQueue,
 } from "./modules/imports/queue.js";
+import { pruneVisitorKeys } from "./modules/stats/service.js";
 import { runSubscriptionChecks } from "./modules/subscriptions/service.js";
 import {
   type R2BucketBinding,
@@ -111,6 +113,8 @@ export default {
           console.log(
             `Subscription run: ${result.reminders} reminder(s), ${result.suspendedStores} store(s) of ${result.suspendedOwners} owner(s) suspended.`,
           );
+          const pruned = await pruneVisitorKeys();
+          console.log(`Forgot ${pruned} visitor key(s) of past days.`);
         }),
       );
       return;

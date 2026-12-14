@@ -4,10 +4,14 @@ import { idParamSchema } from "../../http/list-query.js";
 import { ok } from "../../http/respond.js";
 import { validate } from "../../http/validate.js";
 import { getStoreUsage } from "../plans/service.js";
-import { createProductCategorySchema } from "../product-categories/schemas.js";
+import {
+  createProductCategorySchema,
+  reorderProductCategoriesSchema,
+} from "../product-categories/schemas.js";
 import {
   createProductCategory,
   listProductCategories,
+  reorderProductCategories,
 } from "../product-categories/service.js";
 import {
   createProductSchema,
@@ -20,6 +24,8 @@ import {
   listCatalogCategoriesOf,
   listStoreProducts,
 } from "../products/service.js";
+import { storeStatsQuerySchema } from "../stats/schemas.js";
+import { getStoreStats } from "../stats/service.js";
 import {
   createStoreSchema,
   listStoresQuerySchema,
@@ -147,6 +153,42 @@ storeRoutes.post(
         c.req.valid("json"),
       ),
       201,
+    );
+  },
+);
+
+// The new order of all the store's categories, first to last.
+storeRoutes.put(
+  "/:id/product-categories/order",
+  authenticate,
+  validate("param", idParamSchema),
+  validate("json", reorderProductCategoriesSchema),
+  async (c) => {
+    return ok(
+      c,
+      await reorderProductCategories(
+        c.get("actor"),
+        c.req.valid("param").id,
+        c.req.valid("json"),
+      ),
+    );
+  },
+);
+
+// Visits and orders per day, for the store's owner or an admin.
+storeRoutes.get(
+  "/:id/stats",
+  authenticate,
+  validate("param", idParamSchema),
+  validate("query", storeStatsQuerySchema),
+  async (c) => {
+    return ok(
+      c,
+      await getStoreStats(
+        c.get("actor"),
+        c.req.valid("param").id,
+        c.req.valid("query"),
+      ),
     );
   },
 );

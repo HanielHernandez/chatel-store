@@ -11,13 +11,16 @@ import {
   findCategory,
   insertCategory,
   listStoreCategories,
+  nextSortOrder,
   type ProductCategoryRow,
+  setCategoryOrder,
   softDeleteCategory,
   updateCategoryRow,
 } from "./repository.js";
 import type {
   CreateProductCategoryInput,
   ProductCategoryResponse,
+  ReorderProductCategoriesInput,
   UpdateProductCategoryInput,
 } from "./schemas.js";
 
@@ -128,7 +131,7 @@ export async function createProductCategory(
   try {
     const row = await insertCategory(store.id, {
       name: input.name,
-      sortOrder: input.sortOrder ?? 0,
+      sortOrder: input.sortOrder ?? (await nextSortOrder(store.id)),
     });
     return toResponse(row, 0);
   } catch (error) {
@@ -178,4 +181,31 @@ export async function deleteProductCategory(
     throw new ApiError(404, "NOT_FOUND", "Category was not found.");
   }
   return { id: category.id };
+}
+
+/**
+ * Puts the store's categories in the given order, which must name each of
+ * its live categories once. Returns the list in its new order.
+ */
+export async function reorderProductCategories(
+  actor: AuthUser,
+  storeId: string,
+  input: ReorderProductCategoriesInput,
+): Promise<ProductCategoryResponse[]> {
+  const store = await managedStore(actor, storeId);
+  const current = await listStoreCategories(store.id);
+  const wanted = new Set(input.ids);
+  if (
+    wanted.size !== input.ids.length ||
+    wanted.size !== current.length ||
+    current.some((category) => !wanted.has(category.id))
+  ) {
+    throw new ApiError(
+      409,
+      "CATEGORY_ORDER_STALE",
+      "Las categorías cambiaron mientras las ordenabas. Recargá la página e intentá de nuevo.",
+    );
+  }
+  await setCategoryOrder(store.id, input.ids);
+  return listProductCategories(actor, store.id);
 }

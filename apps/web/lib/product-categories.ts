@@ -33,6 +33,14 @@ export function renameProductCategory(id: string, name: string) {
   );
 }
 
+/** Saves the order of all the store's categories, first to last. */
+export function reorderProductCategories(storeId: string, ids: string[]) {
+  return apiRequest<ProductCategory[]>(
+    `/api/stores/${encodeURIComponent(storeId)}/product-categories/order`,
+    { method: "PUT", body: JSON.stringify({ ids }) },
+  );
+}
+
 /** Deletes a category; its products stay, without a category. */
 export function deleteProductCategory(id: string) {
   return apiRequest<{ id: string }>(
@@ -49,7 +57,8 @@ export function categoryErrorMessage(
   if (
     caught instanceof ApiRequestError &&
     (caught.code === "CATEGORY_NAME_TAKEN" ||
-      caught.code === "CATEGORY_LIMIT") &&
+      caught.code === "CATEGORY_LIMIT" ||
+      caught.code === "CATEGORY_ORDER_STALE") &&
     caught.serverMessage
   ) {
     return caught.serverMessage;
