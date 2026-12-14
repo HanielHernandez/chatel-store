@@ -11,6 +11,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cartItemCount, useCartStore } from "@/lib/cart";
+import { cn } from "@/lib/utils";
 
 export function CartButton() {
   const items = useCartStore((state) => state.items);
@@ -34,10 +35,10 @@ export function CartButton() {
           <Link
             href="/cart"
             aria-label={label}
-            className={buttonVariants({
-              size: "icon-lg",
-              className: "relative size-10 rounded-full",
-            })}
+            className={cn(
+              buttonVariants({ size: "icon-lg" }),
+              "relative size-10 rounded-full",
+            )}
           />
         }
       >
