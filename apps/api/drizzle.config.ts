@@ -12,6 +12,7 @@ export default defineConfig({
     "./src/db/schema/plans.ts",
     "./src/db/schema/reviews.ts",
     "./src/db/schema/search.ts",
+    "./src/db/schema/site.ts",
   ],
   out: "./src/db/migrations",
   dbCredentials: {

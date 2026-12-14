@@ -5,8 +5,10 @@ import { listQuerySchema, type Page } from "../../http/list-query.js";
 export const listStoreFilesQuerySchema = listQuerySchema
   .pick({ page: true, pageSize: true })
   .extend({
-    /** Avatars belong to no store, so a store lists the other kinds. */
-    kind: z.enum(fileKinds.filter((kind) => kind !== "avatar")).optional(),
+    /** Avatars and site banners belong to no store. */
+    kind: z
+      .enum(fileKinds.filter((kind) => kind !== "avatar" && kind !== "banner"))
+      .optional(),
     used: z
       .enum(["true", "false"])
       .transform((value) => value === "true")

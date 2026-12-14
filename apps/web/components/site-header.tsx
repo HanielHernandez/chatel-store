@@ -2,16 +2,14 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AccountMenu } from "@/components/account-menu";
 import { CartButton } from "@/components/cart-button";
+import { SiteNotice } from "@/components/site-notice";
 import { SiteSearch } from "@/components/site-search";
 import { Input } from "@/components/ui/input";
 
 export function SiteHeader() {
   return (
     <header>
-      <p className="bg-brand-ink px-4 py-2 text-center text-sm font-medium text-brand-peach">
-        Lanzamiento: publicá tu tienda gratis. Después, C$50 al mes y sin
-        comisión por pedido.
-      </p>
+      <SiteNotice />
       <div className="border-b border-brand-line bg-white">
         <div className="mx-auto grid max-w-[1400px] grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-3 px-4 py-3 md:grid-cols-[auto_minmax(0,1fr)_auto]">
           <Link

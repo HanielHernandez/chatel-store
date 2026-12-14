@@ -12,6 +12,7 @@ import {
   Store,
 } from "lucide-react";
 import Link from "next/link";
+import { HeroCarousel } from "@/components/hero-carousel";
 import { SoldOutBadge } from "@/components/sold-out-badge";
 import { StarRating } from "@/components/star-rating";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,6 +24,7 @@ import {
   listFeaturedStores,
 } from "@/lib/featured";
 import { formatProductPrice } from "@/lib/products";
+import { getSiteContent } from "@/lib/site-content";
 import { cn } from "@/lib/utils";
 
 const categoryIcons: Record<string, LucideIcon> = {
@@ -61,6 +63,15 @@ function SectionHeading({ id, children }: { id: string; children: string }) {
       {children}
     </h2>
   );
+}
+
+/** The home carousel, with the banners an admin publishes. */
+export async function HomeBanners() {
+  const content = await safely(getSiteContent);
+  if (!content || content.banners.length === 0) {
+    return null;
+  }
+  return <HeroCarousel banners={content.banners} />;
 }
 
 export async function HomeCategories() {

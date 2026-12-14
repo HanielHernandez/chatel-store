@@ -11,7 +11,13 @@ import {
 import { user } from "./auth.js";
 import { stores } from "./catalog.js";
 
-export const fileKinds = ["product", "logo", "cover", "avatar"] as const;
+export const fileKinds = [
+  "product",
+  "logo",
+  "cover",
+  "avatar",
+  "banner",
+] as const;
 
 export type FileKind = (typeof fileKinds)[number];
 
@@ -50,7 +56,7 @@ export const files = pgTable(
     index("file_uploaded_by_user_id_idx").on(table.uploadedByUserId),
     check(
       "file_kind_check",
-      sql`${table.kind} in ('product', 'logo', 'cover', 'avatar')`,
+      sql`${table.kind} in ('product', 'logo', 'cover', 'avatar', 'banner')`,
     ),
     check("file_bytes_nonnegative", sql`${table.bytes} >= 0`),
   ],

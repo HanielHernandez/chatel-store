@@ -66,7 +66,11 @@ const adminItems: NavItem[] = [
     icon: MailPlus,
   },
   { href: "/dashboard/products", label: "Productos", icon: Package },
-  { href: "/dashboard/banners", label: "Banners", icon: ImageIcon },
+  {
+    href: "/dashboard/banners",
+    label: "Contenido del sitio",
+    icon: ImageIcon,
+  },
   { href: "/dashboard/store/media", label: "Imágenes", icon: Images },
   { href: "/dashboard/users", label: "Usuarios", icon: Users },
   { href: "/dashboard/orders", label: "Pedidos", icon: ShoppingBag },

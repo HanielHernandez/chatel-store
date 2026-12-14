@@ -42,8 +42,8 @@ const adminSections: {
   },
   {
     href: "/dashboard/banners",
-    title: "Banners",
-    description: "Publicar los banners del inicio.",
+    title: "Contenido del sitio",
+    description: "Editar el aviso de arriba y los banners del inicio.",
     icon: ImageIcon,
   },
   {
