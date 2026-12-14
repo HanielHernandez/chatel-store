@@ -103,7 +103,11 @@ export function SiteSearch({ className }: { className?: string }) {
   const showPreview = open && draft.trim().length > 0;
 
   return (
-    <search ref={rootRef} className={cn("relative min-w-0", className)}>
+    <search
+      ref={rootRef}
+      data-tour="search"
+      className={cn("relative min-w-0", className)}
+    >
       <form
         action="/products"
         className="relative"

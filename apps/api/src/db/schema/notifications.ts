@@ -18,6 +18,10 @@ import { importJobs } from "./imports.js";
  *   review, could not be read, or its products were saved.
  * - store_status: one of the user's stores changed status (published,
  *   suspended, reactivated, closed).
+ * - order_status: the store moved one of the user's orders (accepted,
+ *   ready, completed, rejected). Only for the buyer; their own cancel isn't.
+ * - order_total: the store set the delivery fee or an adjustment of one of
+ *   the user's pending orders, so its total changed.
  */
 export const notificationTypes = [
   "import_progress",
@@ -25,13 +29,15 @@ export const notificationTypes = [
   "import_failed",
   "import_completed",
   "store_status",
+  "order_status",
+  "order_total",
 ] as const;
 
 export type NotificationType = (typeof notificationTypes)[number];
 
 /**
  * Something that happened for one user, written by database triggers on
- * `import_jobs` and `store` (migration 0034), so every code path that
+ * `import_jobs` and `store` (migration 0034) and `orders` (migration 0039), so every code path that
  * changes a status records it. The id only grows, so it is also the
  * position the live stream (`GET /api/notifications/stream`) resumes from.
  * The daily cron deletes old rows.

@@ -16,6 +16,7 @@ const columns = {
   image: user.image,
   role: user.role,
   ownerTourSeenAt: user.ownerTourSeenAt,
+  customerTourSeenAt: user.customerTourSeenAt,
 };
 
 export async function getProfile(actor: AuthUser): Promise<ProfileResponse> {
@@ -30,16 +31,25 @@ export async function getProfile(actor: AuthUser): Promise<ProfileResponse> {
   return row;
 }
 
+const tourColumns = {
+  owner: "ownerTourSeenAt",
+  customer: "customerTourSeenAt",
+} as const;
+
 /**
- * Records that the owner finished or skipped the dashboard walkthrough, so it
- * doesn't open again on any device. Replaying it later keeps the first date.
+ * Records that the user finished or skipped a walkthrough (the owner's in the
+ * dashboard, the buyer's in the marketplace), so it doesn't open again on any
+ * device. Replaying it later keeps the first date.
  */
-export async function markOwnerTourSeen(
+export async function markTourSeen(
   actor: AuthUser,
+  tour: keyof typeof tourColumns,
 ): Promise<ProfileResponse> {
+  const key = tourColumns[tour];
+  const column = user[key];
   const [row] = await db
     .update(user)
-    .set({ ownerTourSeenAt: sql`coalesce(${user.ownerTourSeenAt}, now())` })
+    .set({ [key]: sql`coalesce(${column}, now())` })
     .where(eq(user.id, actor.id))
     .returning(columns);
   if (!row) {

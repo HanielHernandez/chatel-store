@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { AccountMenu } from "@/components/account-menu";
 import { CartButton } from "@/components/cart-button";
+import { NotificationBell } from "@/components/notifications";
 import { SiteNotice } from "@/components/site-notice";
 import { SiteSearch } from "@/components/site-search";
 import { Input } from "@/components/ui/input";
@@ -28,6 +29,7 @@ export function SiteHeader() {
             */}
             <Link
               href="/stores"
+              data-tour="stores"
               className="inline-flex h-10 items-center gap-1.5 rounded-full px-2 font-medium sm:px-3 text-brand-ink transition-colors hover:bg-brand-cream focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
               <Store
@@ -36,6 +38,9 @@ export function SiteHeader() {
               />
               Tiendas
             </Link>
+            <span data-tour="bell" className="inline-flex">
+              <NotificationBell tone="light" />
+            </span>
             <AccountMenu />
             <CartButton />
           </nav>
