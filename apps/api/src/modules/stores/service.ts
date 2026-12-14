@@ -174,10 +174,15 @@ export async function getStoreDirectory(
     listDirectoryCities(),
   ]);
   return {
-    items: result.items.map(({ categoryId, categoryName, ...store }) => ({
-      ...store,
-      category: { id: categoryId, name: categoryName },
-    })),
+    items: result.items.map(
+      ({ categoryId, categoryName, distanceKm, ...store }) => ({
+        ...store,
+        category: { id: categoryId, name: categoryName },
+        // To 100 m: the map point of a store is not more precise than that.
+        distanceKm:
+          distanceKm == null ? null : Math.round(distanceKm * 10) / 10,
+      }),
+    ),
     page: query.page,
     pageSize: query.pageSize,
     total: result.total,

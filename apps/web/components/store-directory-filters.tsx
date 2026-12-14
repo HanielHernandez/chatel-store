@@ -1,8 +1,8 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { LocateFixed, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type FormEvent, useRef } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { CategoryRecord } from "@/lib/catalog";
@@ -24,8 +24,23 @@ function directoryHref(form: HTMLFormElement): string {
   return query ? `/stores?${query}` : "/stores";
 }
 
+/** A point rounded to about 100 m: enough to sort stores, and less precise in the URL. */
+function rounded(value: number): string {
+  return value.toFixed(3);
+}
+
+function locationError(error: GeolocationPositionError): string {
+  if (error.code === error.PERMISSION_DENIED) {
+    return "No nos diste permiso para usar tu ubicación. Activalo en la configuración del navegador o elegí tu ciudad.";
+  }
+  if (error.code === error.TIMEOUT) {
+    return "Tu ubicación tardó demasiado. Intentá de nuevo.";
+  }
+  return "No pudimos obtener tu ubicación. Revisá que el GPS esté activado.";
+}
+
 /**
- * City, category and name filters. A plain GET form, so it works before
+ * City, category and name filters, and "Cerca de mí". A plain GET form, so it works before
  * the page's JavaScript loads; once it has, a select applies at once.
  */
 export function StoreDirectoryFilters({
@@ -34,21 +49,64 @@ export function StoreDirectoryFilters({
   city,
   categoryId,
   q,
+  near,
+  locateOnLoad,
 }: {
   cities: DirectoryCity[];
   categories: CategoryRecord[];
   city: string;
   categoryId: string;
   q: string;
+  /** The buyer's point in the URL, when listing by distance. */
+  near: { lat: number; lng: number } | null;
+  /** Ask for the location as soon as the page opens (a "Cerca de mí" link). */
+  locateOnLoad: boolean;
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
+  const [locating, setLocating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   // A city in the URL that no active store has any more stays selectable.
   const cityOptions =
     city &&
     !cities.some((item) => item.name.toLowerCase() === city.toLowerCase())
       ? [{ name: city, storeCount: 0 }, ...cities]
       : cities;
+
+  function locate() {
+    if (!("geolocation" in navigator)) {
+      setError(
+        "Tu navegador no puede compartir la ubicación. Elegí tu ciudad.",
+      );
+      return;
+    }
+    setLocating(true);
+    setError(null);
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const params = new URLSearchParams();
+        if (q) params.set("q", q);
+        if (categoryId) params.set("category", categoryId);
+        // Nearby already narrows the list; a city filter would hide neighbours.
+        params.set("lat", rounded(position.coords.latitude));
+        params.set("lng", rounded(position.coords.longitude));
+        setLocating(false);
+        router.push(`/stores?${params}`);
+      },
+      (failure) => {
+        setLocating(false);
+        setError(locationError(failure));
+      },
+      { enableHighAccuracy: false, timeout: 15_000, maximumAge: 300_000 },
+    );
+  }
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only once, on arrival
+  useEffect(() => {
+    if (locateOnLoad && !near) {
+      locate();
+    }
+  }, []);
 
   function apply() {
     if (formRef.current) {
@@ -68,8 +126,14 @@ export function StoreDirectoryFilters({
       method="get"
       aria-label="Filtrar tiendas"
       onSubmit={submit}
-      className="grid gap-3 rounded-3xl border border-brand-line bg-white p-3 shadow-[0_12px_40px_rgba(38,58,53,0.06)] sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_14rem_14rem]"
+      className="grid gap-3 rounded-3xl border border-brand-line bg-white p-3 shadow-[0_12px_40px_rgba(38,58,53,0.06)] sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_13rem_13rem_auto]"
     >
+      {near ? (
+        <>
+          <input type="hidden" name="lat" value={rounded(near.lat)} />
+          <input type="hidden" name="lng" value={rounded(near.lng)} />
+        </>
+      ) : null}
       <div className="flex gap-2 sm:col-span-2 lg:col-span-1">
         <Input
           name="q"
@@ -121,6 +185,33 @@ export function StoreDirectoryFilters({
           </option>
         ))}
       </select>
+      <Button
+        type="button"
+        variant={near ? "default" : "outline"}
+        disabled={locating}
+        aria-pressed={Boolean(near)}
+        className={
+          near
+            ? "h-11 rounded-full px-4 sm:col-span-2 lg:col-span-1"
+            : "h-11 rounded-full border-brand/40 bg-brand-cream px-4 text-brand-ink sm:col-span-2 lg:col-span-1"
+        }
+        onClick={locate}
+      >
+        <LocateFixed aria-hidden="true" data-icon="inline-start" />
+        {locating
+          ? "Buscando tu ubicación…"
+          : near
+            ? "Actualizar ubicación"
+            : "Cerca de mí"}
+      </Button>
+      {error ? (
+        <p
+          role="alert"
+          className="text-sm text-destructive sm:col-span-2 lg:col-span-4"
+        >
+          {error}
+        </p>
+      ) : null}
     </form>
   );
 }

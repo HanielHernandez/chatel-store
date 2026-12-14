@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, MapPin, Store } from "lucide-react";
+import { ChevronLeft, ChevronRight, MapPin, Store, X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteFooter } from "@/components/site-footer";
@@ -34,10 +34,30 @@ function first(value: string | string[] | undefined): string {
   return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
 }
 
-function readFilters(params: Record<string, string | string[] | undefined>) {
+/** A coordinate from the URL, or null when missing or out of range. */
+function readCoordinate(value: string, limit: number): number | null {
+  if (!value) return null;
+  const number = Number(value);
+  return Number.isFinite(number) && Math.abs(number) <= limit ? number : null;
+}
+
+type Filters = {
+  city: string;
+  categoryId: string;
+  q: string;
+  page: number;
+  near: { lat: number; lng: number } | null;
+};
+
+function readFilters(
+  params: Record<string, string | string[] | undefined>,
+): Filters {
   const page = Number(first(params.page));
   const category = first(params.category);
+  const lat = readCoordinate(first(params.lat), 90);
+  const lng = readCoordinate(first(params.lng), 180);
   return {
+    near: lat !== null && lng !== null ? { lat, lng } : null,
     city: first(params.city).slice(0, 80),
     categoryId: uuidPattern.test(category) ? category.toLowerCase() : "",
     q: first(params.q).slice(0, 100),
@@ -50,7 +70,14 @@ export async function generateMetadata({
 }: {
   searchParams: SearchParams;
 }): Promise<Metadata> {
-  const { city } = readFilters(await searchParams);
+  const { city, near } = readFilters(await searchParams);
+  if (near) {
+    // A buyer's own location: never worth indexing.
+    return {
+      title: "Tiendas cerca de vos · Chatel",
+      robots: { index: false },
+    };
+  }
   const title = city ? `Tiendas en ${city} · Chatel` : "Tiendas · Chatel";
   return {
     title,
@@ -61,16 +88,15 @@ export async function generateMetadata({
 }
 
 /** The directory URL with these filters and page; empty ones are left out. */
-function hrefFor(filters: {
-  city: string;
-  categoryId: string;
-  q: string;
-  page: number;
-}): string {
+function hrefFor(filters: Filters): string {
   const params = new URLSearchParams();
   if (filters.q) params.set("q", filters.q);
   if (filters.city) params.set("city", filters.city);
   if (filters.categoryId) params.set("category", filters.categoryId);
+  if (filters.near) {
+    params.set("lat", filters.near.lat.toFixed(3));
+    params.set("lng", filters.near.lng.toFixed(3));
+  }
   if (filters.page > 1) params.set("page", String(filters.page));
   const query = params.toString();
   return query ? `/stores?${query}` : "/stores";
@@ -93,6 +119,14 @@ function pageWindow(current: number, pages: number): (number | "gap")[] {
     window.push(page);
   }
   return window;
+}
+
+/** "a 350 m" or "a 2,4 km". */
+function formatDistance(km: number): string {
+  if (km < 1) {
+    return `a ${Math.max(100, Math.round(km * 10) * 100)} m`;
+  }
+  return `a ${km.toLocaleString("es-NI", { maximumFractionDigits: km < 10 ? 1 : 0 })} km`;
 }
 
 function DirectoryCard({ store }: { store: DirectoryStore }) {
@@ -123,10 +157,17 @@ function DirectoryCard({ store }: { store: DirectoryStore }) {
           </span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
             <span>{store.category.name}</span>
-            {store.city ? (
+            {store.city || store.distanceKm != null ? (
               <span className="inline-flex items-center gap-1">
                 <MapPin aria-hidden="true" className="size-3.5 text-brand" />
-                {store.city}
+                {[
+                  store.city,
+                  store.distanceKm != null
+                    ? formatDistance(store.distanceKm)
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
             ) : null}
           </span>
@@ -146,13 +187,7 @@ function DirectoryCard({ store }: { store: DirectoryStore }) {
   );
 }
 
-function Pagination({
-  filters,
-  pages,
-}: {
-  filters: { city: string; categoryId: string; q: string; page: number };
-  pages: number;
-}) {
+function Pagination({ filters, pages }: { filters: Filters; pages: number }) {
   const { page } = filters;
   const linkClass = "h-11 rounded-full bg-white px-4";
   return (
@@ -223,17 +258,22 @@ export default async function StoresDirectoryPage({
 }: {
   searchParams: SearchParams;
 }) {
-  const filters = readFilters(await searchParams);
+  const params = await searchParams;
+  const filters = readFilters(params);
+  const locateOnLoad = first(params.near) === "1";
   const [directory, categories] = await Promise.all([
     getStoreDirectory({
       page: filters.page,
       city: filters.city || undefined,
       categoryId: filters.categoryId || undefined,
       q: filters.q || undefined,
+      ...(filters.near ? filters.near : {}),
     }).catch(() => null),
     listCategories().catch((): CategoryRecord[] => []),
   ]);
-  const filtered = Boolean(filters.city || filters.categoryId || filters.q);
+  const filtered = Boolean(
+    filters.city || filters.categoryId || filters.q || filters.near,
+  );
   const pages = directory
     ? Math.max(1, Math.ceil(directory.total / directoryPageSize))
     : 1;
@@ -244,10 +284,16 @@ export default async function StoresDirectoryPage({
       <main className="mx-auto flex w-full max-w-[1400px] flex-1 flex-col gap-5 px-4 py-8">
         <div className="flex flex-col gap-1">
           <h1 className="font-serif text-3xl text-brand-ink sm:text-4xl">
-            {filters.city ? `Tiendas en ${filters.city}` : "Tiendas"}
+            {filters.near
+              ? "Tiendas cerca de vos"
+              : filters.city
+                ? `Tiendas en ${filters.city}`
+                : "Tiendas"}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Encontrá negocios locales cerca de vos y hacé tu pedido.
+            {filters.near
+              ? "Las más cercanas primero, según la ubicación que marcaron en el mapa."
+              : "Encontrá negocios locales cerca de vos y hacé tu pedido."}
           </p>
         </div>
 
@@ -257,6 +303,8 @@ export default async function StoresDirectoryPage({
           city={filters.city}
           categoryId={filters.categoryId}
           q={filters.q}
+          near={filters.near}
+          locateOnLoad={locateOnLoad}
         />
 
         {!directory ? (
@@ -270,14 +318,18 @@ export default async function StoresDirectoryPage({
                 <Store aria-hidden="true" />
               </EmptyMedia>
               <EmptyTitle>
-                {filtered
-                  ? "No hay tiendas con esos filtros"
-                  : "Todavía no hay tiendas"}
+                {filters.near
+                  ? "No encontramos tiendas cerca"
+                  : filtered
+                    ? "No hay tiendas con esos filtros"
+                    : "Todavía no hay tiendas"}
               </EmptyTitle>
               <EmptyDescription>
-                {filtered
-                  ? "Probá con otra ciudad o categoría, o quitá la búsqueda."
-                  : "Pronto vas a encontrar aquí los negocios de tu ciudad."}
+                {filters.near
+                  ? "Ninguna tienda con esos filtros marcó su ubicación en el mapa todavía. Probá buscando por ciudad."
+                  : filtered
+                    ? "Probá con otra ciudad o categoría, o quitá la búsqueda."
+                    : "Pronto vas a encontrar aquí los negocios de tu ciudad."}
               </EmptyDescription>
             </EmptyHeader>
             {filtered ? (
@@ -296,11 +348,23 @@ export default async function StoresDirectoryPage({
           </Empty>
         ) : (
           <>
-            <p className="text-sm text-muted-foreground" aria-live="polite">
-              {directory.total === 1
-                ? "1 tienda"
-                : `${directory.total.toLocaleString("es-NI")} tiendas`}
-            </p>
+            <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <p aria-live="polite">
+                {directory.total === 1
+                  ? "1 tienda"
+                  : `${directory.total.toLocaleString("es-NI")} tiendas`}
+              </p>
+              {filters.near ? (
+                <Link
+                  href={hrefFor({ ...filters, near: null, page: 1 })}
+                  className="inline-flex h-8 items-center gap-1 rounded-full bg-brand-cream px-3 text-brand-ink ring-1 ring-brand-line hover:bg-white focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                >
+                  Cerca de vos
+                  <X aria-hidden="true" className="size-3.5" />
+                  <span className="sr-only">(quitar)</span>
+                </Link>
+              ) : null}
+            </div>
             <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
               {directory.items.map((store) => (
                 <DirectoryCard key={store.id} store={store} />

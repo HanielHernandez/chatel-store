@@ -54,16 +54,31 @@ export const listStoresQuerySchema = listQuerySchema.extend({
 });
 
 /** The public store directory: active stores, filtered by city, category or name. */
-export const storeDirectoryQuerySchema = z.object({
-  page: listQuerySchema.shape.page,
-  pageSize: z.preprocess(
-    (value) => (value === undefined || value === "" ? 24 : value),
-    z.coerce.number().int().min(1).max(60),
-  ),
-  city: z.string().trim().min(1).max(80).optional(),
-  categoryId: z.uuid().optional(),
-  q: z.string().trim().min(1).max(100).optional(),
-});
+export const storeDirectoryQuerySchema = z
+  .object({
+    page: listQuerySchema.shape.page,
+    pageSize: z.preprocess(
+      (value) => (value === undefined || value === "" ? 24 : value),
+      z.coerce.number().int().min(1).max(60),
+    ),
+    city: z.string().trim().min(1).max(80).optional(),
+    categoryId: z.uuid().optional(),
+    q: z.string().trim().min(1).max(100).optional(),
+    /**
+     * The buyer's location ("Cerca de mí"): with it, only stores with a map
+     * point are listed, nearest first, each with its distance.
+     */
+    lat: z.coerce.number().min(-90).max(90).optional(),
+    lng: z.coerce.number().min(-180).max(180).optional(),
+    /** With a location, leaves out stores farther than this. */
+    radiusKm: z.coerce.number().positive().max(500).optional(),
+  })
+  .refine((value) => (value.lat === undefined) === (value.lng === undefined), {
+    error: "lat and lng must be sent together.",
+  })
+  .refine((value) => value.radiusKm === undefined || value.lat !== undefined, {
+    error: "radiusKm needs lat and lng.",
+  });
 
 export type StoreDirectoryQuery = z.infer<typeof storeDirectoryQuerySchema>;
 
@@ -78,6 +93,8 @@ export type DirectoryStoreResponse = {
   avgRating: number | null;
   reviewCount: number;
   category: { id: string; name: string };
+  /** Straight-line distance from the buyer, in km; null without a location. */
+  distanceKm: number | null;
 };
 
 /** A city with how many active stores it has, for the directory's filter. */

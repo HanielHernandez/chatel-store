@@ -3,6 +3,7 @@ import {
   CakeSlice,
   ChevronRight,
   Lamp,
+  LocateFixed,
   type LucideIcon,
   Package,
   PenLine,
@@ -175,13 +176,22 @@ export async function FeaturedStores() {
             Las tiendas mejor calificadas por sus clientes.
           </p>
         </div>
-        <Link
-          href="/stores"
-          className="inline-flex h-11 items-center gap-1 rounded-full border border-brand-line bg-white px-4 text-sm font-medium text-brand-ink transition-colors hover:border-brand/40 hover:text-brand focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-        >
-          Ver todas las tiendas
-          <ChevronRight aria-hidden="true" className="size-4" />
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/stores?near=1"
+            className="inline-flex h-11 items-center gap-1.5 rounded-full bg-brand px-4 text-sm font-medium text-white transition-colors hover:bg-brand/90 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
+            <LocateFixed aria-hidden="true" className="size-4" />
+            Cerca de mí
+          </Link>
+          <Link
+            href="/stores"
+            className="inline-flex h-11 items-center gap-1 rounded-full border border-brand-line bg-white px-4 text-sm font-medium text-brand-ink transition-colors hover:border-brand/40 hover:text-brand focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+          >
+            Ver todas
+            <ChevronRight aria-hidden="true" className="size-4" />
+          </Link>
+        </div>
       </div>
       <ul className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {stores.map((store) => (

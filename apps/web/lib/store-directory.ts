@@ -11,6 +11,8 @@ export type DirectoryStore = {
   avgRating: number | null;
   reviewCount: number;
   category: { id: string; name: string };
+  /** Distance from the buyer in km, only when listing by location. */
+  distanceKm: number | null;
 };
 
 export type DirectoryCity = { name: string; storeCount: number };
@@ -20,6 +22,8 @@ export type StoreDirectoryQuery = {
   city?: string;
   categoryId?: string;
   q?: string;
+  lat?: number;
+  lng?: number;
 };
 
 export const directoryPageSize = 24;
@@ -38,6 +42,10 @@ export function getStoreDirectory(query: StoreDirectoryQuery) {
   }
   if (query.q) {
     params.set("q", query.q);
+  }
+  if (query.lat !== undefined && query.lng !== undefined) {
+    params.set("lat", String(query.lat));
+    params.set("lng", String(query.lng));
   }
   return apiRequest<PageResult<DirectoryStore> & { cities: DirectoryCity[] }>(
     `/api/stores/directory?${params}`,

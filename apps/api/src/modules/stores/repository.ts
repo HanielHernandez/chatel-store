@@ -131,11 +131,28 @@ export async function listStores(query: ListStoresQuery): Promise<{
 }
 
 /** Active stores anyone can find in the directory, best reviewed first. */
+/** Great-circle distance in km from the given point to the store's map point. */
+function distanceFrom(lat: number, lng: number): SQL<number> {
+  return sql<number>`(6371 * 2 * asin(least(1, sqrt(
+    power(sin(radians(${stores.latitude} - ${lat}) / 2), 2) +
+    cos(radians(${lat})) * cos(radians(${stores.latitude})) *
+    power(sin(radians(${stores.longitude} - ${lng}) / 2), 2)
+  ))))`.mapWith(Number);
+}
+
 function directoryFilters(query: StoreDirectoryQuery) {
   const filters: SQL[] = [
     eq(stores.status, "ACTIVE"),
     isNull(stores.deletedAt),
   ];
+  if (query.lat !== undefined && query.lng !== undefined) {
+    filters.push(isNotNull(stores.latitude), isNotNull(stores.longitude));
+    if (query.radiusKm !== undefined) {
+      filters.push(
+        sql`${distanceFrom(query.lat, query.lng)} <= ${query.radiusKm}`,
+      );
+    }
+  }
   if (query.city) {
     filters.push(sql`lower(${stores.city}) = lower(${query.city})`);
   }
@@ -155,6 +172,10 @@ export async function listDirectoryStores(query: StoreDirectoryQuery): Promise<{
   total: number;
 }> {
   const where = directoryFilters(query);
+  const near =
+    query.lat !== undefined && query.lng !== undefined
+      ? distanceFrom(query.lat, query.lng)
+      : null;
   const [rows, totals] = await Promise.all([
     db
       .select({
@@ -168,11 +189,13 @@ export async function listDirectoryStores(query: StoreDirectoryQuery): Promise<{
         reviewCount: stores.reviewCount,
         categoryId: stores.categoryId,
         categoryName: categories.name,
+        distanceKm: near ?? sql<null>`null`,
       })
       .from(stores)
       .innerJoin(categories, eq(stores.categoryId, categories.id))
       .where(where)
       .orderBy(
+        ...(near ? [asc(near)] : []),
         sql`${stores.avgRating} desc nulls last`,
         desc(stores.reviewCount),
         asc(stores.name),
@@ -197,6 +220,7 @@ export type DirectoryStoreRow = {
   reviewCount: number;
   categoryId: string;
   categoryName: string;
+  distanceKm: number | null;
 };
 
 /**

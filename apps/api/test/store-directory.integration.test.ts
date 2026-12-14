@@ -23,6 +23,7 @@ type DirectoryData = {
     name: string;
     city: string | null;
     category: { id: string; name: string };
+    distanceKm: number | null;
   }[];
   page: number;
   pageSize: number;
@@ -83,22 +84,29 @@ describe("store directory", { skip: ready ? false : "not migrated" }, () => {
       ownerUserId: ownerId,
       status,
     });
-    await db
-      .insert(stores)
-      .values([
-        store(ids.cafe, "Café Pinolero", city),
-        store(
+    await db.insert(stores).values([
+      // Central Managua, and Masaya about 25 km away; the rest have no point.
+      {
+        ...store(ids.cafe, "Café Pinolero", city),
+        latitude: 12.1364,
+        longitude: -86.2514,
+      },
+      {
+        ...store(
           ids.shoes,
           "Zapatos",
           city.toLowerCase(),
           "ACTIVE",
           otherCategoryId,
         ),
-        store(ids.elsewhere, "Ferretería", otherCity),
-        store(ids.draft, "Borrador", city, "DRAFT"),
-        store(ids.suspended, "Suspendida", city, "SUSPENDED"),
-        { ...store(ids.deleted, "Borrada", city), deletedAt: new Date() },
-      ]);
+        latitude: 11.9744,
+        longitude: -86.0942,
+      },
+      store(ids.elsewhere, "Ferretería", otherCity),
+      store(ids.draft, "Borrador", city, "DRAFT"),
+      store(ids.suspended, "Suspendida", city, "SUSPENDED"),
+      { ...store(ids.deleted, "Borrada", city), deletedAt: new Date() },
+    ]);
   });
 
   after(async () => {
@@ -153,6 +161,45 @@ describe("store directory", { skip: ready ? false : "not migrated" }, () => {
       byCategory.items.map((item) => item.id),
       [ids.shoes],
     );
+  });
+
+  it("lists stores near a point, nearest first, with their distance", async () => {
+    // A point by Masaya: Zapatos is closest, the store without a point is left out.
+    const near = await directory(
+      `lat=11.98&lng=-86.10&city=${encodeURIComponent(city)}`,
+    );
+    assert.deepEqual(
+      near.items.map((item) => item.id),
+      [ids.shoes, ids.cafe],
+    );
+    const [first, second] = near.items;
+    assert.ok(first && first.distanceKm !== null && first.distanceKm < 2);
+    assert.ok(
+      second &&
+        second.distanceKm !== null &&
+        second.distanceKm > 20 &&
+        second.distanceKm < 30,
+    );
+    const withoutPoint = await directory(
+      `lat=11.98&lng=-86.10&q=${encodeURIComponent(`Ferretería ${stamp}`)}`,
+    );
+    assert.equal(withoutPoint.total, 0);
+    const inRadius = await directory(
+      `lat=11.98&lng=-86.10&radiusKm=10&city=${encodeURIComponent(city)}`,
+    );
+    assert.deepEqual(
+      inRadius.items.map((item) => item.id),
+      [ids.shoes],
+    );
+    const plain = await directory(`city=${encodeURIComponent(city)}`);
+    assert.ok(plain.items.every((item) => item.distanceKm === null));
+    for (const bad of ["lat=12", "lng=-86", "radiusKm=5", "lat=91&lng=0"]) {
+      assert.equal(
+        (await app.request(`/api/stores/directory?${bad}`)).status,
+        400,
+        bad,
+      );
+    }
   });
 
   it("pages the results and rejects bad queries", async () => {
