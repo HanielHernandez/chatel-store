@@ -35,6 +35,9 @@ import {
 } from "@/lib/catalog";
 import type { Coordinates } from "@/lib/coordinates";
 import { scheduleError, toApiHours } from "@/lib/opening-hours";
+import { createOwnerStore } from "@/lib/owner-invites";
+import { isBusinessOwnerRole } from "@/lib/roles";
+import { useSessionStore } from "@/lib/session";
 import { type StoreImageKind, uploadStoreImage } from "@/lib/uploads";
 import { cn } from "@/lib/utils";
 
@@ -71,10 +74,12 @@ function Field({
 function FormActions({
   pending,
   onCancel,
+  submitLabel = "Guardar",
   className,
 }: {
   pending: boolean;
-  onCancel: () => void;
+  onCancel?: () => void;
+  submitLabel?: string;
   className?: string;
 }) {
   return (
@@ -85,18 +90,20 @@ function FormActions({
         className="h-12 rounded-full px-6"
       >
         <Save aria-hidden="true" />
-        {pending ? "Guardando…" : "Guardar"}
+        {pending ? "Guardando…" : submitLabel}
       </Button>
-      <Button
-        type="button"
-        variant="outline"
-        disabled={pending}
-        className="h-12 rounded-full px-6"
-        onClick={onCancel}
-      >
-        <X aria-hidden="true" />
-        Cancelar
-      </Button>
+      {onCancel ? (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending}
+          className="h-12 rounded-full px-6"
+          onClick={onCancel}
+        >
+          <X aria-hidden="true" />
+          Cancelar
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -292,39 +299,63 @@ function StoreImageDialog({
   );
 }
 
-function StoreCard({
-  store,
-  onUpdated,
+/** What the store form edits; the same fields create and update a store. */
+export type StoreInfoValues = {
+  name: string;
+  categoryId: string;
+  description: string | null;
+  address: string | null;
+  city: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  email: string;
+  latitude: number | null;
+  longitude: number | null;
+  openingHours: OpeningHours | null;
+};
+
+function StoreInfoForm({
+  idPrefix,
+  title,
+  initial,
+  categoryName,
+  requireDescription = false,
+  submitLabel,
+  onSave,
+  onCancel,
 }: {
-  store: StoreRecord;
-  onUpdated: (store: StoreRecord) => void;
+  idPrefix: string;
+  title: string;
+  initial: StoreInfoValues;
+  /** Shown in the category picker until the list loads. */
+  categoryName?: string;
+  requireDescription?: boolean;
+  submitLabel?: string;
+  onSave: (values: StoreInfoValues) => Promise<void>;
+  /** Without it the form has no Cancelar button. */
+  onCancel?: () => void;
 }) {
-  const [editing, setEditing] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [imageKind, setImageKind] = useState<StoreImageKind | null>(null);
-  const [name, setName] = useState(store.name);
-  const [description, setDescription] = useState(store.description ?? "");
-  const [address, setAddress] = useState(store.address ?? "");
-  const [city, setCity] = useState(store.city ?? "");
-  const [phone, setPhone] = useState(store.phone ?? "");
-  const [whatsapp, setWhatsapp] = useState(store.whatsapp ?? "");
-  const [email, setEmail] = useState(store.email);
+  const [name, setName] = useState(initial.name);
+  const [description, setDescription] = useState(initial.description ?? "");
+  const [address, setAddress] = useState(initial.address ?? "");
+  const [city, setCity] = useState(initial.city ?? "");
+  const [phone, setPhone] = useState(initial.phone ?? "");
+  const [whatsapp, setWhatsapp] = useState(initial.whatsapp ?? "");
+  const [email, setEmail] = useState(initial.email);
   const [location, setLocation] = useState<Coordinates | null>(
-    store.latitude != null && store.longitude != null
-      ? { latitude: store.latitude, longitude: store.longitude }
+    initial.latitude != null && initial.longitude != null
+      ? { latitude: initial.latitude, longitude: initial.longitude }
       : null,
   );
   const [hours, setHours] = useState<OpeningHours>(
-    () => store.openingHours ?? [],
+    () => initial.openingHours ?? [],
   );
-  const [categoryId, setCategoryId] = useState(store.categoryId);
+  const [categoryId, setCategoryId] = useState(initial.categoryId);
   const [categories, setCategories] = useState<CategoryRecord[]>([]);
 
   useEffect(() => {
-    if (!editing) {
-      return;
-    }
     let active = true;
 
     listCategories()
@@ -344,37 +375,18 @@ function StoreCard({
     return () => {
       active = false;
     };
-  }, [editing]);
+  }, []);
 
-  function startEditing() {
-    setCategoryId(store.categoryId);
-    setName(store.name);
-    setDescription(store.description ?? "");
-    setAddress(store.address ?? "");
-    setCity(store.city ?? "");
-    setPhone(store.phone ?? "");
-    setWhatsapp(store.whatsapp ?? "");
-    setEmail(store.email);
-    setLocation(
-      store.latitude != null && store.longitude != null
-        ? { latitude: store.latitude, longitude: store.longitude }
-        : null,
-    );
-    setHours(store.openingHours ?? []);
-    setError(null);
-    setEditing(true);
-  }
-
-  function cancelEditing() {
-    setEditing(false);
-    setError(null);
-  }
-
-  async function saveInfo() {
+  async function save() {
     const trimmedName = name.trim();
     const trimmedEmail = email.trim();
     if (!trimmedName || !trimmedEmail) {
       setError("El nombre y el correo son obligatorios.");
+      return;
+    }
+
+    if (requireDescription && !description.trim()) {
+      setError("Completá la descripción.");
       return;
     }
 
@@ -388,12 +400,11 @@ function StoreCard({
       setError(hoursProblem);
       return;
     }
-    const openingHours = toApiHours(hours);
 
     setPending(true);
     setError(null);
     try {
-      const saved = await updateStore(store.id, {
+      await onSave({
         name: trimmedName,
         categoryId,
         description: blankToNull(description),
@@ -404,15 +415,176 @@ function StoreCard({
         email: trimmedEmail,
         latitude: location?.latitude ?? null,
         longitude: location?.longitude ?? null,
-        openingHours,
+        openingHours: toApiHours(hours),
       });
-      onUpdated(saved);
-      setEditing(false);
     } catch (caught) {
       setError(messageFrom(caught, "No se pudo guardar la tienda."));
     } finally {
       setPending(false);
     }
+  }
+
+  const actions = (className?: string) => (
+    <FormActions
+      pending={pending}
+      onCancel={onCancel}
+      submitLabel={submitLabel}
+      className={className}
+    />
+  );
+
+  return (
+    <form
+      className="grid gap-4 rounded-3xl border border-brand-line bg-white px-5 py-6 shadow-[0_12px_40px_rgba(38,58,53,0.08)] sm:px-7 md:grid-cols-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save();
+      }}
+    >
+      <div className="flex flex-col gap-3 border-b border-brand-line pb-4 sm:flex-row sm:items-center sm:justify-between md:col-span-2">
+        <h2 className="font-serif text-2xl text-brand-ink">{title}</h2>
+        {actions()}
+      </div>
+      {error ? (
+        <p role="alert" className="text-sm text-destructive md:col-span-2">
+          {error}
+        </p>
+      ) : null}
+      <Field id={`${idPrefix}-name`} label="Nombre">
+        <Input
+          id={`${idPrefix}-name`}
+          value={name}
+          required
+          maxLength={150}
+          disabled={pending}
+          className={fieldClass}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </Field>
+      <Field id={`${idPrefix}-category`} label="Categoría">
+        <Select
+          value={categoryId || null}
+          disabled={pending}
+          onValueChange={(value) => setCategoryId(value ?? "")}
+        >
+          <SelectTrigger id={`${idPrefix}-category`} className={fieldClass}>
+            <SelectValue placeholder="Elegí una categoría">
+              {categories.find((item) => item.id === categoryId)?.name ??
+                (categoryId ? categoryName : undefined)}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {categories.map((category) => (
+              <SelectItem key={category.id} value={category.id}>
+                {category.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </Field>
+      <Field id={`${idPrefix}-phone`} label="Teléfono">
+        <Input
+          id={`${idPrefix}-phone`}
+          value={phone}
+          maxLength={30}
+          autoComplete="tel"
+          disabled={pending}
+          className={fieldClass}
+          onChange={(event) => setPhone(event.target.value)}
+        />
+      </Field>
+      <Field id={`${idPrefix}-whatsapp`} label="WhatsApp">
+        <Input
+          id={`${idPrefix}-whatsapp`}
+          value={whatsapp}
+          maxLength={30}
+          disabled={pending}
+          className={fieldClass}
+          onChange={(event) => setWhatsapp(event.target.value)}
+        />
+      </Field>
+      <Field id={`${idPrefix}-email`} label="Correo">
+        <Input
+          id={`${idPrefix}-email`}
+          type="email"
+          value={email}
+          required
+          autoComplete="email"
+          disabled={pending}
+          className={fieldClass}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+      </Field>
+      <Field id={`${idPrefix}-city`} label="Ciudad">
+        <CityPicker
+          id={`${idPrefix}-city`}
+          value={city}
+          disabled={pending}
+          onChange={setCity}
+        />
+      </Field>
+      <div className="md:col-span-2">
+        <Field id={`${idPrefix}-address`} label="Dirección">
+          <Input
+            id={`${idPrefix}-address`}
+            value={address}
+            maxLength={500}
+            disabled={pending}
+            className={fieldClass}
+            onChange={(event) => setAddress(event.target.value)}
+          />
+        </Field>
+      </div>
+      <div className="md:col-span-2">
+        <StoreLocationPicker
+          value={location}
+          disabled={pending}
+          onChange={setLocation}
+        />
+      </div>
+      <div className="md:col-span-2">
+        <OpeningHoursEditor
+          id={`${idPrefix}-hours`}
+          value={hours}
+          disabled={pending}
+          onChange={setHours}
+        />
+      </div>
+      <div className="md:col-span-2">
+        <Field id={`${idPrefix}-description`} label="Descripción">
+          <Textarea
+            id={`${idPrefix}-description`}
+            value={description}
+            required={requireDescription}
+            maxLength={5000}
+            disabled={pending}
+            className="min-h-24 rounded-xl bg-brand-cream"
+            onChange={(event) => setDescription(event.target.value)}
+          />
+        </Field>
+      </div>
+      {error ? (
+        <p className="text-sm text-destructive md:col-span-2">{error}</p>
+      ) : null}
+      {actions("md:col-span-2")}
+    </form>
+  );
+}
+
+function StoreCard({
+  store,
+  onUpdated,
+}: {
+  store: StoreRecord;
+  onUpdated: (store: StoreRecord) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [imageKind, setImageKind] = useState<StoreImageKind | null>(null);
+
+  async function saveInfo(values: StoreInfoValues) {
+    const saved = await updateStore(store.id, values);
+    onUpdated(saved);
+    setEditing(false);
   }
 
   async function saveImage(url: string) {
@@ -434,154 +606,29 @@ function StoreCard({
         editing={editing}
         onEditBanner={() => setImageKind("cover")}
         onEditLogo={() => setImageKind("logo")}
-        onEditInfo={startEditing}
+        onEditInfo={() => setEditing(true)}
       >
         {editing ? (
-          <form
-            className="grid gap-4 rounded-3xl border border-brand-line bg-white px-5 py-6 shadow-[0_12px_40px_rgba(38,58,53,0.08)] sm:px-7 md:grid-cols-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void saveInfo();
+          <StoreInfoForm
+            idPrefix={store.id}
+            title="Editar datos de la tienda"
+            initial={{
+              name: store.name,
+              categoryId: store.categoryId,
+              description: store.description,
+              address: store.address,
+              city: store.city,
+              phone: store.phone,
+              whatsapp: store.whatsapp,
+              email: store.email,
+              latitude: store.latitude,
+              longitude: store.longitude,
+              openingHours: store.openingHours,
             }}
-          >
-            <div className="flex flex-col gap-3 border-b border-brand-line pb-4 sm:flex-row sm:items-center sm:justify-between md:col-span-2">
-              <h2 className="font-serif text-2xl text-brand-ink">
-                Editar datos de la tienda
-              </h2>
-              <FormActions pending={pending} onCancel={cancelEditing} />
-            </div>
-            {error ? (
-              <p
-                role="alert"
-                className="text-sm text-destructive md:col-span-2"
-              >
-                {error}
-              </p>
-            ) : null}
-            <Field id={`${store.id}-name`} label="Nombre">
-              <Input
-                id={`${store.id}-name`}
-                value={name}
-                required
-                maxLength={150}
-                disabled={pending}
-                className={fieldClass}
-                onChange={(event) => setName(event.target.value)}
-              />
-            </Field>
-            <Field id={`${store.id}-category`} label="Categoría">
-              <Select
-                value={categoryId || null}
-                disabled={pending}
-                onValueChange={(value) => setCategoryId(value ?? "")}
-              >
-                <SelectTrigger
-                  id={`${store.id}-category`}
-                  className={fieldClass}
-                >
-                  <SelectValue placeholder="Elegí una categoría">
-                    {categories.find((item) => item.id === categoryId)?.name ??
-                      store.category.name}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {categories.map((category) => (
-                    <SelectItem key={category.id} value={category.id}>
-                      {category.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field id={`${store.id}-phone`} label="Teléfono">
-              <Input
-                id={`${store.id}-phone`}
-                value={phone}
-                maxLength={30}
-                autoComplete="tel"
-                disabled={pending}
-                className={fieldClass}
-                onChange={(event) => setPhone(event.target.value)}
-              />
-            </Field>
-            <Field id={`${store.id}-whatsapp`} label="WhatsApp">
-              <Input
-                id={`${store.id}-whatsapp`}
-                value={whatsapp}
-                maxLength={30}
-                disabled={pending}
-                className={fieldClass}
-                onChange={(event) => setWhatsapp(event.target.value)}
-              />
-            </Field>
-            <Field id={`${store.id}-email`} label="Correo">
-              <Input
-                id={`${store.id}-email`}
-                type="email"
-                value={email}
-                required
-                autoComplete="email"
-                disabled={pending}
-                className={fieldClass}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </Field>
-            <Field id={`${store.id}-city`} label="Ciudad">
-              <CityPicker
-                id={`${store.id}-city`}
-                value={city}
-                disabled={pending}
-                onChange={setCity}
-              />
-            </Field>
-            <div className="md:col-span-2">
-              <Field id={`${store.id}-address`} label="Dirección">
-                <Input
-                  id={`${store.id}-address`}
-                  value={address}
-                  maxLength={500}
-                  disabled={pending}
-                  className={fieldClass}
-                  onChange={(event) => setAddress(event.target.value)}
-                />
-              </Field>
-            </div>
-            <div className="md:col-span-2">
-              <StoreLocationPicker
-                value={location}
-                disabled={pending}
-                onChange={setLocation}
-              />
-            </div>
-            <div className="md:col-span-2">
-              <OpeningHoursEditor
-                id={`${store.id}-hours`}
-                value={hours}
-                disabled={pending}
-                onChange={setHours}
-              />
-            </div>
-            <div className="md:col-span-2">
-              <Field id={`${store.id}-description`} label="Descripción">
-                <Textarea
-                  id={`${store.id}-description`}
-                  value={description}
-                  maxLength={5000}
-                  disabled={pending}
-                  className="min-h-24 rounded-xl bg-brand-cream"
-                  onChange={(event) => setDescription(event.target.value)}
-                />
-              </Field>
-            </div>
-            {error ? (
-              <p className="text-sm text-destructive md:col-span-2">{error}</p>
-            ) : null}
-            <FormActions
-              pending={pending}
-              onCancel={cancelEditing}
-              className="md:col-span-2"
-            />
-          </form>
+            categoryName={store.category.name}
+            onSave={saveInfo}
+            onCancel={() => setEditing(false)}
+          />
         ) : null}
       </StoreProfile>
       <StoreImageDialog
@@ -600,7 +647,67 @@ function StoreCard({
   );
 }
 
+/**
+ * For an owner who skipped creating the store during onboarding: the same
+ * form as editing, saved through the onboarding endpoint.
+ */
+function CreateStoreCard({
+  email,
+  onCreated,
+}: {
+  email: string;
+  onCreated: (store: StoreRecord) => void;
+}) {
+  async function create(values: StoreInfoValues) {
+    const saved = await createOwnerStore({
+      name: values.name,
+      categoryId: values.categoryId,
+      description: values.description ?? "",
+      ...(values.address ? { address: values.address } : {}),
+      ...(values.city ? { city: values.city } : {}),
+      ...(values.phone ? { phone: values.phone } : {}),
+      ...(values.whatsapp ? { whatsapp: values.whatsapp } : {}),
+      email: values.email,
+      ...(values.latitude != null && values.longitude != null
+        ? { latitude: values.latitude, longitude: values.longitude }
+        : {}),
+      ...(values.openingHours ? { openingHours: values.openingHours } : {}),
+    });
+    onCreated(saved);
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-brand-line bg-brand-cream px-5 py-4 text-sm text-brand-ink">
+        Todavía no tenés una tienda. Completá estos datos y tocá Guardar para
+        crearla como borrador. Después podés subir el logo y el banner, y
+        publicarla cuando tenga productos.
+      </div>
+      <StoreInfoForm
+        idPrefix="new-store"
+        title="Crear tu tienda"
+        initial={{
+          name: "",
+          categoryId: "",
+          description: null,
+          address: null,
+          city: null,
+          phone: null,
+          whatsapp: null,
+          email,
+          latitude: null,
+          longitude: null,
+          openingHours: null,
+        }}
+        requireDescription
+        onSave={create}
+      />
+    </div>
+  );
+}
+
 export function StoreDetails() {
+  const user = useSessionStore((state) => state.user);
   const [stores, setStores] = useState<StoreRecord[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -632,6 +739,8 @@ export function StoreDetails() {
     );
   }
 
+  const canCreate = user ? isBusinessOwnerRole(user.role) : false;
+
   return (
     <section className="space-y-10">
       {error ? (
@@ -642,7 +751,13 @@ export function StoreDetails() {
       {stores === null && !error ? (
         <p className="text-sm text-muted-foreground">Cargando…</p>
       ) : null}
-      {stores?.length === 0 ? (
+      {stores?.length === 0 && user && canCreate ? (
+        <CreateStoreCard
+          email={user.email}
+          onCreated={(store) => setStores([store])}
+        />
+      ) : null}
+      {stores?.length === 0 && user && !canCreate ? (
         <p className="text-sm text-muted-foreground">
           Todavía no tenés una tienda.
         </p>

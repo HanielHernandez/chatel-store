@@ -1,5 +1,5 @@
 import { apiRequest } from "@/lib/api";
-import type { PageResult, StoreRecord } from "@/lib/catalog";
+import type { OpeningHours, PageResult, StoreRecord } from "@/lib/catalog";
 
 export function inviteOwner(input: {
   email: string;
@@ -90,7 +90,9 @@ export type OwnerStoreInput = {
   latitude?: number;
   longitude?: number;
   phone?: string;
+  whatsapp?: string;
   email?: string;
+  openingHours?: OpeningHours;
 };
 
 export function createOwnerStore(input: OwnerStoreInput) {
