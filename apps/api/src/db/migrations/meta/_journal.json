@@ -246,6 +246,13 @@
       "when": 1797279395688,
       "tag": "0034_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797282294693,
+      "tag": "0035_import_item_variants",
+      "breakpoints": true
     }
   ]
 }

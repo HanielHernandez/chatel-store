@@ -239,6 +239,7 @@ describe("import job processing", {
             sku: "Código",
             stock: null,
             category: null,
+            variant: null,
           }),
         }),
       categorize: async (_env, products) => products.map(() => null),
@@ -259,6 +260,7 @@ describe("import job processing", {
         sku: "Código",
         stock: null,
         category: null,
+        variant: null,
       },
     });
 
@@ -454,6 +456,7 @@ describe("import job processing", {
           sku: null,
           stock: null,
           category: null,
+          variant: null,
         },
         rows: [
           {
@@ -467,6 +470,7 @@ describe("import job processing", {
               sku: null,
               stock: null,
               category: null,
+              variant: null,
             },
           },
         ],
