@@ -103,3 +103,56 @@ export function LegalConsentNote({
     </p>
   );
 }
+
+/**
+ * Required "I read and accept" checkbox for creating an account. The form
+ * must also send `acceptTerms: true`; the API refuses sign-ups without it.
+ */
+export function LegalConsentCheckbox({
+  id = "accept-terms",
+  name = "acceptTerms",
+  checked,
+  onCheckedChange,
+}: {
+  id?: string;
+  name?: string;
+  checked?: boolean;
+  onCheckedChange?: (checked: boolean) => void;
+}) {
+  return (
+    <div className="flex items-start gap-3 rounded-xl border border-brand-line bg-brand-cream/60 p-3">
+      <input
+        id={id}
+        name={name}
+        type="checkbox"
+        required
+        checked={checked}
+        onChange={
+          onCheckedChange
+            ? (event) => onCheckedChange(event.target.checked)
+            : undefined
+        }
+        className="mt-0.5 size-5 shrink-0 cursor-pointer accent-brand-ink"
+      />
+      <label htmlFor={id} className="cursor-pointer text-sm leading-snug">
+        Leí y acepto los{" "}
+        <Link
+          href={termsPath}
+          target="_blank"
+          className="font-medium underline underline-offset-4"
+        >
+          Términos y condiciones
+        </Link>{" "}
+        y la{" "}
+        <Link
+          href={privacyPath}
+          target="_blank"
+          className="font-medium underline underline-offset-4"
+        >
+          Política de privacidad
+        </Link>{" "}
+        de Chatel.
+      </label>
+    </div>
+  );
+}

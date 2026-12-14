@@ -53,6 +53,9 @@ export const acceptOwnerInviteSchema = z
     token: z.string().trim().min(1),
     password: z.string().min(8).max(128),
     passwordConfirmation: z.string().min(8).max(128),
+    acceptTerms: z.literal(true, {
+      error: "Aceptá los Términos y condiciones y la Política de privacidad.",
+    }),
   })
   .refine((value) => value.password === value.passwordConfirmation, {
     error: "Las contraseñas no coinciden.",

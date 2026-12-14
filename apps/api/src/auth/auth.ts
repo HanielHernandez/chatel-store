@@ -5,7 +5,7 @@ import { env } from "../config/env.js";
 import { db } from "../db/client.js";
 import * as schema from "../db/schema/auth.js";
 import { sendPasswordResetEmail } from "../services/email/password-reset.js";
-import { guardRoleAssignment } from "./guard.js";
+import { guardAuthRequests } from "./guard.js";
 import {
   ac,
   adminRole,
@@ -14,6 +14,7 @@ import {
   superAdminRole,
 } from "./permissions.js";
 import { ROLES } from "./roles.js";
+import { signUpPath } from "./terms.js";
 
 export const auth = betterAuth({
   appName: "Chatel",
@@ -26,6 +27,31 @@ export const auth = betterAuth({
     schema,
     transaction: true,
   }),
+  user: {
+    additionalFields: {
+      // Set by the server only: on public sign-up (below) and when an owner
+      // accepts an invitation. Clients cannot write it.
+      termsAcceptedAt: {
+        type: "date",
+        required: false,
+        input: false,
+        returned: false,
+      },
+    },
+  },
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user, ctx) => {
+          if (ctx?.path !== signUpPath) {
+            return;
+          }
+          // requireTermsOnSignUp already refused sign-ups without consent.
+          return { data: { ...user, termsAcceptedAt: new Date() } };
+        },
+      },
+    },
+  },
   advanced: {
     database: {
       joins: true,
@@ -56,6 +82,6 @@ export const auth = betterAuth({
     }),
   ],
   hooks: {
-    before: guardRoleAssignment,
+    before: guardAuthRequests,
   },
 });
