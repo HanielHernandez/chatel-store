@@ -228,7 +228,15 @@ Migration `0025_product_variants` (run it on Neon: `pnpm db:migrate`).
 - **Editing.** `POST /api/stores/:id/products` and `PATCH /api/products/:id` take `variants: [{ id?, name, price?, stock? }]`, which replaces the whole list. A saved variant keeps its `id` (so carts holding it stay valid); one without an id is new, and one left out is deleted. With variants, `product.stock` is set to null: each variant keeps its own. `GET /api/products/:id` returns `variants`.
 - **Public page.** `GET /api/catalog/products/:id` returns `variants: [{ id, name, price, soldOut }]` (price already resolved). A product with variants is `soldOut` only when every variant tracks stock and has none left; the search row (`product_search.sold_out`) follows the same rule, and variant names are searchable.
 - **Orders.** Order items take `variantId`; a product with variants without one answers `409 VARIANT_REQUIRED`, and a variant of another product `409 PRODUCTS_UNAVAILABLE`. The same product can appear once per variant. Lines take the variant's price and stock (`OUT_OF_STOCK` details include `variantId`), copy `variant_name`, and name the line "Producto (Variante)", so emails, WhatsApp and the board need no change. Rejecting or cancelling gives the units back to the variant.
-- **Importer.** Imports don't create variants: the owner adds them in the product editor.
+- **Importer.** Since migration `0035_import_item_variants`, imports group presentations of one product as variants (see "Import variants" below).
+
+## Import variants
+
+Migration `0035_import_item_variants` adds `import_items.group_id` and `variant_name` (both nullable, so older code ignores them).
+
+- **Grouping.** Items with the same `group_id` become ONE product with a variant per item. The image prompt returns `variants` for one product shown in several sizes, weights, volumes, flavors or colors; a sheet can map a variant column (Tamaño, Presentación, Talla…); and items whose names differ only by a trailing quantity ("Café Las Flores 250 g" / "… 1 kg") are grouped in code (`modules/imports/grouping.ts`). It is conservative: no grouping across different codes, currencies or categories, with repeated variant names, or above 50 variants; such groups go back to separate products with the variant in the name.
+- **Review.** A group shares its product fields (name, description, currency, code, category), action and match: editing them on one item edits all. Price, stock and the variant name are per item. `POST /api/imports/:id/groups { itemIds, name? }` groups items by hand, and `POST /api/imports/:id/ungroup { itemIds }` separates them (the variant goes back into the name; a group left with one item dissolves). Both return the job with its items. Missing or repeated variant names are flagged (`VARIANT_NAME`).
+- **Confirm.** A group creates one product whose price is the lowest variant price and whose stock is null, plus its variants; an update merges variants by name (ignoring case, accents and spaces) and keeps the others. A group with one valid item left is written as a plain product. The plan's product limit counts products, and each product must fit `max_variants_per_product` (`409 PLAN_LIMIT_REACHED` naming the product). `confirm_result.variants` counts the variants written.
 
 ## Admin views
 

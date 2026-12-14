@@ -399,6 +399,14 @@ export function namesForManualGroup(
   ) {
     shared += 1;
   }
+  // "Galletas de avena" and "Galletas de chocolate": the product is
+  // "Galletas", not "Galletas de".
+  while (
+    shared > 0 &&
+    connectors.has(normalizeName(first[shared - 1] as string))
+  ) {
+    shared -= 1;
+  }
   const prefix = first.slice(0, shared).join(" ");
   const name =
     text(requestedName) ?? (prefix !== "" ? prefix : (names[0] ?? ""));
@@ -414,7 +422,15 @@ export function namesForManualGroup(
         list[at] !== undefined &&
         normalizeName(list[at] as string) === normalizeName(word),
     );
-    const rest = (starts ? list.slice(nameWords.length) : list)
+    let restWords = starts ? list.slice(nameWords.length) : list;
+    if (
+      starts &&
+      restWords.length > 1 &&
+      connectors.has(normalizeName(restWords[0] as string))
+    ) {
+      restWords = restWords.slice(1);
+    }
+    const rest = restWords
       .join(" ")
       .replace(/^[\s,\-–—/(]+|[\s)]+$/gu, "")
       .trim();
@@ -424,6 +440,20 @@ export function namesForManualGroup(
   });
   return { name, variants };
 }
+
+/** Words that join a product to its presentation: "de", "con", "sabor"… */
+const connectors = new Set([
+  "de",
+  "del",
+  "con",
+  "sin",
+  "en",
+  "para",
+  "y",
+  "sabor",
+  "color",
+  "-",
+]);
 
 /** The name an item takes when it leaves its group: "Café 500 g". */
 export function nameOutsideGroup(

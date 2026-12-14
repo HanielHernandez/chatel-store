@@ -392,7 +392,7 @@ describe("manual grouping names", () => {
         { name: "Helado de fresa", variantName: null },
         { name: "Helado de vainilla", variantName: null },
       ]),
-      { name: "Helado de", variants: ["fresa", "vainilla"] },
+      { name: "Helado", variants: ["fresa", "vainilla"] },
     );
     assert.deepEqual(
       namesForManualGroup(
@@ -405,7 +405,7 @@ describe("manual grouping names", () => {
       ),
       {
         name: "Helado",
-        variants: ["de fresa", "Chocolate", "Sorbete de mango"],
+        variants: ["fresa", "Chocolate", "Sorbete de mango"],
       },
     );
     assert.deepEqual(
