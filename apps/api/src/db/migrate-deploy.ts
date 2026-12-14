@@ -195,6 +195,6 @@ function journalTags(): Map<number, string> {
 main().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : String(error);
   fail(
-    `La migración falló y se revirtió por completo; no se desplegó nada. ${message}`,
+    `La migración falló: no se aplicó ningún cambio a la base y no se desplegó nada. ${message}`,
   );
 });
