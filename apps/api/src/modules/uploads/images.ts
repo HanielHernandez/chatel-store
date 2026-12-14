@@ -1,6 +1,12 @@
 export const maxImageBytes = 5 * 1024 * 1024;
 
-export const imageKinds = ["logo", "cover", "product", "avatar"] as const;
+export const imageKinds = [
+  "logo",
+  "cover",
+  "product",
+  "avatar",
+  "banner",
+] as const;
 
 export type ImageKind = (typeof imageKinds)[number];
 
@@ -56,6 +62,9 @@ export function imageObjectKey(
   }
   if (kind === "avatar") {
     return `${avatarImagePrefix}${id}.${extension}`;
+  }
+  if (kind === "banner") {
+    return `site/banners/${id}.${extension}`;
   }
   const folder = kind === "logo" ? "logos" : "covers";
   return `stores/${folder}/${id}.${extension}`;

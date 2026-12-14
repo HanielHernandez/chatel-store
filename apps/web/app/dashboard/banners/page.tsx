@@ -1,15 +1,10 @@
 import type { Metadata } from "next";
-import { DashboardPlaceholder } from "@/components/dashboard-placeholder";
+import { SiteContentManager } from "@/components/site-content-manager";
 
 export const metadata: Metadata = {
-  title: "Banners · Chatel",
+  title: "Contenido del sitio · Chatel",
 };
 
 export default function BannersPage() {
-  return (
-    <DashboardPlaceholder
-      title="Banners"
-      description="Acá vas a publicar los banners del inicio."
-    />
-  );
+  return <SiteContentManager />;
 }

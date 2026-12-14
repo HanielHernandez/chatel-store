@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { isBusinessOwnerRole } from "../../auth/roles.js";
+import { isAdminRole, isBusinessOwnerRole } from "../../auth/roles.js";
 import type { AuthUser } from "../../auth/session.js";
 import { ApiError } from "../../http/errors.js";
 import { putPublicImage } from "../../services/file-storage/s3.js";
@@ -28,7 +28,7 @@ async function imageStore(
   kind: ImageKind,
   storeId: string | undefined,
 ): Promise<{ id: string; ownerUserId: string } | null> {
-  if (kind === "avatar") {
+  if (kind === "avatar" || kind === "banner") {
     return null;
   }
   if (storeId) {
@@ -53,7 +53,11 @@ export async function uploadStoreImage(
   file: File,
   storeId?: string,
 ): Promise<{ id: string; url: string }> {
-  // Any signed-in user can set a profile picture; store images need a store role.
+  // Any signed-in user can set a profile picture; site banners are for
+  // admins; store images need a store role.
+  if (kind === "banner" && !isAdminRole(actor.role)) {
+    throw new ApiError(403, "FORBIDDEN", "You cannot upload this image.");
+  }
   if (kind !== "avatar" && !canCreateStore(actor)) {
     throw new ApiError(403, "FORBIDDEN", "You cannot upload this image.");
   }

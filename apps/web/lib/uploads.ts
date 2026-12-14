@@ -1,6 +1,6 @@
 import { apiRequest } from "@/lib/api";
 
-export type StoreImageKind = "logo" | "cover" | "product" | "avatar";
+export type StoreImageKind = "logo" | "cover" | "product" | "avatar" | "banner";
 
 /**
  * Uploads an image. A store image names its store, whose plan storage
