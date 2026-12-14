@@ -13,6 +13,7 @@ const { user } = await import("../src/db/schema/auth.ts");
 const { categories, products, stores } = await import(
   "../src/db/schema/catalog.ts"
 );
+const { orderItems, orders } = await import("../src/db/schema/orders.ts");
 
 const ready = await pool
   .query('select avg_rating from "product" limit 1')
@@ -96,6 +97,7 @@ describe("featured", { skip: ready ? false : "not migrated" }, () => {
   });
 
   after(async () => {
+    await db.delete(orders).where(eq(orders.customerId, ownerId));
     await db
       .delete(products)
       .where(inArray(products.storeId, Object.values(ids)));
@@ -141,6 +143,64 @@ describe("featured", { skip: ready ? false : "not migrated" }, () => {
     assert.deepEqual(
       mine.map((item) => item.id),
       [productIds.best, productIds.worse],
+    );
+  });
+
+  it("ranks best sellers by units, counting only orders the store took on", async () => {
+    // Large quantities, so other data in the database can't outrank these.
+    const sale = async (
+      storeId: string,
+      productId: string,
+      lines: number,
+      status: "pending" | "completed" | "cancelled",
+    ) => {
+      const orderId = randomUUID();
+      await db.insert(orders).values({
+        id: orderId,
+        storeId,
+        customerId: ownerId,
+        status,
+        currency: "NIO",
+        subtotal: 10,
+        fulfillment: "pickup",
+        contactName: "Buyer",
+        contactPhone: "88888888",
+        idempotencyKey: orderId,
+      });
+      await db.insert(orderItems).values(
+        Array.from({ length: lines }, (_, position) => ({
+          id: randomUUID(),
+          orderId,
+          productId,
+          position,
+          name: "P",
+          unitPrice: 10,
+          quantity: 99,
+          lineTotal: 990,
+        })),
+      );
+    };
+    await sale(ids.mid, productIds.worse, 10, "completed");
+    await sale(ids.top, productIds.best, 5, "completed");
+    await sale(ids.top, productIds.best, 10, "pending");
+    await sale(ids.top, productIds.best, 10, "cancelled");
+    await sale(ids.top, productIds.hidden, 20, "completed");
+
+    const response = await app.request("/api/featured/best-sellers");
+    assert.equal(response.status, 200);
+    const { data } = (await response.json()) as {
+      data: { items: { id: string }[] };
+    };
+    assert.ok(data.items.length <= 10);
+    assert.deepEqual(
+      data.items
+        .map((item) => item.id)
+        .filter((id) => Object.values(productIds).includes(id)),
+      [productIds.worse, productIds.best],
+    );
+    assert.equal(
+      (await app.request("/api/featured/best-sellers?limit=11")).status,
+      400,
     );
   });
 });

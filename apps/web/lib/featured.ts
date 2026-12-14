@@ -43,3 +43,11 @@ export async function listFeaturedProducts(limit = 20) {
   );
   return items;
 }
+
+/** The products with the most units sold, for the home page. */
+export async function listBestSellers(limit = 10) {
+  const { items } = await apiRequest<{ items: FeaturedProduct[] }>(
+    `/api/featured/best-sellers?limit=${limit}`,
+  );
+  return items;
+}

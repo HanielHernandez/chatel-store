@@ -204,6 +204,13 @@ This is off until its secrets are set: with no `WHATSAPP_ACCESS_TOKEN` and `WHAT
 
   `{{1}}` store, `{{2}}` order number (first 8 characters of its id), `{{3}}` contact name, `{{4}}` contact phone, `{{5}}` products on one line, `{{6}}` total, `{{7}}` pickup or delivery address, plus notes. Parameters can't contain line breaks, so the code flattens them.
 
+## Home page product lists
+
+Both are public and show only active products of active stores; the web shows each as a carousel.
+
+- `GET /api/featured/products` (up to 20): best rated first.
+- `GET /api/featured/best-sellers` (up to 10): most units sold, all time, counting orders in `accepted`, `ready` or `completed`. Quantities are not exposed. The home section is left out until something sells.
+
 ## Live notifications (SSE)
 
 Owners see import results and store status changes without reloading: a toast, and a bell with an unread count in the dashboard.

@@ -1,6 +1,15 @@
-import { type AnyColumn, and, desc, eq, isNull, sql } from "drizzle-orm";
+import {
+  type AnyColumn,
+  and,
+  desc,
+  eq,
+  inArray,
+  isNull,
+  sql,
+} from "drizzle-orm";
 import { db } from "../../db/client.js";
 import { categories, products, stores } from "../../db/schema/catalog.js";
+import { orderItems, orders } from "../../db/schema/orders.js";
 import type {
   FeaturedProductResponse,
   FeaturedStoreResponse,
@@ -49,34 +58,55 @@ export async function listFeaturedStores(
   }));
 }
 
-/** The best reviewed products that anyone can see: active, in an active store. */
+/** The columns of a product card, with its store's. */
+const productCard = {
+  id: products.id,
+  name: products.name,
+  price: products.price,
+  currency: products.currency,
+  imageUrl: products.imageUrl,
+  avgRating: products.avgRating,
+  reviewCount: products.reviewCount,
+  soldOut: sql<boolean>`coalesce(${products.stock} = 0, false)`,
+  storeId: stores.id,
+  storeName: stores.name,
+  storeSlug: stores.slug,
+};
+
+/** A product anyone can see: active, in an active store. */
+const publicProduct = () =>
+  and(
+    eq(products.status, "ACTIVE"),
+    isNull(products.deletedAt),
+    eq(stores.status, "ACTIVE"),
+    isNull(stores.deletedAt),
+  );
+
+type ProductRow = Omit<FeaturedProductResponse, "store"> & {
+  storeId: string;
+  storeName: string;
+  storeSlug: string;
+};
+
+const toResponse = ({
+  storeId,
+  storeName,
+  storeSlug,
+  ...product
+}: ProductRow): FeaturedProductResponse => ({
+  ...product,
+  store: { id: storeId, name: storeName, slug: storeSlug },
+});
+
+/** The best reviewed public products. */
 export async function listFeaturedProducts(
   limit: number,
 ): Promise<FeaturedProductResponse[]> {
   const rows = await db
-    .select({
-      id: products.id,
-      name: products.name,
-      price: products.price,
-      currency: products.currency,
-      imageUrl: products.imageUrl,
-      avgRating: products.avgRating,
-      reviewCount: products.reviewCount,
-      soldOut: sql<boolean>`coalesce(${products.stock} = 0, false)`,
-      storeId: stores.id,
-      storeName: stores.name,
-      storeSlug: stores.slug,
-    })
+    .select(productCard)
     .from(products)
     .innerJoin(stores, eq(products.storeId, stores.id))
-    .where(
-      and(
-        eq(products.status, "ACTIVE"),
-        isNull(products.deletedAt),
-        eq(stores.status, "ACTIVE"),
-        isNull(stores.deletedAt),
-      ),
-    )
+    .where(publicProduct())
     .orderBy(
       ...bestRated(
         products.avgRating,
@@ -86,8 +116,39 @@ export async function listFeaturedProducts(
     )
     .limit(limit);
 
-  return rows.map(({ storeId, storeName, storeSlug, ...product }) => ({
-    ...product,
-    store: { id: storeId, name: storeName, slug: storeSlug },
-  }));
+  return rows.map(toResponse);
+}
+
+/**
+ * The public products with the most units sold, all time. A sale is an order
+ * the store took on; pending, rejected and cancelled ones don't count.
+ * Products never sold are left out, and the quantities stay private.
+ */
+export async function listBestSellers(
+  limit: number,
+): Promise<FeaturedProductResponse[]> {
+  const rows = await db
+    .select(productCard)
+    .from(orderItems)
+    .innerJoin(orders, eq(orderItems.orderId, orders.id))
+    .innerJoin(products, eq(orderItems.productId, products.id))
+    .innerJoin(stores, eq(products.storeId, stores.id))
+    .where(
+      and(
+        inArray(orders.status, ["accepted", "ready", "completed"]),
+        publicProduct(),
+      ),
+    )
+    .groupBy(products.id, stores.id)
+    .orderBy(
+      desc(sql`sum(${orderItems.quantity})`),
+      ...bestRated(
+        products.avgRating,
+        products.reviewCount,
+        products.createdAt,
+      ),
+    )
+    .limit(limit);
+
+  return rows.map(toResponse);
 }

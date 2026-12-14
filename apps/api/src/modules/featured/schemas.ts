@@ -7,6 +7,9 @@ export const featuredStoresLimit = 10;
 /** How many featured products the home page shows. */
 export const featuredProductsLimit = 20;
 
+/** How many best selling products the home page shows. */
+export const bestSellersLimit = 10;
+
 const limit = (fallback: number) =>
   z.preprocess(
     (value) => (value === undefined || value === "" ? fallback : value),
@@ -19,6 +22,10 @@ export const featuredStoresQuerySchema = z.object({
 
 export const featuredProductsQuerySchema = z.object({
   limit: limit(featuredProductsLimit),
+});
+
+export const bestSellersQuerySchema = z.object({
+  limit: limit(bestSellersLimit),
 });
 
 export type FeaturedStoreResponse = {
