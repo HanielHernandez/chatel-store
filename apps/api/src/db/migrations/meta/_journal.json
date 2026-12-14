@@ -271,8 +271,8 @@
     {
       "idx": 38,
       "version": "7",
-      "when": 1797288089700,
-      "tag": "0039_buyer_notifications",
+      "when": 1797288069810,
+      "tag": "0038_terms_accepted",
       "breakpoints": true
     }
   ]
