@@ -11,6 +11,8 @@ export type FileUse =
 export type StoreFileRecord = {
   id: string;
   url: string;
+  /** The uploaded file's name, or the stored one for older images. */
+  name: string;
   kind: StoreFileKind;
   contentType: string;
   /** Null for an old image whose size could not be read. */

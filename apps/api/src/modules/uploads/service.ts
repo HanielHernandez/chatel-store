@@ -9,6 +9,7 @@ import { checkStorageLimit } from "../plans/service.js";
 import { canCreateStore, canManageStore } from "../stores/access.js";
 import { findActiveStore } from "../stores/repository.js";
 import {
+  displayName,
   type ImageKind,
   imageObjectKey,
   inspectImage,
@@ -94,6 +95,7 @@ export async function uploadStoreImage(
     id,
     key,
     url: stored.url,
+    name: displayName(file.name),
     kind,
     contentType: image.contentType,
     bytes: bytes.length,

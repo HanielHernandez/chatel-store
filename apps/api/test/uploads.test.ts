@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  displayName,
   imageObjectKey,
   inspectImage,
   maxImageBytes,
@@ -32,5 +33,14 @@ describe("store image uploads", () => {
       "stores/covers/22222222-2222-2222-2222-222222222222.jpg",
     );
     assert.equal(maxImageBytes, 5 * 1024 * 1024);
+  });
+
+  it("keeps only the file name, without folders or control characters", () => {
+    assert.equal(displayName("Menú café.jpg"), "Menú café.jpg");
+    assert.equal(displayName("C:\\fotos\\pan.png"), "pan.png");
+    assert.equal(displayName("../../etc/x.webp"), "x.webp");
+    assert.equal(displayName("a\u0000b\n.jpg"), "ab.jpg");
+    assert.equal(displayName("   "), null);
+    assert.equal(displayName("x".repeat(300)).length, 255);
   });
 });

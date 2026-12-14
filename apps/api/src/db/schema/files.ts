@@ -29,6 +29,8 @@ export const files = pgTable(
     /** The object key in public storage. */
     key: text("key").notNull().unique(),
     url: text("url").notNull().unique(),
+    /** The name of the file the user uploaded, for display only. */
+    name: varchar("name", { length: 255 }),
     kind: varchar("kind", { length: 20 }).$type<FileKind>().notNull(),
     contentType: varchar("content_type", { length: 50 }).notNull(),
     /** Null only for an old image whose size could not be read. */

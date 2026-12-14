@@ -28,6 +28,7 @@ type FilesBody = {
     items: {
       id: string;
       url: string;
+      name: string;
       kind: string;
       bytes: number | null;
       usedBy: { type: string; id?: string; name?: string }[];
@@ -124,6 +125,10 @@ describe("store files", {
     await db
       .insert(products)
       .values([{ id: productId, storeId, name: "Café", status: "DRAFT" }]);
+    await db
+      .update(files)
+      .set({ name: "Café molido.jpg" })
+      .where(eq(files.id, ids.photo));
     const deletedProductId = randomUUID();
     await db.insert(products).values({
       id: deletedProductId,
@@ -176,6 +181,12 @@ describe("store files", {
       { type: "product", id: productId, name: "Café" },
     ]);
     assert.deepEqual(byId.get(ids.logo)?.usedBy, [{ type: "logo" }]);
+    assert.equal(byId.get(ids.photo)?.name, "Café molido.jpg");
+    assert.equal(
+      byId.get(ids.logo)?.name,
+      `${stamp}-logo.jpg`,
+      "without a name, the stored one",
+    );
     assert.deepEqual(byId.get(ids.unused)?.usedBy, []);
     assert.deepEqual(
       byId.get(ids.deleted)?.usedBy,

@@ -16,6 +16,7 @@ export async function insertFile(values: {
   id: string;
   key: string;
   url: string;
+  name: string | null;
   kind: FileKind;
   contentType: string;
   bytes: number;
@@ -120,6 +121,8 @@ export async function storeFileBytes(storeId: string): Promise<number> {
 export type StoreFileRow = {
   id: string;
   url: string;
+  key: string;
+  name: string | null;
   kind: FileKind;
   contentType: string;
   bytes: number | null;
@@ -153,6 +156,8 @@ export async function listStoreFiles(
     db.execute<{
       id: string;
       url: string;
+      key: string;
+      name: string | null;
       kind: FileKind;
       content_type: string;
       bytes: number | null;
@@ -162,7 +167,7 @@ export async function listStoreFiles(
       is_cover: boolean;
     }>(sql`
       select
-        f.id, f.url, f.kind, f.content_type, f.bytes, f.created_at,
+        f.id, f.url, f.key, f.name, f.kind, f.content_type, f.bytes, f.created_at,
         coalesce((
           select json_agg(json_build_object('id', x.id, 'name', x.name) order by x.name)
           from (
@@ -189,6 +194,8 @@ export async function listStoreFiles(
     rows: rows.rows.map((row) => ({
       id: row.id,
       url: row.url,
+      key: row.key,
+      name: row.name,
       kind: row.kind,
       contentType: row.content_type,
       bytes: row.bytes,

@@ -82,6 +82,7 @@ export async function getStoreFiles(
     items: rows.map((row) => ({
       id: row.id,
       url: row.url,
+      name: row.name ?? row.key.slice(row.key.lastIndexOf("/") + 1),
       kind: row.kind,
       contentType: row.contentType,
       bytes: row.bytes,
