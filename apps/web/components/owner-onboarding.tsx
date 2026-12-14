@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { CityPicker } from "@/components/city-picker";
 import { ImageDropzone } from "@/components/image-dropzone";
-import { LegalConsentNote } from "@/components/legal-page";
+import { LegalConsentCheckbox } from "@/components/legal-page";
 import { StoreLocationPicker } from "@/components/store-location-picker";
 import { Button } from "@/components/ui/button";
 import {
@@ -49,6 +49,7 @@ export function OwnerOnboarding() {
   const [pending, setPending] = useState(false);
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
+  const [acceptTerms, setAcceptTerms] = useState(false);
   const [categories, setCategories] = useState<CategoryRecord[]>([]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -138,10 +139,21 @@ export function OwnerOnboarding() {
       setFormError("Las contraseñas no coinciden.");
       return;
     }
+    if (!acceptTerms) {
+      setFormError(
+        "Para crear tu cuenta, aceptá los Términos y condiciones y la Política de privacidad.",
+      );
+      return;
+    }
 
     setPending(true);
     try {
-      await acceptOwnerInvite({ token, password, passwordConfirmation });
+      await acceptOwnerInvite({
+        token,
+        password,
+        passwordConfirmation,
+        acceptTerms,
+      });
       const user = await signIn(email, password);
       setUser(user);
       setStep(1);
@@ -295,6 +307,11 @@ export function OwnerOnboarding() {
                     className={fieldClass}
                   />
                 </div>
+                <LegalConsentCheckbox
+                  id="owner-accept-terms"
+                  checked={acceptTerms}
+                  onCheckedChange={setAcceptTerms}
+                />
                 {formError ? (
                   <p role="alert" className="text-sm text-destructive">
                     {formError}
@@ -307,10 +324,6 @@ export function OwnerOnboarding() {
                 >
                   {pending ? "Creando cuenta…" : "Crear cuenta"}
                 </Button>
-                <LegalConsentNote
-                  action="crear tu cuenta y tu tienda"
-                  className="text-xs text-muted-foreground"
-                />
               </form>
             ) : null}
 

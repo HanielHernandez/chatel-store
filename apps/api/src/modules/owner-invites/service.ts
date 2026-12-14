@@ -171,6 +171,8 @@ export async function acceptOwnerInvite(input: {
     const context = await auth.$context;
     await context.internalAdapter.updateUser(created.user.id, {
       emailVerified: true,
+      // The onboarding form requires the terms checkbox to get here.
+      termsAcceptedAt: new Date(),
     });
     userId = created.user.id;
   } catch (error) {

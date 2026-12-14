@@ -69,6 +69,7 @@ export function acceptOwnerInvite(input: {
   token: string;
   password: string;
   passwordConfirmation: string;
+  acceptTerms: boolean;
 }) {
   return apiRequest<{ id: string; email: string }>(
     "/api/owner-invites/accept",
