@@ -68,9 +68,11 @@
       "remote": true
     }
   ],
-  // Every 10 minutes, send forgotten jobs to the queue again.
+  // Every 10 minutes, send forgotten jobs to the queue again. Daily at
+  // 14:00 UTC (8:00 in Nicaragua), plan reminders and suspensions; the
+  // string must match `subscriptionCron` in src/worker.ts.
   "triggers": {
-    "crons": ["*/10 * * * *"]
+    "crons": ["*/10 * * * *", "0 14 * * *"]
   },
   // Reading a 5,000-row spreadsheet is CPU work; waiting on Claude is not.
   "limits": {

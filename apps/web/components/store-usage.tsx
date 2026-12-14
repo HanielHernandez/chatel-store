@@ -7,11 +7,53 @@ import { UsageBar, useStoreUsage } from "@/components/plan-usage";
 import { buttonVariants } from "@/components/ui/button";
 import { listMyStores, type StoreRecord } from "@/lib/catalog";
 import { formatBytes, formatMoney } from "@/lib/plans";
+import { daysUntil, formatDate } from "@/lib/subscriptions";
 import { cn } from "@/lib/utils";
 
 const cardBox =
   "rounded-3xl border border-brand-line bg-white px-5 py-6 shadow-[0_10px_30px_rgba(38,58,53,0.06)] sm:px-7";
 const card = cn("space-y-5", cardBox);
+
+/**
+ * When the paid time ends, with a warning in its last week and once it
+ * passed (the stores are suspended until the renewal is registered).
+ */
+function PaidUntil({ paidUntil }: { paidUntil: string }) {
+  const days = daysUntil(paidUntil);
+  const date = formatDate(paidUntil);
+  if (days <= 0) {
+    return (
+      <p
+        role="alert"
+        className="w-full rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900"
+      >
+        <span className="font-semibold">Tu plan venció el {date}.</span> Tu
+        tienda no se ve ni recibe pedidos hasta que registremos tu pago. Hacé la
+        transferencia y envianos el comprobante; no se borró nada.
+      </p>
+    );
+  }
+  if (days <= 7) {
+    return (
+      <p
+        role="status"
+        className="w-full rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+      >
+        <span className="font-semibold">
+          Tu plan vence el {date} ({days === 1 ? "mañana" : `en ${days} días`}
+          ).
+        </span>{" "}
+        Renovalo con una transferencia y envianos el comprobante para que tu
+        tienda siga recibiendo pedidos.
+      </p>
+    );
+  }
+  return (
+    <p className="w-full text-sm text-muted-foreground">
+      Pagado hasta el {date}
+    </p>
+  );
+}
 
 /** The owner's plan: every limit with how much of it the store uses. */
 export function StoreUsageView() {
@@ -92,6 +134,7 @@ export function StoreUsageView() {
             ) : null}
           </p>
         ) : null}
+        {usage.paidUntil ? <PaidUntil paidUntil={usage.paidUntil} /> : null}
       </div>
 
       <div className={card}>

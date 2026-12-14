@@ -50,6 +50,7 @@ export type StoreRow = {
   currency: Currency;
   status: StoreStatus;
   statusReason: string | null;
+  suspendedForPayment: boolean;
   avgRating: number | null;
   reviewCount: number;
   categoryId: string;
@@ -78,6 +79,7 @@ const selection = {
   currency: stores.currency,
   status: stores.status,
   statusReason: stores.statusReason,
+  suspendedForPayment: stores.suspendedForPayment,
   avgRating: stores.avgRating,
   reviewCount: stores.reviewCount,
   categoryId: stores.categoryId,
@@ -343,6 +345,7 @@ export async function updateStore(
     currency: Currency;
     status: StoreStatus;
     statusReason: string | null;
+    suspendedForPayment: boolean;
     categoryId: string;
     ownerUserId: string;
     sortOrder: number;

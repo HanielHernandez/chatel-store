@@ -150,6 +150,8 @@ export type StoreResponse = {
   status: StoreStatus;
   /** Why it is suspended; null otherwise. */
   statusReason: string | null;
+  /** Suspended because the owner's plan expired; renewing reactivates it. */
+  suspendedForPayment: boolean;
   /** Average stars of its products' reviews; null until it has one. */
   avgRating: number | null;
   reviewCount: number;

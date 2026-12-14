@@ -6,8 +6,10 @@ import { isUniqueViolation } from "../../db/postgres.js";
 import { ApiError } from "../../http/errors.js";
 import type { Page } from "../../http/list-query.js";
 import { sendStoreAccountEmail } from "../../services/email/store-account.js";
+import { sendStoresSuspendedEmail } from "../../services/email/subscription.js";
 import { findActiveCategory } from "../categories/repository.js";
 import { uploadedImagesAllowed } from "../files/service.js";
+import { subscriptionExpired } from "../subscriptions/repository.js";
 import {
   canAssignStoreOwner,
   canCreateStore,
@@ -65,6 +67,7 @@ function toStore(row: StoreRow): StoreResponse {
     currency: row.currency,
     status: row.status,
     statusReason: row.statusReason,
+    suspendedForPayment: row.suspendedForPayment,
     avgRating: row.avgRating,
     reviewCount: row.reviewCount,
     categoryId: row.categoryId,
@@ -126,7 +129,8 @@ function visibleStore(store: StoreRow, actor: AuthUser | null): StoreResponse {
   if (store.status === "SUSPENDED") {
     throw new ApiError(403, "STORE_SUSPENDED", "Esta tienda fue suspendida.", {
       name: store.name,
-      reason: store.statusReason,
+      // The public isn't told that the owner's plan expired.
+      reason: store.suspendedForPayment ? null : store.statusReason,
     });
   }
   throw new ApiError(404, "NOT_FOUND", "Store was not found.");
@@ -168,8 +172,9 @@ export async function getStoreBySlug(slug: string): Promise<StoreResponse> {
 
 /**
  * Changes whether a store is public. Its owner can only publish a draft, and
- * only once it has an active product with a price; admins activate and
- * suspend any store.
+ * only once it has an active product with a price and while their plan is
+ * paid; admins activate and suspend any store. The owner gets an email when
+ * an admin suspends their store.
  */
 export async function setStoreStatus(
   actor: AuthUser,
@@ -187,6 +192,16 @@ export async function setStoreStatus(
         403,
         "FORBIDDEN",
         "You cannot change this store's status.",
+      );
+    }
+    if (
+      current.status === "DRAFT" &&
+      (await subscriptionExpired(current.ownerUserId))
+    ) {
+      throw new ApiError(
+        409,
+        "SUBSCRIPTION_EXPIRED",
+        "Tu plan venció. Renovalo para publicar tu tienda.",
       );
     }
     if (current.status === "DRAFT" && !(await publishDraftStore(id))) {
@@ -207,16 +222,35 @@ export async function setStoreStatus(
     return toStore(await requireStore(id));
   }
 
+  const before = await requireStore(id);
+  // An admin's decision replaces a suspension for an expired plan.
   const saved = await updateStore(id, {
     status: input.status,
     statusReason: input.status === "SUSPENDED" ? input.reason : null,
+    suspendedForPayment: false,
     updatedAt: new Date(),
   });
   if (!saved) {
     throw new ApiError(404, "NOT_FOUND", "Store was not found.");
   }
 
-  return toStore(await requireStore(id));
+  const after = await requireStore(id);
+  if (
+    input.status === "SUSPENDED" &&
+    (before.status !== "SUSPENDED" ||
+      before.suspendedForPayment ||
+      before.statusReason !== input.reason)
+  ) {
+    const owner = await findUserAccount(after.ownerUserId);
+    if (owner) {
+      await sendStoresSuspendedEmail({
+        to: owner.email,
+        storeNames: [after.name],
+        cause: { kind: "admin", reason: input.reason },
+      });
+    }
+  }
+  return toStore(after);
 }
 
 async function availableSlug(source: string, excludeId?: string) {

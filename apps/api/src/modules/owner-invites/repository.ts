@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, count, desc, eq, type SQL, sql } from "drizzle-orm";
 import { db } from "../../db/client.js";
 import { user } from "../../db/schema/auth.js";
@@ -5,6 +6,7 @@ import {
   ownerInvitations,
   ownerSubscriptions,
   plans,
+  subscriptionPayments,
 } from "../../db/schema/plans.js";
 
 export type InvitationRow = typeof ownerInvitations.$inferSelect;
@@ -71,10 +73,25 @@ export async function acceptInvitation(input: {
     }
 
     if (subscription) {
-      await tx
+      // The first month starts today; the invitation's receipt pays it.
+      const [created] = await tx
         .insert(ownerSubscriptions)
         .values({ userId: input.userId, ...subscription })
-        .onConflictDoNothing();
+        .onConflictDoNothing()
+        .returning();
+      if (created && subscription.paymentReference) {
+        await tx.insert(subscriptionPayments).values({
+          id: randomUUID(),
+          userId: created.userId,
+          planId: created.planId,
+          months: 1,
+          amount: created.price,
+          currency: created.currency,
+          paymentReference: subscription.paymentReference,
+          periodStart: created.startedAt,
+          periodEnd: created.paidUntil,
+        });
+      }
     }
   });
 }

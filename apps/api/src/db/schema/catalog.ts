@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  boolean,
   check,
   index,
   integer,
@@ -111,6 +112,13 @@ export const stores = pgTable(
       .default("DRAFT"),
     /** Why an admin suspended it, shown to the public; null otherwise. */
     statusReason: text("status_reason"),
+    /**
+     * Suspended because the owner's subscription expired, not by an admin's
+     * decision: a renewal reactivates it.
+     */
+    suspendedForPayment: boolean("suspended_for_payment")
+      .default(false)
+      .notNull(),
     /** Average of the stars of its reviews; null until it has one. */
     avgRating: numeric("avg_rating", {
       precision: 3,

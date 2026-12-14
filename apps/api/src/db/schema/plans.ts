@@ -6,6 +6,7 @@ import {
   integer,
   numeric,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -100,6 +101,13 @@ export const ownerSubscriptions = pgTable(
     startedAt: timestamp("started_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
+    /**
+     * The end of the time paid for. Each payment an admin registers moves
+     * it forward; once it passes, the owner's stores are suspended.
+     */
+    paidUntil: timestamp("paid_until", { withTimezone: true })
+      .default(sql`now() + interval '1 month'`)
+      .notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -108,7 +116,87 @@ export const ownerSubscriptions = pgTable(
       .$onUpdate(() => new Date())
       .notNull(),
   },
-  (table) => [index("owner_subscription_plan_id_idx").on(table.planId)],
+  (table) => [
+    index("owner_subscription_plan_id_idx").on(table.planId),
+    index("owner_subscription_paid_until_idx").on(table.paidUntil),
+  ],
+);
+
+/**
+ * A payment an owner made by bank transfer, as an admin registered it. The
+ * first one comes from the invitation; later ones are renewals.
+ */
+export const subscriptionPayments = pgTable(
+  "subscription_payment",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    planId: text("plan_id")
+      .notNull()
+      .references(() => plans.id, { onDelete: "restrict" }),
+    months: integer("months").notNull(),
+    amount: numeric("amount", {
+      precision: 12,
+      scale: 2,
+      mode: "number",
+    }).notNull(),
+    currency: varchar("currency", { length: 3 }).notNull().default("NIO"),
+    paymentReference: varchar("payment_reference", { length: 100 }),
+    note: varchar("note", { length: 300 }),
+    /** What `paid_until` was before and after this payment. */
+    periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
+    periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
+    recordedByUserId: text("recorded_by_user_id").references(() => user.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("subscription_payment_user_id_idx").on(table.userId, table.createdAt),
+    check(
+      "subscription_payment_months_check",
+      sql`${table.months} between 1 and 24`,
+    ),
+    check("subscription_payment_amount_check", sql`${table.amount} >= 0`),
+  ],
+);
+
+export const subscriptionNoticeKinds = [
+  "EXPIRES_IN_7_DAYS",
+  "EXPIRES_IN_1_DAY",
+  "SUSPENDED",
+] as const;
+
+export type SubscriptionNoticeKind = (typeof subscriptionNoticeKinds)[number];
+
+/**
+ * Each expiry notice sent to an owner, once per `paid_until`: a renewal
+ * moves `paid_until`, so the next period gets its own notices. A
+ * SUSPENDED row also means the stores were already suspended for it.
+ */
+export const subscriptionNotices = pgTable(
+  "subscription_notice",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 30 })
+      .$type<SubscriptionNoticeKind>()
+      .notNull(),
+    paidUntil: timestamp("paid_until", { withTimezone: true }).notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.kind, table.paidUntil] }),
+    check(
+      "subscription_notice_kind_check",
+      sql`${table.kind} in ('EXPIRES_IN_7_DAYS', 'EXPIRES_IN_1_DAY', 'SUSPENDED')`,
+    ),
+  ],
 );
 
 export const ownerInvitationStatuses = ["PENDING", "ACCEPTED"] as const;

@@ -37,6 +37,8 @@ export type StorePlan = {
   plan: PlanResponse;
   /** What the owner pays per month; null without a subscription. */
   price: number | null;
+  /** When the time paid for ends; null without a subscription. */
+  paidUntil: string | null;
 };
 
 const megabyte = 1024 * 1024;
@@ -91,6 +93,7 @@ export async function planForOwner(ownerUserId: string): Promise<StorePlan> {
     return {
       plan: toPlanResponse(subscribed.plan),
       price: subscribed.subscription.price,
+      paidUntil: subscribed.subscription.paidUntil.toISOString(),
     };
   }
   const fallback = await findDefaultPlan();
@@ -106,6 +109,7 @@ export async function planForOwner(ownerUserId: string): Promise<StorePlan> {
           limits: unlimited,
         },
     price: null,
+    paidUntil: null,
   };
 }
 
@@ -261,6 +265,8 @@ export type StoreUsageResponse = {
   plan: PlanResponse;
   /** What the owner pays per month; null without a subscription. */
   price: number | null;
+  /** When the time paid for ends; null without a subscription. */
+  paidUntil: string | null;
   usage: {
     products: number;
     storageBytes: number;
@@ -281,17 +287,23 @@ export async function getStoreUsage(
   if (!store || !canManageStore(actor, store.ownerUserId)) {
     throw new ApiError(404, "NOT_FOUND", "Store was not found.");
   }
-  const [{ plan, price }, products, storageBytes, importsThisMonth, largest] =
-    await Promise.all([
-      planForOwner(store.ownerUserId),
-      countStoreProducts(store.id),
-      storeStorageBytes(store.id),
-      countStoreImportsThisMonth(store.id),
-      largestProductLists(store.id),
-    ]);
+  const [
+    { plan, price, paidUntil },
+    products,
+    storageBytes,
+    importsThisMonth,
+    largest,
+  ] = await Promise.all([
+    planForOwner(store.ownerUserId),
+    countStoreProducts(store.id),
+    storeStorageBytes(store.id),
+    countStoreImportsThisMonth(store.id),
+    largestProductLists(store.id),
+  ]);
   return {
     plan,
     price,
+    paidUntil,
     usage: {
       products,
       storageBytes,
