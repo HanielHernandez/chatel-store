@@ -20,7 +20,7 @@ import type {
 import { categories, products, stores } from "../../db/schema/catalog.js";
 import type { ListQuery } from "../../http/list-query.js";
 import { linkStoreFiles } from "../files/repository.js";
-import type { ListStoresQuery } from "./schemas.js";
+import type { ListStoresQuery, StoreDirectoryQuery } from "./schemas.js";
 
 const sortColumns = {
   order: stores.sortOrder,
@@ -44,6 +44,7 @@ export type StoreRow = {
   whatsapp: string | null;
   email: string;
   address: string | null;
+  city: string | null;
   latitude: number | null;
   longitude: number | null;
   openingHours: OpeningHours | null;
@@ -73,6 +74,7 @@ const selection = {
   whatsapp: stores.whatsapp,
   email: stores.email,
   address: stores.address,
+  city: stores.city,
   latitude: stores.latitude,
   longitude: stores.longitude,
   openingHours: stores.openingHours,
@@ -126,6 +128,98 @@ export async function listStores(query: ListStoresQuery): Promise<{
     items: rows,
     total: Number(totals[0]?.value ?? 0),
   };
+}
+
+/** Active stores anyone can find in the directory, best reviewed first. */
+function directoryFilters(query: StoreDirectoryQuery) {
+  const filters: SQL[] = [
+    eq(stores.status, "ACTIVE"),
+    isNull(stores.deletedAt),
+  ];
+  if (query.city) {
+    filters.push(sql`lower(${stores.city}) = lower(${query.city})`);
+  }
+  if (query.categoryId) {
+    filters.push(eq(stores.categoryId, query.categoryId));
+  }
+  if (query.q) {
+    const pattern = `%${query.q.replace(/[\\%_]/g, "\\$&")}%`;
+    // unaccent is installed by the search migration: "cafe" finds "Café".
+    filters.push(sql`unaccent(${stores.name}) ilike unaccent(${pattern})`);
+  }
+  return and(...filters);
+}
+
+export async function listDirectoryStores(query: StoreDirectoryQuery): Promise<{
+  items: DirectoryStoreRow[];
+  total: number;
+}> {
+  const where = directoryFilters(query);
+  const [rows, totals] = await Promise.all([
+    db
+      .select({
+        id: stores.id,
+        name: stores.name,
+        slug: stores.slug,
+        description: stores.description,
+        logoUrl: stores.logoUrl,
+        city: stores.city,
+        avgRating: stores.avgRating,
+        reviewCount: stores.reviewCount,
+        categoryId: stores.categoryId,
+        categoryName: categories.name,
+      })
+      .from(stores)
+      .innerJoin(categories, eq(stores.categoryId, categories.id))
+      .where(where)
+      .orderBy(
+        sql`${stores.avgRating} desc nulls last`,
+        desc(stores.reviewCount),
+        asc(stores.name),
+        asc(stores.id),
+      )
+      .limit(query.pageSize)
+      .offset((query.page - 1) * query.pageSize),
+    db.select({ value: count() }).from(stores).where(where),
+  ]);
+
+  return { items: rows, total: Number(totals[0]?.value ?? 0) };
+}
+
+export type DirectoryStoreRow = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  logoUrl: string | null;
+  city: string | null;
+  avgRating: number | null;
+  reviewCount: number;
+  categoryId: string;
+  categoryName: string;
+};
+
+/**
+ * The cities that have at least one active store, with how many. Spellings
+ * that differ only in case are counted together, under the most used one.
+ */
+export async function listDirectoryCities(): Promise<
+  { name: string; storeCount: number }[]
+> {
+  const rows = await db.execute<{ name: string; store_count: string }>(sql`
+    select mode() within group (order by ${stores.city}) as name,
+      count(*) as store_count
+    from ${stores}
+    where ${stores.status} = 'ACTIVE'
+      and ${stores.deletedAt} is null
+      and ${stores.city} is not null
+    group by lower(${stores.city})
+    order by name
+  `);
+  return rows.rows.map((row) => ({
+    name: row.name,
+    storeCount: Number(row.store_count),
+  }));
 }
 
 export async function listStoresByOwner(
@@ -235,6 +329,7 @@ export async function insertStore(values: {
   whatsapp: string | null;
   email: string;
   address: string | null;
+  city: string | null;
   latitude: number | null;
   longitude: number | null;
   openingHours: OpeningHours | null;
@@ -339,6 +434,7 @@ export async function updateStore(
     whatsapp: string | null;
     email: string;
     address: string | null;
+    city: string | null;
     latitude: number | null;
     longitude: number | null;
     openingHours: OpeningHours | null;

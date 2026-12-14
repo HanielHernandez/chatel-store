@@ -94,6 +94,8 @@ export const stores = pgTable(
     whatsapp: varchar("whatsapp", { length: 30 }),
     email: text("email").notNull(),
     address: text("address"),
+    /** The city or town buyers filter the store directory by. */
+    city: varchar("city", { length: 80 }),
     latitude: numeric("latitude", { precision: 10, scale: 7, mode: "number" }),
     longitude: numeric("longitude", {
       precision: 10,
@@ -146,6 +148,7 @@ export const stores = pgTable(
     index("store_owner_user_id_idx").on(table.ownerUserId),
     index("store_category_id_idx").on(table.categoryId),
     index("store_sort_order_idx").on(table.sortOrder),
+    index("store_city_idx").on(sql`lower(${table.city})`),
     check(
       "store_status_check",
       sql`${table.status} in ('DRAFT', 'ACTIVE', 'SUSPENDED', 'CLOSED')`,

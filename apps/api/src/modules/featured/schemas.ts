@@ -29,6 +29,7 @@ export type FeaturedStoreResponse = {
   logoUrl: string | null;
   coverImageUrl: string | null;
   address: string | null;
+  city: string | null;
   avgRating: number | null;
   reviewCount: number;
   category: { id: string; name: string };

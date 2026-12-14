@@ -2,6 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
+import { CityPicker } from "@/components/city-picker";
 import { ImageDropzone } from "@/components/image-dropzone";
 import { LegalConsentNote } from "@/components/legal-page";
 import { StoreLocationPicker } from "@/components/store-location-picker";
@@ -57,6 +58,7 @@ export function OwnerOnboarding() {
   const [logoPending, setLogoPending] = useState(false);
   const [coverPending, setCoverPending] = useState(false);
   const [address, setAddress] = useState("");
+  const [city, setCity] = useState("");
   const [location, setLocation] = useState<Coordinates | null>(null);
   const [phone, setPhone] = useState("");
   const [contactEmail, setContactEmail] = useState("");
@@ -191,6 +193,7 @@ export function OwnerOnboarding() {
         ...(logoUrl ? { logoUrl } : {}),
         ...(coverImageUrl ? { coverImageUrl } : {}),
         ...(address.trim() ? { address: address.trim() } : {}),
+        ...(city.trim() ? { city: city.trim() } : {}),
         ...(location
           ? {
               latitude: location.latitude,
@@ -416,6 +419,13 @@ export function OwnerOnboarding() {
 
             {step === 3 ? (
               <form onSubmit={finish} className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="store-city">Ciudad</Label>
+                  <CityPicker id="store-city" value={city} onChange={setCity} />
+                  <p className="text-xs text-muted-foreground">
+                    Los compradores buscan tiendas por ciudad.
+                  </p>
+                </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="store-address">Dirección</Label>
                   <Input

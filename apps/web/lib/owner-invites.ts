@@ -86,6 +86,7 @@ export type OwnerStoreInput = {
   logoUrl?: string;
   coverImageUrl?: string;
   address?: string;
+  city?: string;
   latitude?: number;
   longitude?: number;
   phone?: string;

@@ -29,6 +29,7 @@ export async function listFeaturedStores(
       logoUrl: stores.logoUrl,
       coverImageUrl: stores.coverImageUrl,
       address: stores.address,
+      city: stores.city,
       avgRating: stores.avgRating,
       reviewCount: stores.reviewCount,
       categoryId: categories.id,

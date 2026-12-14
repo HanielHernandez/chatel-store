@@ -67,6 +67,8 @@ Password reset uses Better Auth's built-in endpoints. The web page `/forgot-pass
 
 `GET /api/categories` and `GET /api/stores` are public. Both accept `page`, `pageSize` (maximum 100), `sort` (`order`, `name`, `createdAt`, or `updatedAt`), and `order` (`asc` or `desc`). Stores also accept `categoryId`. A list response is `{ "data": { "items", "page", "pageSize", "total" } }`. `sort=order` sorts by each record's `sortOrder`.
 
+`GET /api/stores/directory` is the public store directory (web page `/stores`, linked from the header and the home page). It lists only `ACTIVE`, undeleted stores, best reviewed first, then by name. It accepts `page`, `pageSize` (default 24, maximum 60), `city` (matched ignoring case), `categoryId`, and `q` (part of the store name, ignoring accents). Each item has only `id`, `name`, `slug`, `description`, `logoUrl`, `city`, `avgRating`, `reviewCount` and `category`. The response adds `cities`: every city that has an active store, with `storeCount`, for the filter. Stores have an optional `city` (migration `0032_store_city`, up to 80 characters) that owners and admins pick in the store forms from a list of Nicaraguan cities (`apps/web/lib/cities.ts`) or type in; stores without one appear only under "Todas las ciudades".
+
 A store's `openingHours` is a list of day groups that share the same hours, or `null` if the store hasn't given them: `[{ "days": ["monday", "tuesday", "wednesday", "thursday", "friday"], "open": "08:00", "close": "17:00" }]`. Times are `HH:MM` in the store's local time. A day in no group is closed. A `close` earlier than `open` means the store closes the next day. The API rejects:
 
 - a group with no days or a repeated day

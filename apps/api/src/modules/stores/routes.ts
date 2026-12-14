@@ -25,6 +25,7 @@ import {
   listStoresQuerySchema,
   ownerStoreSchema,
   slugParamSchema,
+  storeDirectoryQuerySchema,
   storeStatusSchema,
   updateStoreSchema,
 } from "./schemas.js";
@@ -35,6 +36,7 @@ import {
   getOwnedStores,
   getStore,
   getStoreBySlug,
+  getStoreDirectory,
   getStores,
   removeStore,
   setStoreStatus,
@@ -45,6 +47,15 @@ export const storeRoutes = new Hono();
 storeRoutes.get("/", validate("query", listStoresQuerySchema), async (c) => {
   return ok(c, await getStores(await optionalUser(c), c.req.valid("query")));
 });
+
+// Public: active stores by city, category or name, plus the cities to filter by.
+storeRoutes.get(
+  "/directory",
+  validate("query", storeDirectoryQuerySchema),
+  async (c) => {
+    return ok(c, await getStoreDirectory(c.req.valid("query")));
+  },
+);
 
 storeRoutes.get("/mine", authenticate, async (c) => {
   return ok(c, await getOwnedStores(c.get("actor")));

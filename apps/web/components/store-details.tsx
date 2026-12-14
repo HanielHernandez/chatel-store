@@ -2,6 +2,7 @@
 
 import { ImagePlus, Save, X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
+import { CityPicker } from "@/components/city-picker";
 import { OpeningHoursEditor } from "@/components/opening-hours-editor";
 import { StoreLocationPicker } from "@/components/store-location-picker";
 import { StoreProfile } from "@/components/store-profile";
@@ -305,6 +306,7 @@ function StoreCard({
   const [name, setName] = useState(store.name);
   const [description, setDescription] = useState(store.description ?? "");
   const [address, setAddress] = useState(store.address ?? "");
+  const [city, setCity] = useState(store.city ?? "");
   const [phone, setPhone] = useState(store.phone ?? "");
   const [whatsapp, setWhatsapp] = useState(store.whatsapp ?? "");
   const [email, setEmail] = useState(store.email);
@@ -349,6 +351,7 @@ function StoreCard({
     setName(store.name);
     setDescription(store.description ?? "");
     setAddress(store.address ?? "");
+    setCity(store.city ?? "");
     setPhone(store.phone ?? "");
     setWhatsapp(store.whatsapp ?? "");
     setEmail(store.email);
@@ -395,6 +398,7 @@ function StoreCard({
         categoryId,
         description: blankToNull(description),
         address: blankToNull(address),
+        city: blankToNull(city),
         phone: blankToNull(phone),
         whatsapp: blankToNull(whatsapp),
         email: trimmedEmail,
@@ -520,6 +524,14 @@ function StoreCard({
                 disabled={pending}
                 className={fieldClass}
                 onChange={(event) => setEmail(event.target.value)}
+              />
+            </Field>
+            <Field id={`${store.id}-city`} label="Ciudad">
+              <CityPicker
+                id={`${store.id}-city`}
+                value={city}
+                disabled={pending}
+                onChange={setCity}
               />
             </Field>
             <div className="md:col-span-2">
