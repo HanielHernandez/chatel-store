@@ -6,7 +6,9 @@
  *   of the in-process queue.
  * - queue: batches from `chatel-imports` run the import handler; batches
  *   from its dead letter queue mark their jobs failed.
- * - scheduled: every 10 minutes, sends stale jobs to the queue again.
+ * - scheduled: every 10 minutes, sends stale jobs to the queue again;
+ *   every day at 8:00 in Nicaragua, sends plan reminders and suspends the
+ *   stores of owners whose plan ended (`subscriptionCron`).
  *
  * Run it locally with `pnpm --filter api dev:worker` (wrangler simulates
  * the queues, R2 and the cron). The Node server (`pnpm dev`) keeps the
@@ -31,6 +33,7 @@ import {
   type QueueProducer,
   setImportQueue,
 } from "./modules/imports/queue.js";
+import { runSubscriptionChecks } from "./modules/subscriptions/service.js";
 import {
   type R2BucketBinding,
   r2BindingStorage,
@@ -45,6 +48,9 @@ export type WorkerEnv = {
   /** Postgres through Hyperdrive; without it, DATABASE_URL is used. */
   HYPERDRIVE?: { connectionString: string };
 };
+
+/** Must match the daily cron in wrangler.jsonc: 14:00 UTC, 8:00 Managua. */
+const subscriptionCron = "0 14 * * *";
 
 type MessageBatch = {
   readonly queue: string;
@@ -93,11 +99,22 @@ export default {
   },
 
   async scheduled(
-    _controller: unknown,
+    controller: { cron: string },
     env: WorkerEnv,
     ctx: ExecutionContext,
   ): Promise<void> {
     applyBindings(env);
+    if (controller.cron === subscriptionCron) {
+      ctx.waitUntil(
+        withDatabase(connectionString(env), async () => {
+          const result = await runSubscriptionChecks();
+          console.log(
+            `Subscription run: ${result.reminders} reminder(s), ${result.suspendedStores} store(s) of ${result.suspendedOwners} owner(s) suspended.`,
+          );
+        }),
+      );
+      return;
+    }
     ctx.waitUntil(
       withDatabase(connectionString(env), async () => {
         const count = await requeueStaleImports(

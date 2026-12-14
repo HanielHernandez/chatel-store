@@ -22,6 +22,8 @@ export type StoreUsage = {
   plan: Plan;
   /** What the owner pays per month; null without a subscription. */
   price: number | null;
+  /** When the time paid for ends; null without a subscription. */
+  paidUntil?: string | null;
   usage: {
     products: number;
     storageBytes: number;

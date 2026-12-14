@@ -176,10 +176,20 @@ export function StoreStatusNotice({
       </p>
       <p>
         No se ve en Chatel ni recibe pedidos nuevos.
-        {suspended && store.statusReason
-          ? ` Motivo: ${store.statusReason}`
-          : ""}
+        {suspended && store.suspendedForPayment
+          ? " El plan venció: vuelve a estar visible en cuanto se registre el pago de la renovación. No se borró nada."
+          : suspended && store.statusReason
+            ? ` Motivo: ${store.statusReason}`
+            : ""}
       </p>
+      {suspended && store.suspendedForPayment ? (
+        <Link
+          href="/dashboard/usage"
+          className="mt-1 inline-block font-semibold underline underline-offset-2"
+        >
+          Ver mi plan
+        </Link>
+      ) : null}
     </div>
   );
 }

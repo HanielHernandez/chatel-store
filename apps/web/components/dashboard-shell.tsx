@@ -2,6 +2,7 @@
 
 import {
   ArrowLeft,
+  CalendarClock,
   CircleUser,
   Gauge,
   ImageIcon,
@@ -64,6 +65,11 @@ const adminItems: NavItem[] = [
     href: "/dashboard/invitations",
     label: "Invitaciones",
     icon: MailPlus,
+  },
+  {
+    href: "/dashboard/subscriptions",
+    label: "Suscripciones",
+    icon: CalendarClock,
   },
   { href: "/dashboard/products", label: "Productos", icon: Package },
   {

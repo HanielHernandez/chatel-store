@@ -66,6 +66,12 @@ const envSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.email().optional(),
   ),
+  // Where owners answer subscription emails (receipts, questions). Without
+  // it, replies go to RESEND_FROM_EMAIL.
+  SUPPORT_EMAIL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.email().optional(),
+  ),
   R2_ACCESS_KEY_ID: optionalText,
   R2_SECRET_ACCESS_KEY: optionalText,
   R2_ENDPOINT: z.preprocess(

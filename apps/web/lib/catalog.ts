@@ -44,6 +44,8 @@ export type StoreRecord = {
   status: StoreStatus;
   /** Why it is suspended; null otherwise. */
   statusReason: string | null;
+  /** Suspended because the owner's plan expired; a payment reactivates it. */
+  suspendedForPayment?: boolean;
   avgRating: number | null;
   reviewCount: number;
   categoryId: string;

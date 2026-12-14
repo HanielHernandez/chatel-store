@@ -231,6 +231,17 @@ Only `ACTIVE` stores are public: their page, products, search results, featured 
 - `GET /api/stores/slug/:slug` answers `403` `STORE_SUSPENDED` with `details.name` and `details.reason` for a suspended store, and `404` for a draft or closed one.
 - `GET /api/stores` returns only active stores, except to admins, who can filter with `status`.
 
+## Subscription expiry and suspension
+
+Migration `0031_subscription_expiry`, `apps/api/src/modules/subscriptions/`. Owners pay by bank transfer, so admins register each payment.
+
+- `owner_subscription.paid_until` is the end of the time paid for. Accepting an invitation pays one month from that day and records it in `subscription_payment`. The migration sets existing owners to `started_at + 1 month`.
+- `GET /api/subscriptions` (admins): owners with plan, `paidUntil`, `status` (`CURRENT`, `EXPIRING` within 7 days, `EXPIRED`, `NONE`) and stores; filters `status` and `q`. `/dashboard/subscriptions` ("Suscripciones") shows it.
+- `POST /api/subscriptions/:userId/payments` (admins) takes `{ months, amount?, paymentReference, note? }`. It adds the months to `paid_until`, or to now when it already passed, reactivates stores with `suspended_for_payment`, and emails the owner. An owner without a subscription gets the default plan. `GET` on the same path lists payments.
+- The Worker's daily cron `0 14 * * *` (8:00 Managua) runs `runSubscriptionChecks`: reminder emails 7 days and 1 day before `paid_until`, then, once it passed, suspends the owner's `ACTIVE` stores with `suspended_for_payment = true` and emails them. `subscription_notice` keeps one row per owner, kind and `paid_until`, so each email goes out once per period (a failed email is retried on the next run). An admin can reactivate a suspended store as a courtesy; the run won't suspend it again for the same period.
+- The public doesn't see the reason of a payment suspension (`details.reason` is null). An owner whose plan expired can't publish a draft (`409 SUBSCRIPTION_EXPIRED`). An admin suspending a store emails the owner with the reason.
+- Emails are in `services/email/subscription.ts` (Resend). `SUPPORT_EMAIL`, optional, is their reply-to.
+
 ## Search
 
 Public product search runs on Postgres full-text search (migration `0021`). The `product_search` table holds one row per product anyone may see: active, undeleted products of stores that are not deleted.
