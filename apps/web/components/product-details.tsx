@@ -32,7 +32,8 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ViewTracker } from "@/components/view-tracker";
 import { avatarUrl } from "@/lib/avatar";
-import { otherCartStore, useCartStore } from "@/lib/cart";
+import { cartLineKey, otherCartStore, useCartStore } from "@/lib/cart";
+import { useCartDrawer } from "@/lib/cart-drawer";
 import {
   formatProductPrice,
   type PublicProduct,
@@ -286,6 +287,7 @@ function AddToCartButton({
 }) {
   const needsChoice = product.variants.length > 0 && variant === null;
   const addItem = useCartStore((state) => state.addItem);
+  const showAdded = useCartDrawer((state) => state.showAdded);
   const items = useCartStore((state) => state.items);
   const [notice, setNotice] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -320,6 +322,10 @@ function AddToCartButton({
       quantity === 1
         ? "Se agregó 1 al carrito."
         : `Se agregaron ${quantity} al carrito.`,
+    );
+    showAdded(
+      cartLineKey({ productId: product.id, variantId: variant?.id ?? null }),
+      quantity,
     );
   }
 
