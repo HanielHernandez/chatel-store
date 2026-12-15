@@ -109,8 +109,7 @@
         "R2_PUBLIC_URL": "https://img-staging.chatelmarket.com",
         "R2_ENDPOINT": "https://75644dcf4086cc31717c86e3a1325f51.r2.cloudflarestorage.com",
         "RESEND_FROM_EMAIL": "staging@chatelmarket.com",
-        "SUPPORT_EMAIL": "soporte@chatelmarket.com",
-        "EMAIL_REDIRECT_TO": "soporte@chatelmarket.com"
+        "SUPPORT_EMAIL": "soporte@chatelmarket.com"
       },
       "hyperdrive": [
         { "binding": "HYPERDRIVE", "id": "9fb8d1efa8df455f8ec91db81fa36e4d" }
@@ -153,8 +152,7 @@
           "remote": true
         }
       ],
-      // The same jobs as production. Subscription emails go to
-      // EMAIL_REDIRECT_TO like every other staging email.
+      // The same jobs as production. Emails go to their real recipients.
       "triggers": {
         "crons": ["*/10 * * * *", "0 14 * * *"]
       }

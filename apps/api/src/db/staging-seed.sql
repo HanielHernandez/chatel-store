@@ -7,8 +7,8 @@
 -- site notice and slides) and adds demo users, stores and products. Every
 -- email ends in @staging.chatelmarket.com, so none is a real person.
 --
--- Users have no password. Use "Olvidé mi contraseña": in staging every
--- email goes to EMAIL_REDIRECT_TO, so the reset link arrives there.
+-- Users have no password and no mailbox. To reset one, set EMAIL_REDIRECT_TO
+-- on chatel-api-staging for a moment so the reset link reaches you.
 --
 -- Ids are fixed UUIDs (the API validates store, category and product ids as
 -- UUIDs). Safe to run again: every insert skips rows that already exist.
