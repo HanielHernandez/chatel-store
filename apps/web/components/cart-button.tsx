@@ -3,6 +3,7 @@
 import { ShoppingCart } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { CartDrawer } from "@/components/cart-drawer";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -29,27 +30,30 @@ export function CartButton() {
       : `Carrito, ${count} ${count === 1 ? "producto" : "productos"}`;
 
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Link
-            href="/cart"
-            aria-label={label}
-            className={cn(
-              buttonVariants({ size: "icon-lg" }),
-              "relative size-10 rounded-full",
-            )}
-          />
-        }
-      >
-        <ShoppingCart />
-        {count > 0 ? (
-          <Badge className="absolute -top-1.5 -right-1.5 h-5 min-w-5 border-2 border-white px-1">
-            {count}
-          </Badge>
-        ) : null}
-      </TooltipTrigger>
-      <TooltipContent side="bottom">{label}</TooltipContent>
-    </Tooltip>
+    <>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Link
+              href="/cart"
+              aria-label={label}
+              className={cn(
+                buttonVariants({ size: "icon-lg" }),
+                "relative size-10 rounded-full",
+              )}
+            />
+          }
+        >
+          <ShoppingCart />
+          {count > 0 ? (
+            <Badge className="absolute -top-1.5 -right-1.5 h-5 min-w-5 border-2 border-white px-1">
+              {count}
+            </Badge>
+          ) : null}
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{label}</TooltipContent>
+      </Tooltip>
+      <CartDrawer />
+    </>
   );
 }
