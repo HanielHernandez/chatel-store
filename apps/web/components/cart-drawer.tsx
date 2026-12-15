@@ -51,7 +51,7 @@ export function CartDrawer() {
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetContent
         side="right"
-        className="w-full gap-0 bg-white data-[side=right]:w-full data-[side=right]:sm:max-w-md"
+        className="w-[88%] gap-0 bg-white data-[side=right]:w-[88%] data-[side=right]:sm:w-full data-[side=right]:sm:max-w-sm"
       >
         <SheetHeader className="border-b border-brand-line px-5 py-4 pr-14">
           <SheetTitle className="flex items-center gap-2 font-serif text-2xl text-brand-ink">
