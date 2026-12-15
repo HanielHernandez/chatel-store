@@ -21,6 +21,16 @@ export async function deleteInvitation(id: string): Promise<void> {
   await db.delete(ownerInvitations).where(eq(ownerInvitations.id, id));
 }
 
+export async function setInvitationExpiry(
+  id: string,
+  expiresAt: Date,
+): Promise<void> {
+  await db
+    .update(ownerInvitations)
+    .set({ expiresAt })
+    .where(eq(ownerInvitations.id, id));
+}
+
 export async function findInvitation(
   id: string,
 ): Promise<InvitationRow | null> {

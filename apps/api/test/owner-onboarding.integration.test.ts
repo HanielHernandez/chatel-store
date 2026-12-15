@@ -24,6 +24,7 @@ const superEmail = `invite-super-${stamp}@chatel.test`;
 const ownerEmail = `owner-${stamp}@example.com`;
 const invitedEmail = `invited-${stamp}@example.com`;
 const pendingEmail = `pending-${stamp}@example.com`;
+const resendEmail = `resend-${stamp}@example.com`;
 const emails = [superEmail, ownerEmail, invitedEmail];
 const categoryIds: string[] = [];
 
@@ -109,7 +110,13 @@ describe("owner onboarding", {
     }
     await db
       .delete(ownerInvitations)
-      .where(inArray(ownerInvitations.email, [pendingEmail, invitedEmail]));
+      .where(
+        inArray(ownerInvitations.email, [
+          pendingEmail,
+          invitedEmail,
+          resendEmail,
+        ]),
+      );
     if (emails.length > 0) {
       await db.delete(user).where(inArray(user.email, emails));
     }
@@ -301,6 +308,89 @@ describe("owner onboarding", {
       categoryId,
     });
     assert.equal(second.status, 409);
+  });
+
+  it("gives admins the invitation link and resends it with a new expiry", async () => {
+    const invited = await send("/api/owner-invites", "POST", superCookie, {
+      email: resendEmail,
+      planId: "pro",
+      paymentReference: "TRF-RESEND",
+    });
+    assert.equal(invited.status, 201);
+    const created = (
+      (await invited.json()) as {
+        data: { id: string; link: string; expiresAt: string };
+      }
+    ).data;
+    assert.match(created.link, /\/onboarding\?token=/);
+
+    const anonymous = await send(
+      `/api/owner-invites/${created.id}/link`,
+      "GET",
+    );
+    assert.equal(anonymous.status, 401);
+
+    const linked = await send(
+      `/api/owner-invites/${created.id}/link`,
+      "GET",
+      superCookie,
+    );
+    assert.equal(linked.status, 200);
+    const linkBody = (
+      (await linked.json()) as { data: { link: string; expiresAt: string } }
+    ).data;
+    // The same link the email carried.
+    assert.equal(linkBody.link, created.link);
+    assert.equal(linkBody.expiresAt, created.expiresAt);
+
+    // Expired: no link to copy, but it can be resent.
+    await db
+      .update(ownerInvitations)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(ownerInvitations.id, created.id));
+    const expiredLink = await send(
+      `/api/owner-invites/${created.id}/link`,
+      "GET",
+      superCookie,
+    );
+    assert.equal(expiredLink.status, 409);
+
+    const resent = await send(
+      `/api/owner-invites/${created.id}/resend`,
+      "POST",
+      superCookie,
+    );
+    assert.equal(resent.status, 200);
+    const resentBody = (
+      (await resent.json()) as {
+        data: { id: string; link: string; expiresAt: string };
+      }
+    ).data;
+    assert.equal(resentBody.id, created.id);
+    assert.ok(Date.parse(resentBody.expiresAt) > Date.now());
+    const token = new URL(resentBody.link).searchParams.get("token") ?? "";
+    const preview = await send(
+      `/api/owner-invites/preview?token=${encodeURIComponent(token)}`,
+      "GET",
+    );
+    assert.equal(preview.status, 200);
+
+    const listed = await send(
+      `/api/owner-invites?q=${encodeURIComponent(resendEmail)}`,
+      "GET",
+      superCookie,
+    );
+    const item = (
+      (await listed.json()) as { data: { items: { status: string }[] } }
+    ).data.items[0];
+    assert.equal(item?.status, "PENDING");
+
+    const unknown = await send(
+      `/api/owner-invites/${crypto.randomUUID()}/resend`,
+      "POST",
+      superCookie,
+    );
+    assert.equal(unknown.status, 404);
   });
 
   it("gives the invited owner the invitation's plan, once", async () => {

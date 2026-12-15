@@ -1,18 +1,23 @@
 import { apiRequest } from "@/lib/api";
 import type { OpeningHours, PageResult, StoreRecord } from "@/lib/catalog";
 
+/** A sent invitation, with the link its email carries. */
+export type SentOwnerInvite = {
+  id: string;
+  email: string;
+  expiresAt: string;
+  link: string;
+};
+
 export function inviteOwner(input: {
   email: string;
   planId: string;
   paymentReference: string;
 }) {
-  return apiRequest<{ id: string; email: string; expiresAt: string }>(
-    "/api/owner-invites",
-    {
-      method: "POST",
-      body: JSON.stringify(input),
-    },
-  );
+  return apiRequest<SentOwnerInvite>("/api/owner-invites", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
 }
 
 export type OwnerInvitationStatus = "PENDING" | "ACCEPTED" | "EXPIRED";
@@ -56,6 +61,21 @@ export function listOwnerInvites(query: {
   }
   return apiRequest<PageResult<OwnerInvitation>>(
     `/api/owner-invites?${params}`,
+  );
+}
+
+/** The link of a pending invitation, to copy. Admins only. */
+export function getOwnerInviteLink(id: string) {
+  return apiRequest<{ link: string; expiresAt: string }>(
+    `/api/owner-invites/${encodeURIComponent(id)}/link`,
+  );
+}
+
+/** Emails a pending or expired invitation again, with a new 24-hour link. */
+export function resendOwnerInvite(id: string) {
+  return apiRequest<SentOwnerInvite>(
+    `/api/owner-invites/${encodeURIComponent(id)}/resend`,
+    { method: "POST" },
   );
 }
 
