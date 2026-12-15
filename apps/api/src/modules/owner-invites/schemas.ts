@@ -44,6 +44,10 @@ export type OwnerInvitationResponse = {
   createdAt: string;
 };
 
+export const ownerInviteIdParamSchema = z.object({
+  id: z.uuid(),
+});
+
 export const previewOwnerInviteSchema = z.object({
   token: z.string().trim().min(1),
 });
