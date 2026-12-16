@@ -400,7 +400,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           <NotificationBell />
         </div>
       </header>
-      <aside className="hidden w-60 shrink-0 flex-col bg-brand-ink text-white md:flex">
+      <aside className="hidden w-60 shrink-0 flex-col bg-brand-ink text-white md:sticky md:top-0 md:flex md:h-dvh md:self-start md:overflow-y-auto">
         <div className="flex items-start justify-between gap-2 py-5 pr-3 pl-5">
           {brand}
           <div data-tour="bell">
@@ -411,7 +411,8 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           {sidebarBody()}
         </div>
       </aside>
-      <div className="flex-1 px-4 py-6 sm:px-8">{children}</div>
+      {/* min-w-0 keeps wide content (the order board) inside what is left of the viewport, so it scrolls on its own instead of widening the page. */}
+      <div className="min-w-0 flex-1 px-4 py-6 sm:px-8">{children}</div>
       {owner ? <OwnerTour /> : null}
     </div>
   );

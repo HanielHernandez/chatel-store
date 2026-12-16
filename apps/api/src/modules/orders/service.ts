@@ -98,7 +98,8 @@ async function toResponses(
   }
   const ids = rows.map((row) => row.id);
   const storeIds = [...new Set(rows.map((row) => row.storeId))];
-  const [storeRows, lines] = await Promise.all([
+  const customerIds = [...new Set(rows.map((row) => row.customerId))];
+  const [storeRows, lines, customers] = await Promise.all([
     executor
       .select({
         id: stores.id,
@@ -117,8 +118,13 @@ async function toResponses(
       .from(orderItems)
       .where(inArray(orderItems.orderId, ids))
       .orderBy(asc(orderItems.position)),
+    executor
+      .select({ id: user.id, email: user.email })
+      .from(user)
+      .where(inArray(user.id, customerIds)),
   ]);
   const storeById = new Map(storeRows.map((store) => [store.id, store]));
+  const emailById = new Map(customers.map((row) => [row.id, row.email]));
 
   return rows.map((row) => {
     const store = storeById.get(row.storeId);
@@ -139,6 +145,7 @@ async function toResponses(
       paymentMethod: row.paymentMethod,
       contactName: row.contactName,
       contactPhone: row.contactPhone,
+      customerEmail: emailById.get(row.customerId) ?? null,
       notes: row.notes,
       store,
       statusHistory: historyOf(row),
