@@ -343,7 +343,7 @@ Staging is a second copy of the whole site, with fake data, for trying changes b
 
 - **Data.** The Neon branch `staging` was created *schema-only* from production: same tables, no customer rows. `apps/api/src/db/staging-seed.sql` loads fake stores, products and users (all `@staging.chatelmarket.com`). Its `neondb_owner` password was reset on that branch only, so staging credentials can't open production.
 - **Environment mark.** The staging database carries `COMMENT ON DATABASE chatelstore IS 'chatel-environment=staging'`. `migrate-deploy.ts --target staging` refuses a database without it, and the production run refuses one with it, so a URL pasted into the wrong build fails instead of migrating the wrong database. The seed file checks it too.
-- **Email.** `APP_ENV=staging` requires `EMAIL_REDIRECT_TO`: every email (orders, invites, password resets, subscription reminders) goes only to that address, with the real recipients in the subject. Staging sends from `staging@chatelmarket.com` with its own Resend key (sending only).
+- **Email.** Staging emails go to their real recipients. Seeded users (`@staging.chatelmarket.com`) have no mailbox, so mail to them bounces: use your own addresses for test accounts. To send every email to one address instead, set `EMAIL_REDIRECT_TO` (real recipients go in the subject). Staging sends from `staging@chatelmarket.com` with its own Resend key (sending only).
 - **WhatsApp.** The Cloud API notice never runs when `APP_ENV=staging`, even with its secrets set.
 - **Search engines.** The staging web build has `NEXT_PUBLIC_APP_ENV=staging`: `robots.txt` disallows everything, pages carry `noindex`, and every response has `X-Robots-Tag: noindex, nofollow`. The staging Workers have no `workers.dev` or preview URLs.
 - **Access.** Put `staging.chatelmarket.com` behind Cloudflare Access (Zero Trust → Access → Applications → Self-hosted, allow your own emails). Leave `staging-api` outside Access: the browser calls it across origins and Access would block those requests; it has its own sign-in and no data worth protecting.
@@ -376,7 +376,7 @@ Don't use Neon's "Reset from parent" on `staging`: it copies production's data. 
 3. Fill `drizzle.__drizzle_migrations` (one row per migration in `meta/_journal.json`, `created_at` = its `when`), so the deploy doesn't re-run migrations on the copied schema.
 4. Run `apps/api/src/db/staging-seed.sql` in the Neon SQL editor on the `staging` branch.
 
-Seeded users have no password: use "Olvidé mi contraseña" and the link arrives at `EMAIL_REDIRECT_TO`.
+Seeded users have no password and no mailbox, so "Olvidé mi contraseña" can't reach them: set `EMAIL_REDIRECT_TO` for a moment, or sign up with your own address.
 
 ## Repository
 

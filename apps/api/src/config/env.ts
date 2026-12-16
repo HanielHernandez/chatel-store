@@ -51,14 +51,14 @@ const envSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
-  // Which deployment this is. "staging" never sends WhatsApp messages and
-  // sends every email to EMAIL_REDIRECT_TO (README, "Staging").
+  // Which deployment this is. "staging" never sends WhatsApp messages
+  // (README, "Staging").
   APP_ENV: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.enum(["development", "staging", "production"]).default("development"),
   ),
   // When set, every email goes to this address instead of its recipients,
-  // with the original recipients in the subject. Required in staging.
+  // with the original recipients in the subject. Optional everywhere.
   EMAIL_REDIRECT_TO: z.preprocess(
     (value) => (value === "" ? undefined : value),
     z.email().optional(),
@@ -160,17 +160,6 @@ function loadEnv(): Env {
   ) {
     console.error(
       "BETTER_AUTH_SECRET must be set to a unique value in production.",
-    );
-    process.exit(1);
-  }
-
-  if (
-    parsed.data.APP_ENV === "staging" &&
-    parsed.data.RESEND_API_KEY &&
-    !parsed.data.EMAIL_REDIRECT_TO
-  ) {
-    console.error(
-      "EMAIL_REDIRECT_TO must be set in staging, so no real customer gets an email.",
     );
     process.exit(1);
   }
