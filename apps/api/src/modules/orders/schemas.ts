@@ -181,6 +181,8 @@ export type OrderResponse = {
   paymentMethod: PaymentMethod | null;
   contactName: string;
   contactPhone: string;
+  /** The buyer's account email. */
+  customerEmail: string | null;
   notes: string | null;
   store: {
     id: string;
