@@ -345,7 +345,12 @@ export function OwnerOnboarding() {
                     onValueChange={(value) => setCategoryId(value ?? "")}
                   >
                     <SelectTrigger id="store-category" className={fieldClass}>
-                      <SelectValue placeholder="Elegí una categoría" />
+                      <SelectValue placeholder="Elegí una categoría">
+                        {(value: string | null) =>
+                          categories.find((category) => category.id === value)
+                            ?.name ?? "Elegí una categoría"
+                        }
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {categories.map((category) => (
