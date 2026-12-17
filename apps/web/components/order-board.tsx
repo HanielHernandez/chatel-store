@@ -34,6 +34,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiRequestError } from "@/lib/api";
 import {
   archiveCompletedOrders,
+  getOrder,
   listStoreOrders,
   type Order,
   type OrderPricingInput,
@@ -412,7 +413,14 @@ function BoardLane({
 }
 
 /** Kanban board of one store's orders: a lane per status, tickets that can be dragged along. */
-export function OrderBoard({ storeId }: { storeId: string }) {
+export function OrderBoard({
+  storeId,
+  openOrderId = null,
+}: {
+  storeId: string;
+  /** An order to open on load, from `/dashboard/orders/{id}`. */
+  openOrderId?: string | null;
+}) {
   const [board, setBoard] = useState<Board>(emptyBoard);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -428,7 +436,63 @@ export function OrderBoard({ storeId }: { storeId: string }) {
   const [pricingSaving, setPricingSaving] = useState(false);
   const [pricingError, setPricingError] = useState<string | null>(null);
   // The order whose detail is open; looked up in the board so it stays current.
-  const [viewingId, setViewingId] = useState<string | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(openOrderId);
+  // The opened order when it is not in the board's loaded pages (a link).
+  const [linked, setLinked] = useState<Order | null>(null);
+  // Whether opening the detail added a history entry, so closing can undo it.
+  const pushedDetail = useRef(false);
+
+  function openDetail(id: string) {
+    setViewingId(id);
+    if (window.location.pathname !== `/dashboard/orders/${id}`) {
+      window.history.pushState(null, "", `/dashboard/orders/${id}`);
+      pushedDetail.current = true;
+    }
+  }
+
+  function closeDetail() {
+    setViewingId(null);
+    if (pushedDetail.current) {
+      pushedDetail.current = false;
+      window.history.back();
+    } else if (window.location.pathname !== "/dashboard/orders") {
+      window.history.replaceState(null, "", "/dashboard/orders");
+    }
+  }
+
+  // The browser's back and forward buttons open and close the detail.
+  useEffect(() => {
+    function onPop() {
+      const match = /^\/dashboard\/orders\/([^/]+)\/?$/.exec(
+        window.location.pathname,
+      );
+      pushedDetail.current = false;
+      setViewingId(match?.[1] ? decodeURIComponent(match[1]) : null);
+    }
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  // An order opened by link may be outside the pages the board loaded.
+  useEffect(() => {
+    if (!viewingId) {
+      return;
+    }
+    let active = true;
+    getOrder(viewingId)
+      .then((order) => {
+        if (active) setLinked(order);
+      })
+      .catch((caught) => {
+        if (!active) return;
+        setViewingId(null);
+        setError(messageFrom(caught, "No se encontró ese pedido."));
+        window.history.replaceState(null, "", "/dashboard/orders");
+      });
+    return () => {
+      active = false;
+    };
+  }, [viewingId]);
   const generation = useRef(0);
 
   // Wait for the owner to stop typing before asking the API.
@@ -705,7 +769,10 @@ export function OrderBoard({ storeId }: { storeId: string }) {
       ? null
       : (columns
           .flatMap((status) => board[status].items)
-          .find((item) => item.id === viewingId) ?? null);
+          .find((item) => item.id === viewingId) ??
+        (linked?.id === viewingId && linked.store.id === storeId
+          ? linked
+          : null));
 
   return (
     <div className="space-y-4">
@@ -761,7 +828,7 @@ export function OrderBoard({ storeId }: { storeId: string }) {
               busyIds={busyIds}
               searching={query !== ""}
               onMove={(order, next) => move(order, next)}
-              onOpen={(order) => setViewingId(order.id)}
+              onOpen={(order) => openDetail(order.id)}
               onDragStart={setDragged}
               onDragEnd={() => setDragged(null)}
               onDrop={(next) => dragged && move(dragged, next)}
@@ -790,9 +857,9 @@ export function OrderBoard({ storeId }: { storeId: string }) {
       <OrderDetailDialog
         order={viewing}
         busy={viewing ? busyIds.has(viewing.id) : false}
-        onClose={() => setViewingId(null)}
+        onClose={closeDetail}
         onMove={(order, status) => {
-          setViewingId(null);
+          closeDetail();
           move(order, status);
         }}
       />

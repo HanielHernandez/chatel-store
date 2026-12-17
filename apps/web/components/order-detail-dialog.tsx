@@ -211,9 +211,10 @@ export function OrderDetailDialog({
     >
       <DialogContent
         className={cn(
-          "flex max-h-[92dvh] flex-col gap-0 overflow-hidden p-0 sm:max-h-[88dvh] sm:w-[min(100%-2rem,32rem)]",
-          // On a phone it sits at the bottom like a sheet, within thumb reach.
-          "max-sm:top-auto max-sm:bottom-0 max-sm:left-0 max-sm:w-full max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none",
+          // From tablet up: a centered dialog with two columns.
+          "flex flex-col gap-0 overflow-hidden p-0 md:max-h-[88dvh] md:w-[min(100%-2rem,56rem)]",
+          // On a phone: full screen, one column.
+          "max-md:inset-0 max-md:h-dvh max-md:max-h-none max-md:w-full max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none max-md:border-0",
         )}
       >
         {order ? (
@@ -239,153 +240,159 @@ export function OrderDetailDialog({
               </p>
             </DialogHeader>
 
-            <div className="flex-1 space-y-6 overflow-y-auto overscroll-y-contain px-5 py-5">
-              <Section title="Cliente">
-                <p className="text-base font-semibold text-brand-ink">
-                  {order.contactName}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <ContactLink
-                    href={`tel:${order.contactPhone.replace(/[^\d+]/g, "")}`}
-                    icon={<Phone aria-hidden />}
-                  >
-                    Llamar
-                  </ContactLink>
-                  {chat ? (
+            <div className="flex-1 overflow-y-auto overscroll-y-contain md:grid md:min-h-0 md:grid-cols-2 md:overflow-hidden">
+              <div className="space-y-6 px-5 py-5 md:overflow-y-auto md:overscroll-y-contain">
+                <Section title="Cliente">
+                  <p className="text-base font-semibold text-brand-ink">
+                    {order.contactName}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
                     <ContactLink
-                      href={`https://wa.me/${chat}`}
-                      icon={<MessageCircle aria-hidden />}
-                      external
+                      href={`tel:${order.contactPhone.replace(/[^\d+]/g, "")}`}
+                      icon={<Phone aria-hidden />}
                     >
-                      WhatsApp
+                      Llamar
                     </ContactLink>
-                  ) : null}
-                </div>
-                <dl className="space-y-3 pt-1">
-                  <Fact icon={<Phone />} label="Teléfono">
-                    <span className="tabular-nums">{order.contactPhone}</span>
-                  </Fact>
-                  <Fact icon={<Mail />} label="Correo">
-                    {order.customerEmail ? (
-                      <a
-                        href={`mailto:${order.customerEmail}`}
-                        className="underline-offset-2 hover:underline"
+                    {chat ? (
+                      <ContactLink
+                        href={`https://wa.me/${chat}`}
+                        icon={<MessageCircle aria-hidden />}
+                        external
                       >
-                        {order.customerEmail}
-                      </a>
-                    ) : (
-                      <span className="font-normal text-muted-foreground">
-                        Sin correo
-                      </span>
-                    )}
-                  </Fact>
-                </dl>
-              </Section>
-
-              <Section title="Entrega y pago">
-                <dl className="space-y-3">
-                  <Fact
-                    icon={
-                      order.fulfillment === "delivery" ? <Bike /> : <Store />
-                    }
-                    label="Entrega"
-                  >
-                    {order.fulfillment === "delivery"
-                      ? "A domicilio"
-                      : "Retiro en tienda"}
-                  </Fact>
-                  {order.fulfillment === "delivery" ? (
-                    <Fact icon={<MapPin />} label="Dirección">
-                      {order.deliveryAddress ? (
-                        <>
-                          <span className="block">{order.deliveryAddress}</span>
-                          <a
-                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.deliveryAddress)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="mt-0.5 inline-block text-xs font-medium text-brand underline-offset-2 hover:underline"
-                          >
-                            Ver en el mapa
-                          </a>
-                        </>
+                        WhatsApp
+                      </ContactLink>
+                    ) : null}
+                  </div>
+                  <dl className="space-y-3 pt-1">
+                    <Fact icon={<Phone />} label="Teléfono">
+                      <span className="tabular-nums">{order.contactPhone}</span>
+                    </Fact>
+                    <Fact icon={<Mail />} label="Correo">
+                      {order.customerEmail ? (
+                        <a
+                          href={`mailto:${order.customerEmail}`}
+                          className="underline-offset-2 hover:underline"
+                        >
+                          {order.customerEmail}
+                        </a>
                       ) : (
                         <span className="font-normal text-muted-foreground">
-                          Sin dirección
+                          Sin correo
                         </span>
                       )}
                     </Fact>
-                  ) : null}
-                  <Fact icon={<CreditCard />} label="Método de pago">
-                    {order.paymentMethod ? (
-                      paymentMethodLabels[order.paymentMethod]
-                    ) : (
-                      <span className="font-normal text-muted-foreground">
-                        No indicado
-                      </span>
-                    )}
-                  </Fact>
-                </dl>
-              </Section>
+                  </dl>
+                </Section>
 
-              {order.notes ? (
-                <div className="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
-                  <NotebookText
-                    aria-hidden
-                    className="mt-0.5 size-4 shrink-0 text-amber-700"
-                  />
-                  <div className="min-w-0">
-                    <p className="text-xs font-semibold text-amber-900">
-                      Nota del cliente
-                    </p>
-                    <p className="whitespace-pre-line break-words text-sm text-amber-950">
-                      {order.notes}
-                    </p>
-                  </div>
-                </div>
-              ) : null}
-
-              <Section
-                title="Productos"
-                aside={
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {units} {units === 1 ? "unidad" : "unidades"}
-                  </span>
-                }
-              >
-                <ul className="divide-y divide-brand-line overflow-hidden rounded-2xl border border-brand-line bg-white">
-                  {order.items.map((item) => (
-                    <li
-                      key={`${item.productId ?? item.name}-${item.variantId ?? ""}`}
-                      className="flex items-center gap-3 p-3"
+                <Section title="Entrega y pago">
+                  <dl className="space-y-3">
+                    <Fact
+                      icon={
+                        order.fulfillment === "delivery" ? <Bike /> : <Store />
+                      }
+                      label="Entrega"
                     >
-                      <LineImage src={item.imageUrl} className="size-14" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium leading-snug text-brand-ink">
-                          {item.name}
-                        </p>
-                        <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                          <span className="rounded-full bg-brand-cream px-1.5 py-0.5 font-semibold text-brand-ink">
-                            ×{item.quantity}
-                          </span>{" "}
-                          {formatProductPrice(item.unitPrice, order.currency)}{" "}
-                          c/u
-                        </p>
-                      </div>
-                      <span className="shrink-0 text-sm font-semibold text-brand-ink tabular-nums">
-                        {formatProductPrice(item.lineTotal, order.currency)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <OrderTotals
-                  order={order}
-                  className="rounded-2xl bg-brand-cream/60 p-3.5"
-                />
-              </Section>
+                      {order.fulfillment === "delivery"
+                        ? "A domicilio"
+                        : "Retiro en tienda"}
+                    </Fact>
+                    {order.fulfillment === "delivery" ? (
+                      <Fact icon={<MapPin />} label="Dirección">
+                        {order.deliveryAddress ? (
+                          <>
+                            <span className="block">
+                              {order.deliveryAddress}
+                            </span>
+                            <a
+                              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.deliveryAddress)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="mt-0.5 inline-block text-xs font-medium text-brand underline-offset-2 hover:underline"
+                            >
+                              Ver en el mapa
+                            </a>
+                          </>
+                        ) : (
+                          <span className="font-normal text-muted-foreground">
+                            Sin dirección
+                          </span>
+                        )}
+                      </Fact>
+                    ) : null}
+                    <Fact icon={<CreditCard />} label="Método de pago">
+                      {order.paymentMethod ? (
+                        paymentMethodLabels[order.paymentMethod]
+                      ) : (
+                        <span className="font-normal text-muted-foreground">
+                          No indicado
+                        </span>
+                      )}
+                    </Fact>
+                  </dl>
+                </Section>
 
-              <Section title="Historial">
-                <History order={order} />
-              </Section>
+                {order.notes ? (
+                  <div className="flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3.5">
+                    <NotebookText
+                      aria-hidden
+                      className="mt-0.5 size-4 shrink-0 text-amber-700"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-amber-900">
+                        Nota del cliente
+                      </p>
+                      <p className="whitespace-pre-line break-words text-sm text-amber-950">
+                        {order.notes}
+                      </p>
+                    </div>
+                  </div>
+                ) : null}
+
+                <Section title="Historial">
+                  <History order={order} />
+                </Section>
+              </div>
+
+              <div className="space-y-6 border-t border-brand-line bg-brand-cream/30 px-5 py-5 md:overflow-y-auto md:overscroll-y-contain md:border-t-0 md:border-l">
+                <Section
+                  title="Productos"
+                  aside={
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {units} {units === 1 ? "unidad" : "unidades"}
+                    </span>
+                  }
+                >
+                  <ul className="divide-y divide-brand-line overflow-hidden rounded-2xl border border-brand-line bg-white">
+                    {order.items.map((item) => (
+                      <li
+                        key={`${item.productId ?? item.name}-${item.variantId ?? ""}`}
+                        className="flex items-center gap-3 p-3"
+                      >
+                        <LineImage src={item.imageUrl} className="size-14" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium leading-snug text-brand-ink">
+                            {item.name}
+                          </p>
+                          <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                            <span className="rounded-full bg-brand-cream px-1.5 py-0.5 font-semibold text-brand-ink">
+                              ×{item.quantity}
+                            </span>{" "}
+                            {formatProductPrice(item.unitPrice, order.currency)}{" "}
+                            c/u
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-sm font-semibold text-brand-ink tabular-nums">
+                          {formatProductPrice(item.lineTotal, order.currency)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <OrderTotals
+                    order={order}
+                    className="rounded-2xl bg-brand-cream/60 p-3.5"
+                  />
+                </Section>
+              </div>
             </div>
 
             {moves.length > 0 && onMove ? (
