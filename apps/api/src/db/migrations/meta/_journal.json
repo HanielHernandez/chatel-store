@@ -288,6 +288,13 @@
       "when": 1797290958226,
       "tag": "0040_new_order_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797547426089,
+      "tag": "0041_whatsapp_assistant",
+      "breakpoints": true
     }
   ]
 }

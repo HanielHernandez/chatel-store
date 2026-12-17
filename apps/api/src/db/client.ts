@@ -13,6 +13,7 @@ import * as reviewSchema from "./schema/reviews.js";
 import * as searchSchema from "./schema/search.js";
 import * as siteSchema from "./schema/site.js";
 import * as statsSchema from "./schema/stats.js";
+import * as whatsappSchema from "./schema/whatsapp.js";
 
 const schema = {
   ...authSchema,
@@ -26,6 +27,7 @@ const schema = {
   ...siteSchema,
   ...statsSchema,
   ...notificationSchema,
+  ...whatsappSchema,
 };
 
 export type Database = NodePgDatabase<typeof schema> & { $client: Pool };

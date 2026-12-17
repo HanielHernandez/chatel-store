@@ -127,6 +127,15 @@ const envSchema = z.object({
     (value) => (value === "" ? undefined : value),
     z.string().min(2).default("es"),
   ),
+  // The WhatsApp sales assistant (README, "WhatsApp assistant"). Meta signs
+  // every webhook with the app secret; the verify token is any string you
+  // choose and paste in Meta's webhook settings too.
+  WHATSAPP_APP_SECRET: optionalText,
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN: optionalText,
+  WHATSAPP_ASSISTANT_MODEL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.string().min(1).default("claude-haiku-5-5"),
+  ),
   // The order never waits longer than this for WhatsApp.
   WHATSAPP_TIMEOUT_MS: z.coerce
     .number()
