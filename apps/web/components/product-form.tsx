@@ -7,6 +7,10 @@ import { type FormEvent, type ReactNode, useState } from "react";
 import { CategoryPicker } from "@/components/category-picker";
 import { ImageDropzone } from "@/components/image-dropzone";
 import { listLimit, useStoreUsage } from "@/components/plan-usage";
+import {
+  type AppliedSuggestion,
+  ProductPhotoAssistant,
+} from "@/components/product-photo-assistant";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { createProductCategory } from "@/lib/product-categories";
 import {
   createProduct,
   maxProductImages,
@@ -33,6 +38,7 @@ import {
   productStatusLabels,
   updateProduct,
 } from "@/lib/products";
+import { uploadStoreImage } from "@/lib/uploads";
 import { cn } from "@/lib/utils";
 
 type FieldErrors = Partial<Record<keyof ProductInput, string>>;
@@ -170,6 +176,8 @@ export function ProductForm(
   );
   const [sku, setSku] = useState(text(initial?.sku));
   const [stock, setStock] = useState(text(initial?.stock));
+  // Bumped when a category is created elsewhere, so the picker reloads.
+  const [categoriesVersion, setCategoriesVersion] = useState(0);
   const [categoryId, setCategoryId] = useState<string | null>(
     initial?.categoryId ?? null,
   );
@@ -342,6 +350,61 @@ export function ProductForm(
   const busy = pending || uploading;
   const canAddImages = images.length < maxImages;
 
+  /** Puts what the owner took from the photo suggestion into the form. */
+  async function applySuggestion(applied: AppliedSuggestion) {
+    const { suggestion, file, usePrice, variantNames } = applied;
+    setFormError(null);
+    setName(suggestion.name);
+    if (suggestion.description) {
+      setDescription(suggestion.description);
+    }
+    if (usePrice && suggestion.suggestedPrice !== null) {
+      setPrice(String(suggestion.suggestedPrice));
+      setCurrency(suggestion.currency);
+    }
+    if (variantNames.length > 0) {
+      setVariants((current) => {
+        const known = new Set(
+          current.map((row) => row.name.trim().toLocaleLowerCase("es")),
+        );
+        const added = variantNames
+          .filter((value) => !known.has(value.toLocaleLowerCase("es")))
+          .map((value) => ({ ...newVariantRow(), name: value }));
+        return [...current, ...added].slice(0, maxVariants);
+      });
+    }
+
+    const problems: string[] = [];
+    if (suggestion.category) {
+      try {
+        let id = suggestion.category.id;
+        if (!id) {
+          id = (await createProductCategory(storeId, suggestion.category.name))
+            .id;
+          setCategoriesVersion((version) => version + 1);
+        }
+        setCategoryId(id);
+      } catch {
+        problems.push("No se pudo crear la categoría");
+      }
+    }
+    if (images.length < maxImages) {
+      try {
+        const uploaded = await uploadStoreImage("product", file, storeId);
+        setImages((current) =>
+          current.includes(uploaded.url) || current.length >= maxImages
+            ? current
+            : [...current, uploaded.url],
+        );
+      } catch {
+        problems.push("No se pudo guardar la foto");
+      }
+    }
+    if (problems.length > 0) {
+      setFormError(`${problems.join(". ")}. Podés agregarlo a mano.`);
+    }
+  }
+
   return (
     <form onSubmit={onSubmit} noValidate className="space-y-6">
       {props.mode === "create" ? props.storePicker : null}
@@ -355,6 +418,15 @@ export function ProductForm(
           productos y ya los tenés. Eliminá productos que ya no vendés para
           agregar uno nuevo.
         </p>
+      ) : null}
+
+      {props.mode === "create" && !productsFull ? (
+        <ProductPhotoAssistant
+          storeId={storeId}
+          maxVariants={Math.max(0, maxVariants - variants.length)}
+          disabled={pending}
+          onApply={applySuggestion}
+        />
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
@@ -484,7 +556,7 @@ export function ProductForm(
           >
             <CategoryPicker
               // A new store in the create form starts with no category.
-              key={storeId}
+              key={`${storeId}-${categoriesVersion}`}
               id="product-category"
               storeId={storeId}
               value={categoryId}

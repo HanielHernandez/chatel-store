@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { authenticate, optionalUser } from "../../auth/session.js";
+import { ApiError } from "../../http/errors.js";
 import { idParamSchema } from "../../http/list-query.js";
 import { ok } from "../../http/respond.js";
 import { validate } from "../../http/validate.js";
@@ -24,6 +25,7 @@ import {
   listCatalogCategoriesOf,
   listStoreProducts,
 } from "../products/service.js";
+import { suggestProductFromPhoto } from "../products/suggestion.js";
 import { storeStatsQuerySchema } from "../stats/schemas.js";
 import { getStoreStats } from "../stats/service.js";
 import {
@@ -188,6 +190,27 @@ storeRoutes.get(
         c.get("actor"),
         c.req.valid("param").id,
         c.req.valid("query"),
+      ),
+    );
+  },
+);
+
+// One photo in, a product's suggested details out. Nothing is saved.
+storeRoutes.post(
+  "/:id/product-suggestion",
+  authenticate,
+  validate("param", idParamSchema),
+  async (c) => {
+    const body = await c.req.parseBody();
+    if (!(body.file instanceof File)) {
+      throw new ApiError(400, "VALIDATION_ERROR", "Elegí una imagen.");
+    }
+    return ok(
+      c,
+      await suggestProductFromPhoto(
+        c.get("actor"),
+        c.req.valid("param").id,
+        body.file,
       ),
     );
   },

@@ -288,6 +288,13 @@
       "when": 1797290958226,
       "tag": "0040_new_order_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797520952711,
+      "tag": "0041_product_suggestion_use",
+      "breakpoints": true
     }
   ]
 }

@@ -121,7 +121,7 @@ function checkVariantIds(variants: VariantInput[], savedIds: string[]): void {
 }
 
 /** The store, if the actor may manage it. */
-async function managedStore(actor: AuthUser, storeId: string) {
+export async function managedStore(actor: AuthUser, storeId: string) {
   const store = await findActiveStore(storeId);
   if (!store) {
     throw new ApiError(404, "NOT_FOUND", "Store was not found.");

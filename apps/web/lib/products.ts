@@ -427,3 +427,27 @@ export function parseTypedNumber(text: string): number | null | "invalid" {
   }
   return Number(normalized);
 }
+
+/** What the AI suggests for a new product from one photo. Never saved. */
+export type ProductSuggestion = {
+  name: string;
+  description: string | null;
+  /** `id` is set when the store already has the category. */
+  category: { id: string | null; name: string } | null;
+  brand: string | null;
+  colors: string[];
+  sizes: string[];
+  /** A rough market estimate, in `currency`. The owner decides. */
+  suggestedPrice: number | null;
+  confidence: "high" | "medium" | "low";
+  currency: ProductCurrency;
+};
+
+export function suggestProductFromPhoto(storeId: string, file: File) {
+  const body = new FormData();
+  body.set("file", file);
+  return apiRequest<ProductSuggestion>(
+    `/api/stores/${encodeURIComponent(storeId)}/product-suggestion`,
+    { method: "POST", body },
+  );
+}

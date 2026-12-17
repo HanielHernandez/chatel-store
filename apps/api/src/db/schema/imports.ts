@@ -177,3 +177,28 @@ export const importItems = pgTable(
     ),
   ],
 );
+
+/**
+ * One AI photo analysis for a new product (`POST /api/stores/:id/
+ * product-suggestion`), kept to count each user's analyses against the
+ * limit. The row is removed when the analysis fails, so only successful
+ * ones count. Nothing about the photo or the answer is stored.
+ */
+export const productSuggestionUses = pgTable(
+  "product_suggestion_use",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("product_suggestion_use_user_created_idx").on(
+      table.userId,
+      table.createdAt,
+    ),
+  ],
+);
