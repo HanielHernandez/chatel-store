@@ -13,7 +13,11 @@ import {
   X,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { LineImage, OrderStatusBadge, OrderTotals } from "@/components/order-parts";
+import {
+  LineImage,
+  OrderStatusBadge,
+  OrderTotals,
+} from "@/components/order-parts";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -132,13 +136,15 @@ export function OrderDetailDialog({
                       {order.customerEmail}
                     </a>
                   ) : (
-                    <span className="text-muted-foreground">Sin correo</span>
+                    <span className="text-muted-foreground">
+                      {order.source === "whatsapp"
+                        ? "Pedido por WhatsApp"
+                        : "Sin correo"}
+                    </span>
                   )}
                 </Field>
                 <Field
-                  icon={
-                    order.fulfillment === "delivery" ? <Bike /> : <Store />
-                  }
+                  icon={order.fulfillment === "delivery" ? <Bike /> : <Store />}
                   label="Entrega"
                 >
                   {order.fulfillment === "delivery"

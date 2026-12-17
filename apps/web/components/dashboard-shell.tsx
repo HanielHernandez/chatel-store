@@ -13,6 +13,7 @@ import {
   type LucideIcon,
   MailPlus,
   Menu,
+  MessageCircle,
   Package,
   Route,
   ShoppingBag,
@@ -96,12 +97,14 @@ const adminItems: NavItem[] = [
   { href: "/dashboard/store/media", label: "Imágenes", icon: Images },
   { href: "/dashboard/users", label: "Usuarios", icon: Users },
   { href: "/dashboard/orders", label: "Pedidos", icon: ShoppingBag },
+  { href: "/dashboard/whatsapp", label: "WhatsApp", icon: MessageCircle },
 ];
 
 const ownerItems: NavItem[] = [
   { href: "/dashboard", label: "Resumen", icon: LayoutDashboard, exact: true },
   { href: "/dashboard/store", label: "Mi tienda", icon: Store, exact: true },
   { href: "/dashboard/orders", label: "Pedidos", icon: ShoppingBag },
+  { href: "/dashboard/whatsapp", label: "WhatsApp", icon: MessageCircle },
   { href: "/dashboard/stats", label: "Estadísticas", icon: ChartColumn },
   {
     href: "/dashboard/products",

@@ -340,5 +340,6 @@ Done:
 - Owner walkthrough (migration `0036_owner_tour`, see the README): a driver.js tour (`components/owner-tour.tsx`, steps in `lib/owner-tour.ts`) opens by itself the first time a store owner reaches `/dashboard`, walks through the store, products, import, categories, orders, stats and plan pages (elements marked with `data-tour`), and `POST /api/me/owner-tour` saves `user.owner_tour_seen_at` when it is finished or closed. "Ver guía otra vez" (summary page and sidebar) replays it.
 
 - Buyer notifications and walkthrough (migration `0039_buyer_notifications`, see the README): a trigger on `orders` notifies the customer of status changes made by the store and of a pending order's new total; the notifications provider lives in the root layout and the site header has a bell. A buyer tour (`lib/customer-tour.ts`, shared `components/guided-tour.tsx`) opens once on `/` for customers, saved in `user.customer_tour_seen_at`.
+- WhatsApp sales assistant (migration `0041_whatsapp_assistant`, `modules/whatsapp/`, see the README, "WhatsApp assistant"): Meta's webhook stores chats per store number; a Claude assistant with tools (search products, create order, hand off) answers them; orders can come from WhatsApp without an account (`orders.source`, nullable `customer_id`); owners use `/dashboard/whatsapp`.
 
 Next: not decided.

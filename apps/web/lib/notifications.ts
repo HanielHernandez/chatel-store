@@ -9,7 +9,8 @@ export type NotificationType =
   | "store_status"
   | "order_status"
   | "order_total"
-  | "order_new";
+  | "order_new"
+  | "whatsapp_handoff";
 
 export type AppNotification = {
   id: number;
@@ -239,7 +240,10 @@ export function describeNotification(
             ? "retiro en tienda"
             : null;
       return {
-        title: "Nuevo pedido",
+        title:
+          data.source === "whatsapp"
+            ? "Nuevo pedido por WhatsApp"
+            : "Nuevo pedido",
         body: `${who} hizo un pedido en ${storeName}${total ? ` por ${total}` : ""}${how ? `, ${how}` : ""}. Revisalo y aceptalo.`,
         href: "/dashboard/orders",
         tone: "info",
@@ -260,6 +264,17 @@ export function describeNotification(
         title: "Nuevo total de tu pedido",
         body: `${from} confirmó el total: ${total ?? "revisalo en tu pedido"}${details.length > 0 ? ` (${details.join(", ")})` : ""}.`,
         href,
+        tone: "info",
+      };
+    }
+    case "whatsapp_handoff": {
+      const who = text(data.customerName) ?? "Un cliente";
+      const reason = text(data.reason);
+      const id = text(data.conversationId);
+      return {
+        title: "Un cliente necesita que le respondás",
+        body: `${who} escribió por WhatsApp a ${storeName}${reason ? `: ${reason}` : "."}`,
+        href: id ? `/dashboard/whatsapp?chat=${id}` : "/dashboard/whatsapp",
         tone: "info",
       };
     }
