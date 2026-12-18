@@ -24,6 +24,8 @@ import { importJobs } from "./imports.js";
  *   (migration 0040), for the store's owner.
  * - order_total: the store set the delivery fee or an adjustment of one of
  *   the user's pending orders, so its total changed.
+ * - whatsapp_handoff: the WhatsApp assistant passed a customer's chat to
+ *   the store's owner (written by the API, not a trigger).
  */
 export const notificationTypes = [
   "import_progress",
@@ -34,6 +36,7 @@ export const notificationTypes = [
   "order_status",
   "order_total",
   "order_new",
+  "whatsapp_handoff",
 ] as const;
 
 export type NotificationType = (typeof notificationTypes)[number];

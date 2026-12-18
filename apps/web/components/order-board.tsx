@@ -214,6 +214,12 @@ function OrderTicket({
             <time dateTime={order.createdAt}>{timeAgo(order.createdAt)}</time>
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">#{order.id.slice(0, 6)}</span>
+            {order.source === "whatsapp" ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-medium text-emerald-700">WhatsApp</span>
+              </>
+            ) : null}
           </p>
         </div>
         <span className="shrink-0 text-sm font-semibold text-brand tabular-nums">

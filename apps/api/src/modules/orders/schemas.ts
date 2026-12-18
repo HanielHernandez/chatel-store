@@ -3,6 +3,7 @@ import type { Currency } from "../../db/schema/catalog.js";
 import {
   type FulfillmentKind,
   fulfillmentKinds,
+  type OrderSource,
   type OrderStatus,
   type OrderStatusChange,
   orderStatuses,
@@ -181,8 +182,10 @@ export type OrderResponse = {
   paymentMethod: PaymentMethod | null;
   contactName: string;
   contactPhone: string;
-  /** The buyer's account email. */
+  /** The buyer's account email; null for a WhatsApp order without one. */
   customerEmail: string | null;
+  /** Where it was placed: the web checkout or the WhatsApp assistant. */
+  source: OrderSource;
   notes: string | null;
   store: {
     id: string;

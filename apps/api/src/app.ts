@@ -23,6 +23,10 @@ import { subscriptionRoutes } from "./modules/subscriptions/routes.js";
 import { systemRoutes } from "./modules/system/routes.js";
 import { uploadRoutes } from "./modules/uploads/routes.js";
 import { userRoutes } from "./modules/users/routes.js";
+import {
+  whatsappRoutes,
+  whatsappWebhookRoutes,
+} from "./modules/whatsapp/routes.js";
 
 export const app = new Hono();
 
@@ -64,3 +68,5 @@ app.route("/api/product-categories", productCategoryRoutes);
 app.route("/api/site-content", siteContentRoutes);
 app.route("/api/stats", statsRoutes);
 app.route("/api/notifications", notificationRoutes);
+app.route("/api/whatsapp", whatsappRoutes);
+app.route("/webhooks/whatsapp", whatsappWebhookRoutes);

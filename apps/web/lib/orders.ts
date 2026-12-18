@@ -37,8 +37,10 @@ export type Order = {
   paymentMethod: PaymentMethod | null;
   contactName: string;
   contactPhone: string;
-  /** The buyer's account email. */
+  /** The buyer's account email; null for a WhatsApp order without one. */
   customerEmail: string | null;
+  /** Where it was placed. Missing on responses from an older API. */
+  source?: "web" | "whatsapp";
   notes: string | null;
   store: {
     id: string;

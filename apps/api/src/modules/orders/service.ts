@@ -19,6 +19,7 @@ import { isUniqueViolation } from "../../db/postgres.js";
 import { user } from "../../db/schema/auth.js";
 import { products, productVariants, stores } from "../../db/schema/catalog.js";
 import {
+  type OrderSource,
   type OrderStatus,
   type OrderStatusChange,
   orderItems,
@@ -98,7 +99,9 @@ async function toResponses(
   }
   const ids = rows.map((row) => row.id);
   const storeIds = [...new Set(rows.map((row) => row.storeId))];
-  const customerIds = [...new Set(rows.map((row) => row.customerId))];
+  const customerIds = [
+    ...new Set(rows.flatMap((row) => (row.customerId ? [row.customerId] : []))),
+  ];
   const [storeRows, lines, customers] = await Promise.all([
     executor
       .select({
@@ -118,10 +121,12 @@ async function toResponses(
       .from(orderItems)
       .where(inArray(orderItems.orderId, ids))
       .orderBy(asc(orderItems.position)),
-    executor
-      .select({ id: user.id, email: user.email })
-      .from(user)
-      .where(inArray(user.id, customerIds)),
+    customerIds.length === 0
+      ? Promise.resolve([])
+      : executor
+          .select({ id: user.id, email: user.email })
+          .from(user)
+          .where(inArray(user.id, customerIds)),
   ]);
   const storeById = new Map(storeRows.map((store) => [store.id, store]));
   const emailById = new Map(customers.map((row) => [row.id, row.email]));
@@ -145,7 +150,10 @@ async function toResponses(
       paymentMethod: row.paymentMethod,
       contactName: row.contactName,
       contactPhone: row.contactPhone,
-      customerEmail: emailById.get(row.customerId) ?? null,
+      customerEmail: row.customerId
+        ? (emailById.get(row.customerId) ?? null)
+        : null,
+      source: row.source,
       notes: row.notes,
       store,
       statusHistory: historyOf(row),
@@ -179,15 +187,21 @@ async function toResponse(
   return order;
 }
 
+/** `customerId` null: an order without an account (WhatsApp). */
 async function findByIdempotencyKey(
-  customerId: string,
+  customerId: string | null,
   key: string,
 ): Promise<OrderRow | null> {
   const [row] = await db
     .select()
     .from(orders)
     .where(
-      and(eq(orders.customerId, customerId), eq(orders.idempotencyKey, key)),
+      and(
+        customerId === null
+          ? isNull(orders.customerId)
+          : eq(orders.customerId, customerId),
+        eq(orders.idempotencyKey, key),
+      ),
     )
     .limit(1);
   return row ?? null;
@@ -208,7 +222,7 @@ type OrderRecipients = {
 export async function notifyNewOrder(
   recipients: OrderRecipients,
   order: OrderResponse,
-  customer: { name: string; email: string },
+  customer: { name: string; email: string | null },
 ): Promise<void> {
   const tasks: Promise<unknown>[] = [];
   if (recipients.ownerEmail) {
@@ -322,6 +336,18 @@ async function adjustStock(
 export type PlacedOrder = { order: OrderResponse; created: boolean };
 
 /**
+ * Who places an order: a signed-in account on the web, or a WhatsApp
+ * customer (no account) through the assistant.
+ */
+type Buyer = {
+  id: string | null;
+  name: string;
+  email: string | null;
+  source: OrderSource;
+  whatsappConversationId: string | null;
+};
+
+/**
  * Places an order from one store. Names, prices and the currency are read
  * from the database, never taken from the client, and copied into the
  * order. Every product must be active, in that store, and in stock when the
@@ -338,17 +364,63 @@ export async function placeOrder(
   if (existing) {
     return { order: await toResponse(db, existing), created: false };
   }
+  const [customer] = await db
+    .select({ name: user.name, email: user.email })
+    .from(user)
+    .where(eq(user.id, actor.id))
+    .limit(1);
+  if (!customer) {
+    throw new ApiError(401, "UNAUTHORIZED", "Sign in is required.");
+  }
+  return placeOrderFor(
+    {
+      id: actor.id,
+      name: customer.name,
+      email: customer.email,
+      source: "web",
+      whatsappConversationId: null,
+    },
+    input,
+    idempotencyKey,
+    runInBackground,
+  );
+}
 
+/**
+ * Places an order for a WhatsApp customer without an account, with the
+ * same checks as the web checkout. `contactPhone` is their number.
+ */
+export async function placeWhatsAppOrder(
+  conversation: { id: string; customerName: string | null },
+  input: CreateOrderInput,
+  idempotencyKey: string,
+  runInBackground: RunInBackground = runDetached,
+): Promise<PlacedOrder> {
+  const existing = await findByIdempotencyKey(null, idempotencyKey);
+  if (existing) {
+    return { order: await toResponse(db, existing), created: false };
+  }
+  return placeOrderFor(
+    {
+      id: null,
+      name: input.contactName ?? conversation.customerName ?? "Cliente",
+      email: null,
+      source: "whatsapp",
+      whatsappConversationId: conversation.id,
+    },
+    input,
+    idempotencyKey,
+    runInBackground,
+  );
+}
+
+async function placeOrderFor(
+  customer: Buyer,
+  input: CreateOrderInput,
+  idempotencyKey: string,
+  runInBackground: RunInBackground,
+): Promise<PlacedOrder> {
   try {
-    const [customer] = await db
-      .select({ name: user.name, email: user.email })
-      .from(user)
-      .where(eq(user.id, actor.id))
-      .limit(1);
-    if (!customer) {
-      throw new ApiError(401, "UNAUTHORIZED", "Sign in is required.");
-    }
-
     const placed = await db.transaction(async (tx) => {
       const [store] = await tx
         .select({
@@ -522,7 +594,9 @@ export async function placeOrder(
         .values({
           id: orderId,
           storeId: store.id,
-          customerId: actor.id,
+          customerId: customer.id,
+          source: customer.source,
+          whatsappConversationId: customer.whatsappConversationId,
           currency: store.currency,
           subtotal: fromCents(subtotalCents),
           deliveryFee: input.fulfillment === "delivery" ? store.deliveryFee : 0,
@@ -568,7 +642,7 @@ export async function placeOrder(
   } catch (error) {
     // A simultaneous submit with the same key saved its order first.
     if (isUniqueViolation(error)) {
-      const winner = await findByIdempotencyKey(actor.id, idempotencyKey);
+      const winner = await findByIdempotencyKey(customer.id, idempotencyKey);
       if (winner) {
         return { order: await toResponse(db, winner), created: false };
       }
