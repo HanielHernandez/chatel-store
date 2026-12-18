@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { HeroCarousel } from "@/components/hero-carousel";
+import { ProductCarousel } from "@/components/product-carousel";
 import { SoldOutBadge } from "@/components/sold-out-badge";
 import { StarRating } from "@/components/star-rating";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,6 +23,7 @@ import { type CategoryRecord, listCategories } from "@/lib/catalog";
 import {
   type FeaturedProduct,
   type FeaturedStore,
+  listBestSellers,
   listFeaturedProducts,
   listFeaturedStores,
 } from "@/lib/featured";
@@ -204,7 +206,7 @@ export async function FeaturedStores() {
 
 function ProductCard({ product }: { product: FeaturedProduct }) {
   return (
-    <li>
+    <li className="w-[calc((100%-1rem)/2)] shrink-0 snap-start sm:w-[calc((100%-2rem)/3)] lg:w-[calc((100%-3rem)/4)] xl:w-[calc((100%-4rem)/5)]">
       <Link
         href={`/products/${encodeURIComponent(product.id)}`}
         className="group flex h-full flex-col overflow-hidden rounded-2xl border border-brand-line bg-white shadow-[0_8px_24px_rgba(38,58,53,0.05)] transition duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_36px_rgba(38,58,53,0.12)] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-reduce:transition-none motion-reduce:hover:translate-y-0"
@@ -247,25 +249,57 @@ function ProductCard({ product }: { product: FeaturedProduct }) {
   );
 }
 
+function ProductSection({
+  id,
+  title,
+  description,
+  products,
+}: {
+  id: string;
+  title: string;
+  description: string;
+  products: FeaturedProduct[];
+}) {
+  return (
+    <section aria-labelledby={id}>
+      <SectionHeading id={id}>{title}</SectionHeading>
+      <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+      <ProductCarousel label={title}>
+        {products.map((product) => (
+          <ProductCard key={product.id} product={product} />
+        ))}
+      </ProductCarousel>
+    </section>
+  );
+}
+
+export async function BestSellers() {
+  const products = await safely(() => listBestSellers(10));
+  if (!products || products.length === 0) {
+    return null;
+  }
+  return (
+    <ProductSection
+      id="best-sellers-heading"
+      title="Los 10 más vendidos"
+      description="Lo que más están comprando en Chatel."
+      products={products}
+    />
+  );
+}
+
 export async function FeaturedProducts() {
   const products = await safely(() => listFeaturedProducts(20));
   if (!products || products.length === 0) {
     return null;
   }
   return (
-    <section aria-labelledby="products-heading">
-      <SectionHeading id="products-heading">
-        Productos para descubrir
-      </SectionHeading>
-      <p className="mt-1 text-sm text-muted-foreground">
-        Los productos mejor calificados.
-      </p>
-      <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-        {products.map((product) => (
-          <ProductCard key={product.id} product={product} />
-        ))}
-      </ul>
-    </section>
+    <ProductSection
+      id="products-heading"
+      title="Productos para descubrir"
+      description="Los productos mejor calificados."
+      products={products}
+    />
   );
 }
 

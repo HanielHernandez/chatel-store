@@ -27,6 +27,7 @@ import {
 } from "../product-categories/repository.js";
 import { findActiveStore } from "../stores/repository.js";
 import { detectImportFile, mimeForStoredFile } from "./file-type.js";
+import { groupCandidates, variantErrors } from "./grouping.js";
 import { type MatchableProduct, productMatcher, skuKey } from "./matching.js";
 import type {
   ImportJobContext,
@@ -88,6 +89,11 @@ type Candidate = {
   data: Record<string, unknown>;
   sourceRow: number | null;
   issues: FieldIssue[];
+  /** A group the image model reported, local to this extraction. */
+  groupKey?: string | null;
+  variantName?: string | null;
+  /** The sheet's variant column value, when the sheet has one. */
+  variantCell?: string | null;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -213,9 +219,11 @@ export async function withPerceivedCategories(
 }
 
 /**
- * Validates candidates and matches them to the store's products and
- * categories. Invalid items are kept, with their errors, for the owner to
- * fix.
+ * Validates candidates, groups the ones that are variants of one product
+ * (see grouping.ts), and matches them to the store's products and
+ * categories. A group is matched once, by its product name and code, and
+ * all its items take that match. Invalid items are kept, with their
+ * errors, for the owner to fix.
  */
 export function buildItems(
   jobId: string,
@@ -230,21 +238,43 @@ export function buildItems(
     categories.map((name) => [categoryKey(name), name]),
   );
 
-  return candidates.map((original, position) => {
-    const candidate = withStoreCategory(
+  const prepared = candidates.map((original) =>
+    withStoreCategory(
       withDefaultCurrency(original, storeCurrency),
       storeCategories,
-    );
+    ),
+  );
+  const grouped = groupCandidates(prepared, () => randomUUID());
+  const groupMatch = new Map<string, ReturnType<typeof match>>();
+  const ids = grouped.map(() => randomUUID());
+
+  const variantProblems = variantErrors(
+    grouped.map((candidate, position) => ({
+      id: ids[position] as string,
+      groupId: candidate.groupKey,
+      variantName: candidate.variantName,
+      position,
+      action: "create",
+    })),
+  );
+
+  return grouped.map((candidate, position) => {
     const checked = checkImportItem(candidate.data, storeCurrency);
     const errors = describeItemErrors(
       candidate.data,
       checked.errors,
       candidate.issues,
     );
+    const id = ids[position] as string;
+    const variantProblem = variantProblems.get(id) ?? [];
+    errors.push(...variantProblem);
 
-    // Two items with one SKU would both create, or both update, the same
-    // product: keep the first and flag the rest.
-    const sku = skuKey(candidate.data);
+    // Two products with one SKU would both create, or both update, the
+    // same product: keep the first and flag the rest. A group's items
+    // share their product's code, so only its first item counts.
+    const leads =
+      candidate.groupKey === null || !groupMatch.has(candidate.groupKey);
+    const sku = leads ? skuKey(candidate.data) : null;
     const first = sku === null ? undefined : firstWithSku.get(sku);
     if (sku !== null && first === undefined) {
       firstWithSku.set(sku, position);
@@ -252,17 +282,28 @@ export function buildItems(
       errors.push(repeatedSkuError(first));
     }
 
-    const { action, matchedProductId } = match(candidate.data);
+    let matched = candidate.groupKey
+      ? groupMatch.get(candidate.groupKey)
+      : undefined;
+    if (!matched) {
+      matched = match(candidate.data);
+      if (candidate.groupKey) {
+        groupMatch.set(candidate.groupKey, matched);
+      }
+    }
     return {
-      id: randomUUID(),
+      id,
       jobId,
       data: candidate.data,
-      valid: checked.valid && first === undefined,
+      valid:
+        checked.valid && first === undefined && variantProblem.length === 0,
       errors: errors.length > 0 ? errors : null,
-      action,
-      matchedProductId,
+      action: matched.action,
+      matchedProductId: matched.matchedProductId,
       position,
       sourceRow: candidate.sourceRow,
+      groupId: candidate.groupKey,
+      variantName: candidate.variantName,
     };
   });
 }
@@ -343,6 +384,52 @@ async function categorizeSheet(
   }
 }
 
+/**
+ * One product the image model reported, as candidates: itself, or one per
+ * variant when it reported variants. Each variant takes the product's
+ * fields and its own name, price and stock; a missing variant price is the
+ * product's. A single variant is not a choice: it goes back into the name.
+ * `groupCandidates` checks the groups again before keeping them.
+ */
+export function imageCandidates(product: unknown, index: number): Candidate[] {
+  if (!isRecord(product)) {
+    return [{ data: {}, sourceRow: null, issues: [] }];
+  }
+  const { variants, ...data } = product;
+  const list = Array.isArray(variants) ? variants.filter(isRecord) : [];
+  if (list.length === 0) {
+    return [{ data, sourceRow: null, issues: [] }];
+  }
+  const own = (variant: Record<string, unknown>) => ({
+    ...data,
+    ...(variant.price !== undefined && { price: variant.price }),
+    ...(variant.stock !== undefined && { stock: variant.stock }),
+    ...(variant.sku !== undefined && { sku: variant.sku }),
+  });
+  if (list.length === 1) {
+    const variant = list[0] as Record<string, unknown>;
+    const name = textOf(data.name);
+    const option = textOf(variant.name);
+    return [
+      {
+        data: {
+          ...own(variant),
+          name: name && option ? `${name} ${option}` : (name ?? option),
+        },
+        sourceRow: null,
+        issues: [],
+      },
+    ];
+  }
+  return list.map((variant) => ({
+    data: own(variant),
+    sourceRow: null,
+    issues: [],
+    groupKey: `image-${index}`,
+    variantName: textOf(variant.name),
+  }));
+}
+
 type ProcessorDeps = Required<
   Omit<ImportProcessorDeps, "retryDelay" | "storage" | "categorize">
 > &
@@ -362,21 +449,23 @@ async function extract(
       categories,
     });
     return {
-      candidates: products.map((product) => ({
-        data: isRecord(product) ? product : {},
-        sourceRow: null,
-        issues: [],
-      })),
+      candidates: products.flatMap((product, index) =>
+        imageCandidates(product, index),
+      ),
       columnMapping: null,
     };
   }
 
   const sheet = await deps.extractSheet(deps.env, bytes);
-  const candidates: Candidate[] = sheet.rows.map((row) => ({
-    data: { ...row.data },
-    sourceRow: row.rowNumber,
-    issues: row.issues,
-  }));
+  const candidates: Candidate[] = sheet.rows.map((row) => {
+    const { variant, ...data } = row.data;
+    return {
+      data,
+      sourceRow: row.rowNumber,
+      issues: row.issues,
+      variantCell: variant,
+    };
+  });
   return {
     candidates: await categorizeSheet(candidates, categories, deps),
     columnMapping: { headers: sheet.headers, fields: sheet.mapping },

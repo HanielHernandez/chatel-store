@@ -11,8 +11,10 @@ import {
   createImageUploadSchema,
   createImportFieldsSchema,
   editImportItemSchema,
+  groupImportItemsSchema,
   importItemParamsSchema,
   listImportsQuerySchema,
+  ungroupImportItemsSchema,
 } from "./schemas.js";
 import {
   completeImageUpload,
@@ -20,8 +22,10 @@ import {
   createImageUpload,
   createImport,
   getImport,
+  groupImportItems,
   listImports,
   processImport,
+  ungroupImportItems,
   updateImportItem,
 } from "./service.js";
 
@@ -95,6 +99,42 @@ importRoutes.patch(
     return ok(
       c,
       await updateImportItem(c.get("actor"), id, itemId, c.req.valid("json")),
+    );
+  },
+);
+
+/** Groups items as variants of one product. Returns the whole job. */
+importRoutes.post(
+  "/:id/groups",
+  authenticate,
+  validate("param", idParamSchema),
+  validate("json", groupImportItemsSchema),
+  async (c) => {
+    return ok(
+      c,
+      await groupImportItems(
+        c.get("actor"),
+        c.req.valid("param").id,
+        c.req.valid("json"),
+      ),
+    );
+  },
+);
+
+/** Takes items out of their groups. Returns the whole job. */
+importRoutes.post(
+  "/:id/ungroup",
+  authenticate,
+  validate("param", idParamSchema),
+  validate("json", ungroupImportItemsSchema),
+  async (c) => {
+    return ok(
+      c,
+      await ungroupImportItems(
+        c.get("actor"),
+        c.req.valid("param").id,
+        c.req.valid("json"),
+      ),
     );
   },
 );

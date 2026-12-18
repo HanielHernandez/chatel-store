@@ -3,6 +3,7 @@
 import { ArrowLeft, Check, Printer } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useNotificationEvents } from "@/components/notifications";
 import {
   LineImage,
   OrderStatusBadge,
@@ -19,6 +20,7 @@ import {
   type Order,
   type OrderStatus,
   orderStatusLabels,
+  paymentMethodLabels,
 } from "@/lib/orders";
 import { formatProductPrice } from "@/lib/products";
 import { isCustomerOnly, myOrdersPath } from "@/lib/roles";
@@ -136,7 +138,7 @@ function Invoice({ order }: { order: Order }) {
         </div>
       </header>
 
-      <dl className="grid gap-4 border-b border-brand-line p-6 text-sm sm:grid-cols-3">
+      <dl className="grid gap-4 border-b border-brand-line p-6 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-xs text-muted-foreground">Fecha</dt>
           <dd className="font-medium">
@@ -159,6 +161,14 @@ function Invoice({ order }: { order: Order }) {
             <dd className="text-muted-foreground">{order.deliveryAddress}</dd>
           ) : null}
         </div>
+        {order.paymentMethod ? (
+          <div>
+            <dt className="text-xs text-muted-foreground">Método de pago</dt>
+            <dd className="font-medium">
+              {paymentMethodLabels[order.paymentMethod]}
+            </dd>
+          </div>
+        ) : null}
       </dl>
 
       <div className="p-6">
@@ -260,6 +270,18 @@ export function OrderInvoice({ orderId }: { orderId: string }) {
   const role = useSessionStore((state) => state.user?.role);
   const [order, setOrder] = useState<Order | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Goes up when the store changes this order, to load it again. */
+  const [version, setVersion] = useState(0);
+
+  useNotificationEvents((notification) => {
+    if (
+      (notification.type === "order_status" ||
+        notification.type === "order_total") &&
+      notification.data.orderId === orderId
+    ) {
+      setVersion((value) => value + 1);
+    }
+  });
 
   useEffect(() => {
     if (useSessionStore.getState().status === "unknown") {
@@ -272,6 +294,7 @@ export function OrderInvoice({ orderId }: { orderId: string }) {
       return;
     }
     let active = true;
+    void version;
     getOrder(orderId)
       .then((result) => {
         if (active) {
@@ -292,7 +315,7 @@ export function OrderInvoice({ orderId }: { orderId: string }) {
     return () => {
       active = false;
     };
-  }, [orderId, status]);
+  }, [orderId, status, version]);
 
   return (
     <div className="space-y-4">

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import {
+  BestSellers,
   FeaturedProducts,
   FeaturedStores,
   HomeBanners,
@@ -24,6 +25,9 @@ export default function Home() {
       </Suspense>
       <Suspense fallback={<SectionSkeleton cards={5} />}>
         <FeaturedStores />
+      </Suspense>
+      <Suspense fallback={<SectionSkeleton cards={5} />}>
+        <BestSellers />
       </Suspense>
       <Suspense fallback={<SectionSkeleton cards={10} />}>
         <FeaturedProducts />

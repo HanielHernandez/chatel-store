@@ -38,6 +38,7 @@ function mapping(values: Partial<ColumnMapping>): ColumnMapping {
     sku: null,
     stock: null,
     category: null,
+    variant: null,
     ...values,
   };
 }
@@ -155,6 +156,7 @@ describe("extractProductsFromSheet: Spanish headers", () => {
       "sku",
       "stock",
       "category",
+      "variant",
     ]);
 
     const sent = JSON.stringify(params.messages);
@@ -182,6 +184,7 @@ describe("extractProductsFromSheet: Spanish headers", () => {
         sku: "CAF-400",
         stock: 25,
         category: null,
+        variant: null,
       },
       issues: [],
     });
@@ -213,6 +216,7 @@ describe("extractProductsFromSheet: Spanish headers", () => {
       sku: "A-1",
       stock: null,
       category: null,
+      variant: null,
     });
   });
 });
@@ -338,6 +342,7 @@ describe("extractProductsFromSheet: missing columns", () => {
           sku: null,
           stock: null,
           category: null,
+          variant: null,
         },
         {
           name: "Vela aromática",
@@ -347,6 +352,7 @@ describe("extractProductsFromSheet: missing columns", () => {
           sku: null,
           stock: null,
           category: null,
+          variant: null,
         },
       ],
     );

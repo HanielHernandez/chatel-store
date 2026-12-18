@@ -103,14 +103,69 @@ describe("authentication", {
     return row?.role ?? null;
   }
 
+  async function storedTermsAcceptedAt(email: string): Promise<Date | null> {
+    const [row] = await db
+      .select({ termsAcceptedAt: user.termsAcceptedAt })
+      .from(user)
+      .where(eq(user.email, email));
+    return row?.termsAcceptedAt ?? null;
+  }
+
   it("lets anyone sign up as a customer and signs them in", async () => {
     const email = `public-${stamp}@chatel.test`;
     createdEmails.push(email);
 
-    const signUp = await publicSignUp({ email, password, name: "Public" });
+    const before = Date.now();
+    const signUp = await publicSignUp({
+      email,
+      password,
+      name: "Public",
+      acceptTerms: true,
+    });
     assert.equal(signUp.status, 200);
     assert.ok(sessionCookie(signUp).length > 0);
     assert.equal(await storedRole(email), ROLES.CUSTOMER);
+    const acceptedAt = await storedTermsAcceptedAt(email);
+    assert.ok(acceptedAt);
+    assert.ok(acceptedAt.getTime() >= before - 5_000);
+  });
+
+  it("refuses public sign-up without accepting the terms", async () => {
+    for (const acceptTerms of [undefined, false, "true"]) {
+      const email = `no-terms-${String(acceptTerms)}-${stamp}@chatel.test`;
+      createdEmails.push(email);
+
+      const signUp = await publicSignUp({
+        email,
+        password,
+        name: "No terms",
+        acceptTerms,
+      });
+      assert.equal(signUp.status, 400);
+      const body = (await signUp.json()) as { code?: string };
+      assert.equal(body.code, "TERMS_NOT_ACCEPTED");
+      assert.equal(await storedRole(email), null);
+    }
+  });
+
+  it("ignores a terms date sent by the client", async () => {
+    const email = `forged-terms-${stamp}@chatel.test`;
+    createdEmails.push(email);
+
+    const signUp = await publicSignUp({
+      email,
+      password,
+      name: "Forged",
+      acceptTerms: true,
+      termsAcceptedAt: "2000-01-01T00:00:00.000Z",
+    });
+    const acceptedAt = await storedTermsAcceptedAt(email);
+    if (signUp.status === 200) {
+      assert.ok(acceptedAt);
+      assert.ok(acceptedAt.getUTCFullYear() > 2000);
+    } else {
+      assert.equal(acceptedAt, null);
+    }
   });
 
   it("never lets public sign-up choose a role", async () => {
@@ -123,6 +178,7 @@ describe("authentication", {
         password,
         name: "Escalate",
         role,
+        acceptTerms: true,
       });
       assert.equal(signUp.status, 400);
       assert.equal(await storedRole(email), null);

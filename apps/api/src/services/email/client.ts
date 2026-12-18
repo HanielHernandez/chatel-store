@@ -9,7 +9,7 @@ function list(recipients: Recipients): string[] {
 }
 
 /**
- * With EMAIL_REDIRECT_TO set (always in staging), sends the message to that
+ * With EMAIL_REDIRECT_TO set, sends the message to that
  * address only, with no cc or bcc, and names the original recipients in the
  * subject. Without it, returns the message unchanged.
  */

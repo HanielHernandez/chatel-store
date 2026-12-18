@@ -1,4 +1,5 @@
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+export const apiUrl =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
 export class ApiRequestError extends Error {
   readonly status: number;
@@ -216,6 +217,8 @@ export async function signUp(input: {
   name: string;
   email: string;
   password: string;
+  /** The required terms checkbox. The API refuses the sign-up without it. */
+  acceptTerms: boolean;
 }): Promise<SessionUser> {
   const response = await fetch(`${apiUrl}/api/auth/sign-up/email`, {
     method: "POST",
@@ -230,6 +233,11 @@ export async function signUp(input: {
     if (code?.startsWith("USER_ALREADY_EXISTS")) {
       throw new Error(
         "Ya hay una cuenta con ese correo. Ingresá o recuperá tu contraseña.",
+      );
+    }
+    if (code === "TERMS_NOT_ACCEPTED") {
+      throw new Error(
+        "Para crear tu cuenta, aceptá los Términos y condiciones y la Política de privacidad.",
       );
     }
     if (code === "INVALID_EMAIL") {

@@ -14,15 +14,21 @@ import {
   deleteInvitation,
   findInvitation,
   type InvitationListRow,
+  type InvitationRow,
   insertInvitation,
   listInvitations,
+  setInvitationExpiry,
 } from "./repository.js";
 import type {
   CreateOwnerInviteInput,
   ListOwnerInvitesQuery,
   OwnerInvitationResponse,
 } from "./schemas.js";
-import { createOwnerInviteToken, readOwnerInviteToken } from "./token.js";
+import {
+  createOwnerInviteToken,
+  inviteLifetimeMs,
+  readOwnerInviteToken,
+} from "./token.js";
 
 function accountName(email: string): string {
   const name = email.split("@")[0]?.trim();
@@ -35,6 +41,18 @@ function requireAdmin(actor: AuthUser, message: string): void {
   }
 }
 
+function onboardingLink(token: string): string {
+  return `${env.WEB_ORIGIN}/onboarding?token=${encodeURIComponent(token)}`;
+}
+
+export type OwnerInviteResult = {
+  id: string;
+  email: string;
+  expiresAt: string;
+  /** The onboarding link the email carries, for the admin to copy. */
+  link: string;
+};
+
 /**
  * Invites a future owner by email, with the plan they paid for by bank
  * transfer and the transfer's receipt number. The invitation is saved, so
@@ -43,7 +61,7 @@ function requireAdmin(actor: AuthUser, message: string): void {
 export async function inviteOwner(
   actor: AuthUser,
   input: CreateOwnerInviteInput,
-): Promise<{ id: string; email: string; expiresAt: string }> {
+): Promise<OwnerInviteResult> {
   requireAdmin(actor, "You cannot invite an owner.");
 
   const normalized = input.email.trim().toLowerCase();
@@ -72,7 +90,7 @@ export async function inviteOwner(
     expiresAt: new Date(invite.expiresAt),
   });
 
-  const link = `${env.WEB_ORIGIN}/onboarding?token=${encodeURIComponent(invite.token)}`;
+  const link = onboardingLink(invite.token);
   try {
     await sendOwnerInviteEmail({ to: normalized, link });
   } catch (error) {
@@ -81,7 +99,77 @@ export async function inviteOwner(
     throw error;
   }
 
-  return { id, email: normalized, expiresAt: invite.expiresAt };
+  return { id, email: normalized, expiresAt: invite.expiresAt, link };
+}
+
+async function requirePendingInvitation(id: string): Promise<InvitationRow> {
+  const invitation = await findInvitation(id);
+  if (!invitation) {
+    throw new ApiError(404, "NOT_FOUND", "La invitación no existe.");
+  }
+  if (invitation.status === "ACCEPTED") {
+    throw new ApiError(409, "INVITE_USED", "Esta invitación ya se aceptó.");
+  }
+  return invitation;
+}
+
+/**
+ * The link of a pending invitation, for an admin to copy and share by
+ * another channel. Tokens are signed, not stored, so it is signed again
+ * from the saved expiry: the same link the email carried.
+ */
+export async function getOwnerInviteLink(
+  actor: AuthUser,
+  id: string,
+): Promise<{ link: string; expiresAt: string }> {
+  requireAdmin(actor, "You cannot see owner invitations.");
+  const invitation = await requirePendingInvitation(id);
+  if (invitation.expiresAt.getTime() <= Date.now()) {
+    throw new ApiError(
+      409,
+      "INVITE_EXPIRED",
+      "La invitación venció. Reenviala para generar un enlace nuevo.",
+    );
+  }
+  const invite = createOwnerInviteToken(
+    invitation.email,
+    invitation.expiresAt.getTime() - inviteLifetimeMs,
+    invitation.id,
+  );
+  return { link: onboardingLink(invite.token), expiresAt: invite.expiresAt };
+}
+
+/**
+ * Sends a pending or expired invitation again with a new link, valid 24
+ * hours from now. The plan, price and receipt stay as they were.
+ */
+export async function resendOwnerInvite(
+  actor: AuthUser,
+  id: string,
+): Promise<OwnerInviteResult> {
+  requireAdmin(actor, "You cannot invite an owner.");
+  const invitation = await requirePendingInvitation(id);
+  if (await findUserByEmail(invitation.email)) {
+    throw new ApiError(409, "CONFLICT", "Ya existe una cuenta con ese correo.");
+  }
+
+  const invite = createOwnerInviteToken(invitation.email, Date.now(), id);
+  const link = onboardingLink(invite.token);
+  await setInvitationExpiry(id, new Date(invite.expiresAt));
+  try {
+    await sendOwnerInviteEmail({ to: invitation.email, link });
+  } catch (error) {
+    // Not sent: keep the expiry it had.
+    await setInvitationExpiry(id, invitation.expiresAt).catch(() => undefined);
+    throw error;
+  }
+
+  return {
+    id,
+    email: invitation.email,
+    expiresAt: invite.expiresAt,
+    link,
+  };
 }
 
 function toInvitationResponse(row: InvitationListRow): OwnerInvitationResponse {
@@ -171,6 +259,8 @@ export async function acceptOwnerInvite(input: {
     const context = await auth.$context;
     await context.internalAdapter.updateUser(created.user.id, {
       emailVerified: true,
+      // The onboarding form requires the terms checkbox to get here.
+      termsAcceptedAt: new Date(),
     });
     userId = created.user.id;
   } catch (error) {

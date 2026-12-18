@@ -36,6 +36,7 @@ import {
   type Order,
   type OrderStatus,
   orderStatusLabels,
+  paymentMethodLabels,
 } from "@/lib/orders";
 import { formatProductPrice } from "@/lib/products";
 
@@ -241,6 +242,12 @@ export function AdminOrders() {
                 <dd>{viewing.contactPhone}</dd>
                 <dt className="text-muted-foreground">Entrega</dt>
                 <dd>{fulfillmentLabel(viewing)}</dd>
+                {viewing.paymentMethod ? (
+                  <>
+                    <dt className="text-muted-foreground">Pago</dt>
+                    <dd>{paymentMethodLabels[viewing.paymentMethod]}</dd>
+                  </>
+                ) : null}
                 {viewing.deliveryAddress ? (
                   <>
                     <dt className="text-muted-foreground">Dirección</dt>

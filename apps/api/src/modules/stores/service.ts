@@ -72,6 +72,10 @@ function toStore(row: StoreRow): StoreResponse {
     longitude: row.longitude,
     openingHours: row.openingHours,
     currency: row.currency,
+    acceptsCash: row.acceptsCash,
+    acceptsTransfer: row.acceptsTransfer,
+    transferBanks: row.transferBanks,
+    deliveryFee: row.deliveryFee,
     status: row.status,
     statusReason: row.statusReason,
     suspendedForPayment: row.suspendedForPayment,
@@ -540,7 +544,22 @@ export async function editStore(
     throw new ApiError(409, "CONFLICT", "Ya existe una tienda con ese slug.");
   }
 
+  if (
+    !(input.acceptsCash ?? current.acceptsCash) &&
+    !(input.acceptsTransfer ?? current.acceptsTransfer)
+  ) {
+    throw new ApiError(
+      400,
+      "PAYMENT_METHOD_REQUIRED",
+      "La tienda necesita al menos un método de pago.",
+    );
+  }
+
   const saved = await updateStore(id, {
+    // A fee in the old currency means nothing in the new one.
+    ...(input.currency !== undefined && input.currency !== current.currency
+      ? { deliveryFee: 0 }
+      : {}),
     ...input,
     updatedAt: new Date(),
   });

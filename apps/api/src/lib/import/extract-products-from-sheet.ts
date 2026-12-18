@@ -24,6 +24,8 @@ export type SheetProduct = {
   sku: string | null;
   stock: number | null;
   category: string | null;
+  /** The variant column's value ("500 g"), used to group rows; not a product field. */
+  variant: string | null;
 };
 
 export type SheetProductRow = {
@@ -89,6 +91,7 @@ export function mapRow(
       sku: cleanText(cell("sku")),
       stock: stock.value,
       category: cleanText(cell("category")),
+      variant: cleanText(cell("variant")),
     },
     issues,
   };

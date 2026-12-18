@@ -8,9 +8,10 @@ import {
   Play,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ImportReview } from "@/components/import-review";
 import { ImportStatusBadge } from "@/components/import-status-badge";
+import { useNotificationEvents } from "@/components/notifications";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   getImport,
@@ -23,6 +24,8 @@ import {
 import { cn } from "@/lib/utils";
 
 const pollMs = 3000;
+/** With the live stream open, polling is only a safety net. */
+const livePollMs = 20_000;
 
 function plural(count: number, one: string, many: string) {
   return `${count.toLocaleString("es-NI")} ${count === 1 ? one : many}`;
@@ -51,6 +54,9 @@ function ImportSummary({ result }: { result: ImportConfirmResult }) {
           {result.created + result.updated > 0
             ? `Guardamos ${plural(result.created + result.updated, "producto", "productos")} en tu catálogo como activos.`
             : "No se guardó ningún producto."}
+          {result.variants
+            ? ` Incluyen ${plural(result.variants, "variante", "variantes")}.`
+            : ""}
           {result.categoriesCreated
             ? ` Creamos ${plural(result.categoriesCreated, "categoría nueva", "categorías nuevas")}.`
             : ""}
@@ -105,8 +111,22 @@ export function ImportJobView({ jobId }: { jobId: string }) {
   }, [jobId]);
 
   const pending = job ? isPending(job.status) : true;
+  const statusRef = useRef(job?.status);
+  statusRef.current = job?.status;
 
-  // Load the job, then poll every 3 s while it is queued or being read.
+  // A status change of this job arrives live: load it right away.
+  const live = useNotificationEvents((notification) => {
+    if (
+      notification.importJobId === jobId &&
+      notification.data.status !== statusRef.current
+    ) {
+      reload().catch(() => {});
+    }
+  });
+  const interval = live ? livePollMs : pollMs;
+
+  // Load the job, then poll while it is queued or being read: every 3 s,
+  // or every 20 s when live updates are on.
   useEffect(() => {
     if (!pending) {
       return;
@@ -117,7 +137,7 @@ export function ImportJobView({ jobId }: { jobId: string }) {
       try {
         const next = await reload();
         if (active && isPending(next.status)) {
-          timer = setTimeout(tick, pollMs);
+          timer = setTimeout(tick, interval);
         }
       } catch (caught) {
         if (active) {
@@ -125,7 +145,7 @@ export function ImportJobView({ jobId }: { jobId: string }) {
             importErrorMessage(caught, "No se pudo cargar la importación."),
           );
           // Keep trying through a dropped connection.
-          timer = setTimeout(tick, pollMs);
+          timer = setTimeout(tick, interval);
         }
       }
     }
@@ -134,7 +154,7 @@ export function ImportJobView({ jobId }: { jobId: string }) {
       active = false;
       clearTimeout(timer);
     };
-  }, [reload, pending]);
+  }, [reload, pending, interval]);
 
   async function start() {
     setStarting(true);

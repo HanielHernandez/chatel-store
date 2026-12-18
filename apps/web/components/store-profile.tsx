@@ -278,7 +278,10 @@ export function StoreProfile({
   return (
     <article className="space-y-8">
       <div>
-        <div className="group relative overflow-hidden rounded-3xl">
+        <div
+          data-tour={editable ? "store-images" : undefined}
+          className="group relative overflow-hidden rounded-3xl"
+        >
           <StoreBanner name={store.name} coverImageUrl={store.coverImageUrl} />
           {editable && onEditBanner ? (
             <ImageEditButton
@@ -338,7 +341,7 @@ export function StoreProfile({
                 </div>
               </div>
               {editable && !editing ? (
-                <div className="flex flex-wrap gap-2">
+                <div data-tour="store-edit" className="flex flex-wrap gap-2">
                   <Link
                     href={`/stores/${encodeURIComponent(store.slug)}`}
                     className={buttonVariants({

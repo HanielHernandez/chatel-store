@@ -38,15 +38,22 @@ import {
   moveJob,
   oldestJobSince,
 } from "./repository.js";
-import { confirmImport, editImportItem } from "./review.js";
+import {
+  confirmImport,
+  editImportItem,
+  groupItems,
+  ungroupItems,
+} from "./review.js";
 import type {
   CreateImageUploadInput,
   EditImportItemInput,
+  GroupImportItemsInput,
   ImageUploadResponse,
   ImportItemResponse,
   ImportJobDetailResponse,
   ImportJobResponse,
   ListImportsQuery,
+  UngroupImportItemsInput,
 } from "./schemas.js";
 
 export const dailyImportLimit = 20;
@@ -115,6 +122,8 @@ function toItemResponse(
     categoryChange,
     position: row.position,
     sourceRow: row.sourceRow,
+    groupId: row.groupId,
+    variantName: row.variantName,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -477,6 +486,26 @@ export async function updateImportItem(
     ? await storeCategoryKeys(job.storeId)
     : new Set<string>();
   return toItemResponse(item, matched, categoryKeys);
+}
+
+/** Groups items of the actor's import as variants of one product; returns the job. */
+export async function groupImportItems(
+  actor: AuthUser,
+  jobId: string,
+  input: GroupImportItemsInput,
+): Promise<ImportJobDetailResponse> {
+  await groupItems(actor, jobId, input);
+  return getImport(actor, jobId);
+}
+
+/** Takes items of the actor's import out of their groups; returns the job. */
+export async function ungroupImportItems(
+  actor: AuthUser,
+  jobId: string,
+  input: UngroupImportItemsInput,
+): Promise<ImportJobDetailResponse> {
+  await ungroupItems(actor, jobId, input);
+  return getImport(actor, jobId);
 }
 
 export { confirmImport };

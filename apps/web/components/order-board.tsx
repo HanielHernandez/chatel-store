@@ -4,10 +4,8 @@ import {
   Archive,
   Bike,
   Check,
-  ChevronDown,
-  ChevronUp,
+  ChevronRight,
   Clock,
-  Phone,
   RefreshCw,
   Search,
   Store,
@@ -20,6 +18,8 @@ import {
   useRef,
   useState,
 } from "react";
+import { useNotificationEvents } from "@/components/notifications";
+import { OrderDetailDialog } from "@/components/order-detail-dialog";
 import { OrderPricingDialog } from "@/components/order-pricing-dialog";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,6 +39,7 @@ import {
   type OrderPricingInput,
   type OrderStatus,
   orderStatusLabels,
+  paymentMethodLabels,
   storeOrderMoves,
   updateOrderPricing,
   updateOrderStatus,
@@ -157,6 +158,7 @@ function OrderTicket({
   busy,
   dragging,
   onMove,
+  onOpen,
   onDragStart,
   onDragEnd,
 }: {
@@ -164,17 +166,18 @@ function OrderTicket({
   busy: boolean;
   dragging: boolean;
   onMove: (order: Order, status: OrderStatus) => void;
+  onOpen: (order: Order) => void;
   onDragStart: (order: Order) => void;
   onDragEnd: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const moves = storeOrderMoves[order.status];
   const movable = moves.length > 0;
   const units = order.items.reduce((sum, item) => sum + item.quantity, 0);
-  const visible = open ? order.items : order.items.slice(0, 2);
+  const visible = order.items.slice(0, 2);
   const hidden = order.items.length - visible.length;
 
   return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the "Detalle" button is the keyboard path to the same dialog
     <li
       draggable={movable && !busy}
       onDragStart={(event) => {
@@ -183,8 +186,13 @@ function OrderTicket({
         onDragStart(order);
       }}
       onDragEnd={onDragEnd}
+      onClick={(event) => {
+        // The buttons and links inside the ticket keep their own action.
+        if ((event.target as HTMLElement).closest("button, a")) return;
+        onOpen(order);
+      }}
       className={cn(
-        "group/ticket flex flex-col gap-3 rounded-2xl border border-brand-line bg-white p-3.5 shadow-[0_1px_2px_rgb(38_58_53/0.06)] transition-[box-shadow,transform,opacity] duration-200 hover:shadow-[0_6px_18px_rgb(38_58_53/0.10)]",
+        "group/ticket flex cursor-pointer flex-col gap-3 rounded-2xl border border-brand-line bg-white p-3.5 shadow-[0_1px_2px_rgb(38_58_53/0.06)] transition-[box-shadow,transform,opacity] duration-200 hover:shadow-[0_6px_18px_rgb(38_58_53/0.10)]",
         movable && "cursor-grab active:cursor-grabbing",
         dragging && "rotate-1 opacity-50",
         busy && "pointer-events-none opacity-60",
@@ -206,6 +214,12 @@ function OrderTicket({
             <time dateTime={order.createdAt}>{timeAgo(order.createdAt)}</time>
             <span aria-hidden="true">·</span>
             <span className="tabular-nums">#{order.id.slice(0, 6)}</span>
+            {order.source === "whatsapp" ? (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-medium text-emerald-700">WhatsApp</span>
+              </>
+            ) : null}
           </p>
         </div>
         <span className="shrink-0 text-sm font-semibold text-brand tabular-nums">
@@ -222,9 +236,7 @@ function OrderTicket({
             <span className="shrink-0 font-medium tabular-nums">
               {item.quantity}×
             </span>
-            <span className={cn("min-w-0", !open && "truncate")}>
-              {item.name}
-            </span>
+            <span className="min-w-0 truncate">{item.name}</span>
           </li>
         ))}
         {hidden > 0 ? (
@@ -243,52 +255,13 @@ function OrderTicket({
           )}
           {order.fulfillment === "delivery" ? "A domicilio" : "Retiro"}
         </span>
+        {order.paymentMethod ? (
+          <span>{paymentMethodLabels[order.paymentMethod]}</span>
+        ) : null}
         <span>
           {units} unidad{units === 1 ? "" : "es"}
         </span>
       </div>
-
-      {open ? (
-        <dl className="flex flex-col gap-1.5 rounded-xl bg-brand-cream/70 p-2.5 text-xs">
-          <div className="flex items-center gap-1.5">
-            <Phone aria-hidden="true" className="size-3.5 text-brand" />
-            <a
-              href={`tel:${order.contactPhone.replace(/[^\d+]/g, "")}`}
-              className="font-medium text-brand-ink underline-offset-2 hover:underline"
-            >
-              {order.contactPhone}
-            </a>
-          </div>
-          {order.deliveryAddress ? (
-            <div>
-              <dt className="text-muted-foreground">Dirección</dt>
-              <dd className="text-brand-ink">{order.deliveryAddress}</dd>
-            </div>
-          ) : null}
-          {order.deliveryFee > 0 || order.adjustment !== 0 ? (
-            <div>
-              <dt className="text-muted-foreground">Total</dt>
-              <dd className="text-brand-ink tabular-nums">
-                {formatProductPrice(order.subtotal, order.currency)} productos
-                {order.deliveryFee > 0
-                  ? ` + ${formatProductPrice(order.deliveryFee, order.currency)} envío`
-                  : ""}
-                {order.adjustment !== 0
-                  ? ` ${order.adjustment < 0 ? "−" : "+"} ${formatProductPrice(Math.abs(order.adjustment), order.currency)} (${order.adjustmentNote ?? "ajuste"})`
-                  : ""}
-              </dd>
-            </div>
-          ) : null}
-          {order.notes ? (
-            <div>
-              <dt className="text-muted-foreground">Notas</dt>
-              <dd className="whitespace-pre-line text-brand-ink">
-                {order.notes}
-              </dd>
-            </div>
-          ) : null}
-        </dl>
-      ) : null}
 
       <div className="flex flex-wrap items-center gap-1.5">
         {moves.map((status) => (
@@ -317,16 +290,12 @@ function OrderTicket({
           type="button"
           size="sm"
           variant="ghost"
-          aria-expanded={open}
+          aria-haspopup="dialog"
           className="ml-auto h-8 rounded-full px-2.5 text-muted-foreground"
-          onClick={() => setOpen((value) => !value)}
+          onClick={() => onOpen(order)}
         >
-          {open ? "Menos" : "Detalle"}
-          {open ? (
-            <ChevronUp aria-hidden data-icon="inline-end" />
-          ) : (
-            <ChevronDown aria-hidden data-icon="inline-end" />
-          )}
+          Detalle
+          <ChevronRight aria-hidden data-icon="inline-end" />
         </Button>
       </div>
     </li>
@@ -340,6 +309,7 @@ function BoardLane({
   busyIds,
   searching,
   onMove,
+  onOpen,
   onDragStart,
   onDragEnd,
   onDrop,
@@ -352,6 +322,7 @@ function BoardLane({
   busyIds: Set<string>;
   searching: boolean;
   onMove: (order: Order, status: OrderStatus) => void;
+  onOpen: (order: Order) => void;
   onDragStart: (order: Order) => void;
   onDragEnd: () => void;
   onDrop: (status: OrderStatus) => void;
@@ -380,7 +351,7 @@ function BoardLane({
         if (accepts) onDrop(status);
       }}
       className={cn(
-        "flex w-[85vw] max-w-80 shrink-0 snap-start flex-col rounded-3xl border border-brand-line/70 p-2.5 transition-[background-color,box-shadow,opacity] duration-200 sm:w-72",
+        "flex min-h-[calc(100dvh-17rem)] w-[85vw] max-w-80 shrink-0 snap-start flex-col rounded-3xl border border-brand-line/70 p-2.5 transition-[background-color,box-shadow,opacity] duration-200 sm:w-72",
         style.tint,
         accepts && "ring-2 ring-brand/40",
         over && "bg-brand-peach/25 ring-brand",
@@ -404,7 +375,7 @@ function BoardLane({
         {action}
       </header>
 
-      <ul className="flex max-h-[calc(100dvh-20rem)] min-h-24 flex-col gap-2.5 overflow-y-auto overscroll-contain px-0.5 pb-1">
+      <ul className="flex min-h-24 flex-1 flex-col gap-2.5 px-0.5 pb-1">
         {column.loading && column.items.length === 0
           ? [0, 1].map((key) => (
               <Skeleton key={key} className="h-32 w-full rounded-2xl" />
@@ -417,6 +388,7 @@ function BoardLane({
             busy={busyIds.has(order.id)}
             dragging={dragged?.id === order.id}
             onMove={onMove}
+            onOpen={onOpen}
             onDragStart={onDragStart}
             onDragEnd={onDragEnd}
           />
@@ -461,6 +433,8 @@ export function OrderBoard({ storeId }: { storeId: string }) {
   const [pricing, setPricing] = useState<Order | null>(null);
   const [pricingSaving, setPricingSaving] = useState(false);
   const [pricingError, setPricingError] = useState<string | null>(null);
+  // The order whose detail is open; looked up in the board so it stays current.
+  const [viewingId, setViewingId] = useState<string | null>(null);
   const generation = useRef(0);
 
   // Wait for the owner to stop typing before asking the API.
@@ -581,6 +555,13 @@ export function OrderBoard({ storeId }: { storeId: string }) {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [checkNewOrders]);
+
+  // A new order's notification: check the pending lane right away.
+  useNotificationEvents((notification) => {
+    if (notification.type === "order_new" && notification.storeId === storeId) {
+      void checkNewOrders();
+    }
+  });
 
   async function refresh() {
     setRefreshing(true);
@@ -725,6 +706,12 @@ export function OrderBoard({ storeId }: { storeId: string }) {
   }
 
   const completed = board.completed.total;
+  const viewing =
+    viewingId === null
+      ? null
+      : (columns
+          .flatMap((status) => board[status].items)
+          .find((item) => item.id === viewingId) ?? null);
 
   return (
     <div className="space-y-4">
@@ -770,7 +757,7 @@ export function OrderBoard({ storeId }: { storeId: string }) {
       </div>
 
       <div className="-mx-4 overflow-x-auto px-4 pb-4 pt-2 sm:-mx-6 sm:px-6">
-        <div className="flex snap-x snap-mandatory items-start gap-3 sm:snap-none">
+        <div className="flex snap-x snap-mandatory items-stretch gap-3 sm:snap-none">
           {columns.map((status) => (
             <BoardLane
               key={status}
@@ -780,6 +767,7 @@ export function OrderBoard({ storeId }: { storeId: string }) {
               busyIds={busyIds}
               searching={query !== ""}
               onMove={(order, next) => move(order, next)}
+              onOpen={(order) => setViewingId(order.id)}
               onDragStart={setDragged}
               onDragEnd={() => setDragged(null)}
               onDrop={(next) => dragged && move(dragged, next)}
@@ -804,6 +792,16 @@ export function OrderBoard({ storeId }: { storeId: string }) {
           ))}
         </div>
       </div>
+
+      <OrderDetailDialog
+        order={viewing}
+        busy={viewing ? busyIds.has(viewing.id) : false}
+        onClose={() => setViewingId(null)}
+        onMove={(order, status) => {
+          setViewingId(null);
+          move(order, status);
+        }}
+      />
 
       <OrderPricingDialog
         order={pricing}

@@ -6,7 +6,8 @@ export type NewOrderEmail = {
   storeName: string;
   orderId: string;
   customerName: string;
-  customerEmail: string;
+  /** Null for an order from the WhatsApp assistant (no account). */
+  customerEmail: string | null;
   contactName: string;
   contactPhone: string;
   fulfillment: "pickup" | "delivery";
@@ -14,6 +15,9 @@ export type NewOrderEmail = {
   notes: string | null;
   currency: string;
   subtotal: number;
+  deliveryFee: number;
+  total: number;
+  paymentMethod: "transfer" | "cash" | null;
   items: { name: string; quantity: number; lineTotal: number }[];
 };
 
@@ -52,7 +56,18 @@ function summary(order: NewOrderEmail): string[] {
       (item) => `- ${item.quantity} × ${item.name}: ${money(item.lineTotal)}`,
     ),
     "",
-    `Total: ${money(order.subtotal)}`,
+    ...(order.deliveryFee > 0
+      ? [
+          `Subtotal: ${money(order.subtotal)}`,
+          `Envío: ${money(order.deliveryFee)}`,
+        ]
+      : []),
+    `Total: ${money(order.total)}`,
+    ...(order.paymentMethod
+      ? [
+          `Pago: ${order.paymentMethod === "cash" ? "efectivo" : "transferencia"}`,
+        ]
+      : []),
     "",
     `Contacto: ${order.contactName}, ${order.contactPhone}`,
     order.fulfillment === "delivery"
@@ -70,13 +85,15 @@ function summary(order: NewOrderEmail): string[] {
 export function sendNewOrderEmail(order: NewOrderEmail): Promise<boolean> {
   return deliver(order.orderId, {
     to: order.to,
-    replyTo: order.customerEmail,
+    replyTo: order.customerEmail ?? order.to,
     subject: `Nuevo pedido para ${order.storeName}`,
     text: [
       `Recibiste un pedido nuevo en ${order.storeName}. Está pendiente de tu respuesta.`,
       "",
       ...summary(order),
-      `Cliente: ${order.customerName} (${order.customerEmail})`,
+      order.customerEmail
+        ? `Cliente: ${order.customerName} (${order.customerEmail})`
+        : `Cliente: ${order.customerName} (por WhatsApp, ${order.contactPhone})`,
       "",
       "Ingresá a tu panel de Chatel para aceptar o rechazar el pedido.",
     ].join("\n"),
@@ -88,6 +105,9 @@ export function sendNewOrderEmail(order: NewOrderEmail): Promise<boolean> {
  * store owner, used as the reply address. Never throws.
  */
 export function sendOrderReceivedEmail(order: NewOrderEmail): Promise<boolean> {
+  if (!order.customerEmail) {
+    return Promise.resolve(false);
+  }
   return deliver(order.orderId, {
     to: order.customerEmail,
     replyTo: order.to,

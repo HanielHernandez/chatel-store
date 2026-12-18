@@ -78,7 +78,7 @@ export function StoreUsageView() {
   if (stores && !store) {
     return (
       <section className="space-y-6">
-        <PageHeader title="Uso del plan" />
+        <PageHeader tourId="usage" title="Uso del plan" />
         <p className="text-sm text-muted-foreground">
           Creá tu tienda para ver el uso de tu plan.
         </p>
@@ -95,7 +95,7 @@ export function StoreUsageView() {
   if (!usage) {
     return (
       <section className="space-y-6">
-        <PageHeader title="Uso del plan" />
+        <PageHeader tourId="usage" title="Uso del plan" />
         <p className="text-sm text-muted-foreground">Cargando…</p>
       </section>
     );
@@ -107,6 +107,7 @@ export function StoreUsageView() {
   return (
     <section className="space-y-6">
       <PageHeader
+        tourId="usage"
         title="Uso del plan"
         description={`Lo que ${store?.name ?? "tu tienda"} usa de cada límite de tu plan. Al llegar a un límite no se oculta ni se borra nada: solo no podés agregar más.`}
       />

@@ -59,12 +59,17 @@ export function ProductsView() {
         actions={
           admin ? null : (
             <>
-              <Link href="/dashboard/products/categories" className={outline}>
+              <Link
+                href="/dashboard/products/categories"
+                className={outline}
+                data-tour="product-categories"
+              >
                 <Tags aria-hidden="true" />
                 Categorías
               </Link>
               <Link
                 href="/dashboard/products/import"
+                data-tour="product-import"
                 className={cn(
                   outline,
                   (importsFull || productsFull) && "opacity-60",
@@ -82,6 +87,7 @@ export function ProductsView() {
               </Link>
               {productsFull ? (
                 <span
+                  data-tour="product-new"
                   aria-disabled="true"
                   title="Llegaste al máximo de productos de tu plan."
                   className={cn(
@@ -95,6 +101,7 @@ export function ProductsView() {
               ) : (
                 <Link
                   href="/dashboard/products/new"
+                  data-tour="product-new"
                   className={cn(buttonVariants(), "h-11 rounded-full px-5")}
                 >
                   <Plus aria-hidden="true" />

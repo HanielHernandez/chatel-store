@@ -6,13 +6,16 @@ import {
   acceptOwnerInviteSchema,
   createOwnerInviteSchema,
   listOwnerInvitesQuerySchema,
+  ownerInviteIdParamSchema,
   previewOwnerInviteSchema,
 } from "./schemas.js";
 import {
   acceptOwnerInvite,
+  getOwnerInviteLink,
   inviteOwner,
   listOwnerInvites,
   previewOwnerInvite,
+  resendOwnerInvite,
 } from "./service.js";
 
 export const ownerInviteRoutes = new Hono();
@@ -50,5 +53,31 @@ ownerInviteRoutes.post(
   async (c) => {
     const { token, password } = c.req.valid("json");
     return ok(c, await acceptOwnerInvite({ token, password }), 201);
+  },
+);
+
+// Admins only: the onboarding link of a pending invitation, to copy.
+ownerInviteRoutes.get(
+  "/:id/link",
+  authenticate,
+  validate("param", ownerInviteIdParamSchema),
+  async (c) => {
+    return ok(
+      c,
+      await getOwnerInviteLink(c.get("actor"), c.req.valid("param").id),
+    );
+  },
+);
+
+// Admins only: email a pending or expired invitation again, with a new link.
+ownerInviteRoutes.post(
+  "/:id/resend",
+  authenticate,
+  validate("param", ownerInviteIdParamSchema),
+  async (c) => {
+    return ok(
+      c,
+      await resendOwnerInvite(c.get("actor"), c.req.valid("param").id),
+    );
   },
 );

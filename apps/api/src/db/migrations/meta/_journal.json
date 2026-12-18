@@ -239,6 +239,62 @@
       "when": 1797264231474,
       "tag": "0033_store_stats",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797279395688,
+      "tag": "0034_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797282294693,
+      "tag": "0035_import_item_variants",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797284570660,
+      "tag": "0036_owner_tour",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797286919426,
+      "tag": "0037_payment_and_delivery_fee",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797288069810,
+      "tag": "0038_terms_accepted",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797288474129,
+      "tag": "0039_buyer_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797290958226,
+      "tag": "0040_new_order_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797547426089,
+      "tag": "0041_whatsapp_assistant",
+      "breakpoints": true
     }
   ]
 }

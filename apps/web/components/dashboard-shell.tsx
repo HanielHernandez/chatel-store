@@ -13,7 +13,9 @@ import {
   type LucideIcon,
   MailPlus,
   Menu,
+  MessageCircle,
   Package,
+  Route,
   ShoppingBag,
   Store,
   Tags,
@@ -24,6 +26,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import { NotificationBell } from "@/components/notifications";
+import { OwnerTour } from "@/components/owner-tour";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Sheet,
@@ -34,6 +38,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { avatarUrl } from "@/lib/avatar";
+import { useOwnerTour } from "@/lib/owner-tour";
 import {
   canUseDashboard,
   customerOrdersPath,
@@ -92,12 +97,14 @@ const adminItems: NavItem[] = [
   { href: "/dashboard/store/media", label: "Imágenes", icon: Images },
   { href: "/dashboard/users", label: "Usuarios", icon: Users },
   { href: "/dashboard/orders", label: "Pedidos", icon: ShoppingBag },
+  { href: "/dashboard/whatsapp", label: "WhatsApp", icon: MessageCircle },
 ];
 
 const ownerItems: NavItem[] = [
   { href: "/dashboard", label: "Resumen", icon: LayoutDashboard, exact: true },
   { href: "/dashboard/store", label: "Mi tienda", icon: Store, exact: true },
   { href: "/dashboard/orders", label: "Pedidos", icon: ShoppingBag },
+  { href: "/dashboard/whatsapp", label: "WhatsApp", icon: MessageCircle },
   { href: "/dashboard/stats", label: "Estadísticas", icon: ChartColumn },
   {
     href: "/dashboard/products",
@@ -146,6 +153,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const startTour = useOwnerTour((state) => state.start);
   const allowed =
     status === "authenticated" && user && canUseDashboard(user.role);
   const admin = user ? isAdminRole(user.role) : false;
@@ -162,6 +170,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     : customer
       ? "Tu cuenta"
       : "Tu tienda";
+  const owner = !admin && !customer;
 
   useEffect(() => {
     if (status === "unknown") {
@@ -273,7 +282,21 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <div className="mt-auto px-3 pb-3">
+        <div className="mt-auto space-y-1 px-3 pb-3">
+          {owner ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-10 w-full justify-start gap-2 px-3 text-brand-cream hover:bg-white/10 hover:text-white"
+              onClick={() => {
+                onNavigate?.();
+                startTour();
+              }}
+            >
+              <Route aria-hidden="true" />
+              Ver guía otra vez
+            </Button>
+          ) : null}
           <Link
             href="/"
             onClick={onNavigate}
@@ -328,7 +351,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     </div>
   );
 
-  return (
+  const shell = (
     <div className="flex min-h-full flex-1 flex-col md:flex-row">
       <header className="flex items-center gap-3 bg-brand-ink px-4 py-3 text-white md:hidden">
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
@@ -338,6 +361,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
                 variant="ghost"
                 size="icon"
                 aria-label="Abrir menú"
+                data-tour="menu"
                 className="size-10 text-white hover:bg-white/10 hover:text-white"
               />
             }
@@ -375,12 +399,27 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           </SheetContent>
         </Sheet>
         {brand}
+        <div data-tour="bell" className="ml-auto">
+          <NotificationBell />
+        </div>
       </header>
-      <aside className="hidden w-60 shrink-0 flex-col bg-brand-ink text-white md:flex">
-        <div className="px-5 py-5">{brand}</div>
-        {sidebarBody()}
+      <aside className="hidden w-60 shrink-0 flex-col bg-brand-ink text-white md:sticky md:top-0 md:flex md:h-dvh md:self-start md:overflow-y-auto">
+        <div className="flex items-start justify-between gap-2 py-5 pr-3 pl-5">
+          {brand}
+          <div data-tour="bell">
+            <NotificationBell />
+          </div>
+        </div>
+        <div data-tour="nav" className="flex flex-1 flex-col">
+          {sidebarBody()}
+        </div>
       </aside>
-      <div className="flex-1 px-4 py-6 sm:px-8">{children}</div>
+      {/* min-w-0 keeps wide content (the order board) inside what is left of the viewport, so it scrolls on its own instead of widening the page. */}
+      <div className="min-w-0 flex-1 px-4 py-6 sm:px-8">{children}</div>
+      {owner ? <OwnerTour /> : null}
     </div>
   );
+
+  // The notifications themselves come from the provider in the root layout.
+  return shell;
 }

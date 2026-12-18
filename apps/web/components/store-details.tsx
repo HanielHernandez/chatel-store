@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { CityPicker } from "@/components/city-picker";
 import { OpeningHoursEditor } from "@/components/opening-hours-editor";
 import { StoreLocationPicker } from "@/components/store-location-picker";
+import { StorePaymentSettings } from "@/components/store-payment-settings";
 import { StoreProfile } from "@/components/store-profile";
 import { StoreStatusNotice } from "@/components/store-status-notice";
 import { Button } from "@/components/ui/button";
@@ -764,8 +765,11 @@ export function StoreDetails() {
       ) : null}
       {stores?.map((store) => (
         <div key={store.id} className="space-y-4">
-          <StoreStatusNotice store={store} onPublished={updateListedStore} />
+          <div data-tour="store-status">
+            <StoreStatusNotice store={store} onPublished={updateListedStore} />
+          </div>
           <StoreCard store={store} onUpdated={updateListedStore} />
+          <StorePaymentSettings store={store} onUpdated={updateListedStore} />
         </div>
       ))}
     </section>

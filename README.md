@@ -183,7 +183,7 @@ Successful JSON responses use `{ "data": ... }`. Errors use `{ "error": { "code"
 When an order is placed (`POST /api/orders`), the store hears about it in two ways that need no Meta business account:
 
 - **Email to the store owner** (`src/services/email/new-order.ts`, Resend): sent to the owner's account email from `RESEND_FROM_EMAIL`, with the lines, total, contact and delivery details, reply-to the customer. The customer gets a confirmation email too. Both are sent after the order commits, through `ctx.waitUntil` on Workers, and never fail or delay the order. Needs `RESEND_API_KEY` and `RESEND_FROM_EMAIL`.
-- **"Enviar pedido por WhatsApp" for the buyer** (web, `lib/whatsapp.ts`): after placing the order, and on a pending order's page, the buyer gets a `wa.me` link to the store's `whatsapp` number with the order already written (number, products, subtotal, delivery, contact, notes). The buyer sends it from their own WhatsApp. An 8-digit number gets the `505` prefix; a store without a WhatsApp number shows no button. Order responses include `store.whatsapp` for this.
+- **"Enviar pedido por WhatsApp" for the buyer** (web, `lib/whatsapp.ts`): after placing the order, and on a pending order's page, the buyer gets a `wa.me` link to the store's `whatsapp` number with the order already written (buyer's name, order number, products, subtotal, delivery address or "Retiro en local", payment method if chosen, notes, and a link to `/orders/<id>`, which the customer and the store's owner can open after signing in). The buyer sends it from their own WhatsApp. An 8-digit number gets the `505` prefix; a store without a WhatsApp number shows no button. Order responses include `store.whatsapp` for this. In the cart the buyer picks transfer or cash (see "Payment methods and delivery fee"); "Pedir por WhatsApp" creates the order like "Crear pedido" and then opens that `wa.me` link in a new tab (the same tab if the browser blocks it); The cart prefills phone and address from the profile.
 
 ## WhatsApp order notifications (Cloud API, dormant)
 
@@ -204,6 +204,44 @@ This is off until its secrets are set: with no `WHATSAPP_ACCESS_TOKEN` and `WHAT
 
   `{{1}}` store, `{{2}}` order number (first 8 characters of its id), `{{3}}` contact name, `{{4}}` contact phone, `{{5}}` products on one line, `{{6}}` total, `{{7}}` pickup or delivery address, plus notes. Parameters can't contain line breaks, so the code flattens them.
 
+## WhatsApp assistant
+
+Migration `0041_whatsapp_assistant`, `src/modules/whatsapp/`. A sales assistant answers customers who write to a store's WhatsApp number: it searches the store's catalog, creates orders when the customer confirms, and hands the chat to the owner when it can't help. The owner sees every chat at `/dashboard/whatsapp`, can reply, take a chat and give it back, and turns the assistant on or off with their own instructions.
+
+- Tables: `whatsapp_channel` (one number per store, by Meta's Phone number ID; `bot_enabled`, `instructions`), `whatsapp_conversation` (one per customer number; `mode` is `bot` or `human`), `whatsapp_message` (customer, bot, owner, and system notes; Meta's message id is unique, so a retried webhook is stored once).
+- Webhook: `GET /webhooks/whatsapp` answers Meta's verification with `WHATSAPP_WEBHOOK_VERIFY_TOKEN`; `POST /webhooks/whatsapp` checks `X-Hub-Signature-256` with `WHATSAPP_APP_SECRET` (401 otherwise), stores the messages, answers 200, and runs the assistant after the response (`ctx.waitUntil`, keeping the database connection open). It waits 2.5 s and answers only the newest customer message, so a burst of messages gets one reply.
+- The assistant (`assistant.ts`) is Claude (`WHATSAPP_ASSISTANT_MODEL`, default `claude-haiku-5-5`, effort `low`) with three tools: `buscar_productos` (public products of the store with price, sold out, variants and link), `crear_pedido` (the same checks as the web checkout, `placeWhatsAppOrder`) and `pasar_a_humano` (mode `human` plus a `whatsapp_handoff` bell notice). It gets the store's data, hours, payments and delivery fee, the owner's instructions and the last 40 messages. It never answers chats in `human` mode, with the assistant off, or for a store that isn't `ACTIVE`. A refusal or more than 6 model calls hands the chat over.
+- Orders without an account: `orders.customer_id` is now nullable, with `orders.source` (`web` or `whatsapp`, web orders must have a customer) and `orders.whatsapp_conversation_id`. The buyer's phone is their WhatsApp number. The owner gets the usual email and bell notice (marked WhatsApp). When the store moves the order, the buyer gets a WhatsApp text instead of a bell notice (`tellBuyerAboutOrder`).
+- Replies are free-form text, which WhatsApp allows only within 24 hours of the customer's last message. Outside it the owner's reply box is closed (409 `WHATSAPP_WINDOW_CLOSED`) and order updates are skipped; writing first would need an approved template.
+- Owner API: `GET/PUT /api/whatsapp/stores/:storeId/channel` (only admins set `phoneNumberId`; `DELETE` unlinks, admins only), `GET /api/whatsapp/stores/:storeId/conversations`, `GET /api/whatsapp/conversations/:id` (marks it read), `POST .../messages` (the owner replies and the chat goes to `human`), `PATCH /api/whatsapp/conversations/:id` (`mode`).
+- Settings: `WHATSAPP_APP_SECRET` (Meta app → App settings → Basic → App secret), `WHATSAPP_WEBHOOK_VERIFY_TOKEN` (any string you choose), `WHATSAPP_ACCESS_TOKEN` (the same System User token), `ANTHROPIC_API_KEY`. Unlike the order template notice, the assistant also runs in staging, since it only answers people who wrote first.
+- Setup: set the secrets, link the number to a store at `/dashboard/whatsapp` as an admin (Phone number ID), then in the Meta app → WhatsApp → Configuration set the callback URL `https://api.chatelmarket.com/webhooks/whatsapp` and the verify token, and subscribe to `messages`. One Meta app has one callback URL, so production and staging can't both receive at once.
+
+## Home page product lists
+
+Both are public and show only active products of active stores; the web shows each as a carousel.
+
+- `GET /api/featured/products` (up to 20): best rated first.
+- `GET /api/featured/best-sellers` (up to 10): most units sold, all time, counting orders in `accepted`, `ready` or `completed`. Quantities are not exposed. The home section is left out until something sells.
+
+## Payment methods and delivery fee
+
+Migration `0036_payment_and_delivery_fee`. A store has `acceptsCash`, `acceptsTransfer` (at least one), `transferBanks` (up to 12 names) and `deliveryFee` (fixed, in the store currency; reset to 0 if the currency changes), edited under "Pagos y envío" in `/dashboard/store` through `PATCH /api/stores/:id`; all are public. `POST /api/orders` takes an optional `paymentMethod` (`transfer` or `cash`, saved on the order; 409 `PAYMENT_METHOD_UNAVAILABLE` if the store does not take it) and sets the order`s delivery fee to the store`s on delivery orders. The store can still change the fee while the order is pending. The cart offers only the methods every store in it takes, lists their banks and adds the fees to the total.
+
+## Live notifications (SSE)
+
+Owners see import results and store status changes without reloading: a toast, and a bell with an unread count in the dashboard.
+
+- Migration `0034_notifications` adds the `notification` table and two triggers: a status change on `import_jobs` notifies the user who uploaded it (`import_progress` for queued/processing, born read and never listed; `import_review`, `import_failed`, `import_completed`), and a status change on `store` notifies its owner (`store_status`). Any code path, admin edit or cron that changes a status is covered.
+- `GET /api/notifications` (the bell, or `?after=<id>` for polling), `POST /api/notifications/read` (`{ upTo? }`), and `GET /api/notifications/stream`, a Server-Sent Events stream authenticated by the session cookie. It sends `ready` (its id is the starting point), then a `notification` event per new row, looking at the database every 4 seconds. It closes after 2 minutes (a hard bound even if a disconnect goes unnoticed); EventSource reconnects by itself with `Last-Event-ID`, so nothing is lost.
+- In the Worker, the stream keeps its own database connection until it ends (`keepDatabaseOpenUntil` in `db/client.ts`, closed through `ctx.waitUntil`). Its queries contain `now()`, which Hyperdrive never caches.
+- The web app (`components/notifications.tsx`) opens the stream only while the tab is visible, catches up when the tab comes back, and polls every 15 seconds if the stream fails 3 times. The import pages reload a job as soon as its status changes and poll only every 20 seconds while the stream is open.
+- The daily cron deletes only `import_progress` rows (after a day); every other notification is kept.
+- The bell loads the latest 10 (`GET /api/notifications?limit=10`, `hasMore`) and "Cargar más notificaciones" asks for the next 10 with `?before=<oldest id>`. Opening the bell marks them read; nothing is deleted.
+- Migration `0040_new_order_notifications`: a trigger on new `orders` notifies the store's owner (`order_new`, with the buyer's name, total and delivery or pickup); the order board checks its pending lane at once when one arrives.
+
+Buyers get notices too (migration `0039_buyer_notifications`): a trigger on `orders` notifies the customer when the store moves their order (`order_status`: accepted, ready, completed, rejected; their own cancel isn't notified) or changes a pending order's total (`order_total`, with the delivery fee and adjustment note). `data` carries `orderId`, the store's name and slug, the status and the total. The provider (`NotificationsProvider`) is mounted once in the root layout and follows the session, so the stream survives navigation; the bell sits in the site header for every signed-in user and in the dashboard for everyone, customers included. "Mis pedidos" and an order's page reload when one of these arrives.
+
 ## Stock and final price
 
 - **Stock.** `product.stock` is optional: `null` means the store doesn't track it. Placing an order locks the ordered products (`SELECT … FOR UPDATE`, in id order so concurrent orders never deadlock), refuses quantities above the stock with `409 OUT_OF_STOCK` (`details.items[]` gives each `productId` and `available`), and takes the units in the same transaction. Each line records what it took in `order_items.reserved_quantity`; rejecting or cancelling the order gives those units back once and resets it to 0. Stock moves don't touch the product's `updated_at`.
@@ -218,7 +256,15 @@ Migration `0025_product_variants` (run it on Neon: `pnpm db:migrate`).
 - **Editing.** `POST /api/stores/:id/products` and `PATCH /api/products/:id` take `variants: [{ id?, name, price?, stock? }]`, which replaces the whole list. A saved variant keeps its `id` (so carts holding it stay valid); one without an id is new, and one left out is deleted. With variants, `product.stock` is set to null: each variant keeps its own. `GET /api/products/:id` returns `variants`.
 - **Public page.** `GET /api/catalog/products/:id` returns `variants: [{ id, name, price, soldOut }]` (price already resolved). A product with variants is `soldOut` only when every variant tracks stock and has none left; the search row (`product_search.sold_out`) follows the same rule, and variant names are searchable.
 - **Orders.** Order items take `variantId`; a product with variants without one answers `409 VARIANT_REQUIRED`, and a variant of another product `409 PRODUCTS_UNAVAILABLE`. The same product can appear once per variant. Lines take the variant's price and stock (`OUT_OF_STOCK` details include `variantId`), copy `variant_name`, and name the line "Producto (Variante)", so emails, WhatsApp and the board need no change. Rejecting or cancelling gives the units back to the variant.
-- **Importer.** Imports don't create variants: the owner adds them in the product editor.
+- **Importer.** Since migration `0035_import_item_variants`, imports group presentations of one product as variants (see "Import variants" below).
+
+## Import variants
+
+Migration `0035_import_item_variants` adds `import_items.group_id` and `variant_name` (both nullable, so older code ignores them).
+
+- **Grouping.** Items with the same `group_id` become ONE product with a variant per item. The image prompt returns `variants` for one product shown in several sizes, weights, volumes, flavors or colors; a sheet can map a variant column (Tamaño, Presentación, Talla…); and items whose names differ only by a trailing quantity ("Café Las Flores 250 g" / "… 1 kg") are grouped in code (`modules/imports/grouping.ts`). It is conservative: no grouping across different codes, currencies or categories, with repeated variant names, or above 50 variants; such groups go back to separate products with the variant in the name.
+- **Review.** A group shares its product fields (name, description, currency, code, category), action and match: editing them on one item edits all. Price, stock and the variant name are per item. `POST /api/imports/:id/groups { itemIds, name? }` groups items by hand, and `POST /api/imports/:id/ungroup { itemIds }` separates them (the variant goes back into the name; a group left with one item dissolves). Both return the job with its items. Missing or repeated variant names are flagged (`VARIANT_NAME`).
+- **Confirm.** A group creates one product whose price is the lowest variant price and whose stock is null, plus its variants; an update merges variants by name (ignoring case, accents and spaces) and keeps the others. A group with one valid item left is written as a plain product. The plan's product limit counts products, and each product must fit `max_variants_per_product` (`409 PLAN_LIMIT_REACHED` naming the product). `confirm_result.variants` counts the variants written.
 
 ## Admin views
 
@@ -258,6 +304,16 @@ Migration `0033_store_stats`, `apps/api/src/modules/stats/`. Visits and orders p
 ## Product category order
 
 `PUT /api/stores/:id/product-categories/order` with `{ ids }` (every live category of the store, each once) numbers them 1, 2, 3… in one statement; a list that doesn't match answers `409 CATEGORY_ORDER_STALE`. New categories, by hand or from an import, go last. The public store page shows categories in this order. `/dashboard/products/categories` has up and down buttons, and admins can open it too, with a store picker.
+
+## Owner walkthrough
+
+The first time a store owner reaches `/dashboard` (right after onboarding), a guided tour opens (driver.js). It visits the summary, the store page (edit, cover and logo, publishing), products (new product, import, categories), orders, stats and plan usage, pointing at elements marked `data-tour="…"`. Steps live in `apps/web/lib/owner-tour.ts`; a step whose element isn't on screen is shown centered.
+
+Finishing or closing it calls `POST /api/me/owner-tour`, which sets `user.owner_tour_seen_at` (migration `0036_owner_tour`, first date kept), so it doesn't open again on other devices. `GET /api/me` returns `ownerTourSeenAt`. The "Ver guía otra vez" buttons (summary page and sidebar) replay it. Owners who existed before the migration also see it once.
+
+### Buyer walkthrough
+
+The first time a signed-in customer (`CUSTOMER` only) reaches the home page, a shorter tour shows the search, the store directory, the cart, the bell, "Mis pedidos" and the account menu (steps in `apps/web/lib/customer-tour.ts`, mounted in the root layout). `POST /api/me/customer-tour` sets `user.customer_tour_seen_at` (migration `0039`); "Ver guía" in the account menu replays it. Both tours share `components/guided-tour.tsx`.
 
 ## Search
 
@@ -300,7 +356,7 @@ Staging is a second copy of the whole site, with fake data, for trying changes b
 
 - **Data.** The Neon branch `staging` was created *schema-only* from production: same tables, no customer rows. `apps/api/src/db/staging-seed.sql` loads fake stores, products and users (all `@staging.chatelmarket.com`). Its `neondb_owner` password was reset on that branch only, so staging credentials can't open production.
 - **Environment mark.** The staging database carries `COMMENT ON DATABASE chatelstore IS 'chatel-environment=staging'`. `migrate-deploy.ts --target staging` refuses a database without it, and the production run refuses one with it, so a URL pasted into the wrong build fails instead of migrating the wrong database. The seed file checks it too.
-- **Email.** `APP_ENV=staging` requires `EMAIL_REDIRECT_TO`: every email (orders, invites, password resets, subscription reminders) goes only to that address, with the real recipients in the subject. Staging sends from `staging@chatelmarket.com` with its own Resend key (sending only).
+- **Email.** Staging emails go to their real recipients. Seeded users (`@staging.chatelmarket.com`) have no mailbox, so mail to them bounces: use your own addresses for test accounts. To send every email to one address instead, set `EMAIL_REDIRECT_TO` (real recipients go in the subject). Staging sends from `staging@chatelmarket.com` with its own Resend key (sending only).
 - **WhatsApp.** The Cloud API notice never runs when `APP_ENV=staging`, even with its secrets set.
 - **Search engines.** The staging web build has `NEXT_PUBLIC_APP_ENV=staging`: `robots.txt` disallows everything, pages carry `noindex`, and every response has `X-Robots-Tag: noindex, nofollow`. The staging Workers have no `workers.dev` or preview URLs.
 - **Access.** Put `staging.chatelmarket.com` behind Cloudflare Access (Zero Trust → Access → Applications → Self-hosted, allow your own emails). Leave `staging-api` outside Access: the browser calls it across origins and Access would block those requests; it has its own sign-in and no data worth protecting.
@@ -333,7 +389,7 @@ Don't use Neon's "Reset from parent" on `staging`: it copies production's data. 
 3. Fill `drizzle.__drizzle_migrations` (one row per migration in `meta/_journal.json`, `created_at` = its `when`), so the deploy doesn't re-run migrations on the copied schema.
 4. Run `apps/api/src/db/staging-seed.sql` in the Neon SQL editor on the `staging` branch.
 
-Seeded users have no password: use "Olvidé mi contraseña" and the link arrives at `EMAIL_REDIRECT_TO`.
+Seeded users have no password and no mailbox, so "Olvidé mi contraseña" can't reach them: set `EMAIL_REDIRECT_TO` for a moment, or sign up with your own address.
 
 ## Repository
 
