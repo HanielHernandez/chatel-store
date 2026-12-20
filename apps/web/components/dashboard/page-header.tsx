@@ -6,15 +6,21 @@ export function PageHeader({
   description,
   actions,
   meter,
+  tourId,
 }: {
   title: string;
   description?: ReactNode;
   actions?: ReactNode;
   /** A small status shown at the top right, above the actions. */
   meter?: ReactNode;
+  /** Lets the owner walkthrough point at this header. */
+  tourId?: string;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
+    <div
+      data-tour={tourId}
+      className="flex flex-wrap items-end justify-between gap-3"
+    >
       <div className="space-y-2">
         <h1 className="font-serif text-4xl">{title}</h1>
         {description ? (

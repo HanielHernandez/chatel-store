@@ -2,6 +2,7 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 import { FilterSelect } from "@/components/dashboard/filters";
+import { InviteLinkField } from "@/components/invite-link";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,7 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { inviteOwner } from "@/lib/owner-invites";
+import { inviteOwner, type SentOwnerInvite } from "@/lib/owner-invites";
 import { formatMoney, listPlans, type Plan } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
@@ -42,7 +43,7 @@ export function InviteOwnerDialog({
   const [paymentReference, setPaymentReference] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [sent, setSent] = useState<SentOwnerInvite | null>(null);
 
   useEffect(() => {
     if (!open || plans) {
@@ -71,7 +72,7 @@ export function InviteOwnerDialog({
         planId,
         paymentReference: paymentReference.trim(),
       });
-      setSentTo(result.email);
+      setSent(result);
       setEmail("");
       setPaymentReference("");
       onInvited?.();
@@ -93,7 +94,7 @@ export function InviteOwnerDialog({
         setOpen(next);
         if (!next) {
           setError(null);
-          setSentTo(null);
+          setSent(null);
         }
       }}
     >
@@ -109,10 +110,14 @@ export function InviteOwnerDialog({
             comprobante.
           </DialogDescription>
         </DialogHeader>
-        {sentTo ? (
-          <p className="mt-6 text-sm text-brand-ink">
-            Enviamos la invitación a {sentTo}.
-          </p>
+        {sent ? (
+          <div className="mt-6 space-y-4">
+            <p className="text-sm text-brand-ink">
+              Enviamos la invitación a {sent.email}. También podés copiar el
+              enlace y mandárselo por otro medio.
+            </p>
+            <InviteLinkField link={sent.link} expiresAt={sent.expiresAt} />
+          </div>
         ) : (
           <form onSubmit={onSubmit} className="mt-6 space-y-4">
             <div className="space-y-1.5">

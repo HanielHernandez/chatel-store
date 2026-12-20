@@ -254,7 +254,11 @@ export function StoreForm() {
                 }}
               >
                 <SelectTrigger id="store-status" className={fieldClass}>
-                  <SelectValue />
+                  <SelectValue>
+                    {(value: StoreStatus) =>
+                      statuses.find((item) => item.value === value)?.label
+                    }
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {statuses.map((item) => (
@@ -271,7 +275,14 @@ export function StoreForm() {
                 onValueChange={(value) => setCategoryId(value ?? "")}
               >
                 <SelectTrigger id="store-category" className={fieldClass}>
-                  <SelectValue placeholder="Elegí una categoría" />
+                  <SelectValue placeholder="Elegí una categoría">
+                    {(value: string | null) =>
+                      value === newCategory
+                        ? "Nueva categoría"
+                        : (categories.find((category) => category.id === value)
+                            ?.name ?? "Elegí una categoría")
+                    }
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   {categories.map((category) => (

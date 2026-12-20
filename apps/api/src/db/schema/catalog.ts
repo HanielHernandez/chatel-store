@@ -108,6 +108,22 @@ export const stores = pgTable(
       .$type<Currency>()
       .notNull()
       .default("NIO"),
+    /** How buyers can pay; at least one is true (checked by the API). */
+    acceptsCash: boolean("accepts_cash").default(true).notNull(),
+    acceptsTransfer: boolean("accepts_transfer").default(true).notNull(),
+    /** The banks the store takes transfers in. */
+    transferBanks: jsonb("transfer_banks")
+      .$type<string[]>()
+      .default(sql`'[]'::jsonb`)
+      .notNull(),
+    /** Added to every delivery order, in the store's currency. */
+    deliveryFee: numeric("delivery_fee", {
+      precision: 12,
+      scale: 2,
+      mode: "number",
+    })
+      .default(0)
+      .notNull(),
     status: varchar("status", { length: 30 })
       .$type<StoreStatus>()
       .notNull()
@@ -153,6 +169,7 @@ export const stores = pgTable(
       "store_status_check",
       sql`${table.status} in ('DRAFT', 'ACTIVE', 'SUSPENDED', 'CLOSED')`,
     ),
+    check("store_delivery_fee_nonnegative", sql`${table.deliveryFee} >= 0`),
     check(
       "store_latitude_range",
       sql`${table.latitude} is null or (${table.latitude} >= -90 and ${table.latitude} <= 90)`,

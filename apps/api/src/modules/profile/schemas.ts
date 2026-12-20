@@ -33,4 +33,8 @@ export type ProfileResponse = {
   address: string | null;
   image: string | null;
   role: string | null;
+  /** Set once the owner finished or skipped the dashboard walkthrough. */
+  ownerTourSeenAt: Date | null;
+  /** Set once the buyer finished or skipped the marketplace walkthrough. */
+  customerTourSeenAt: Date | null;
 };

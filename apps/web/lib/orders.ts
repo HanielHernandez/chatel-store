@@ -11,6 +11,13 @@ export type OrderStatus =
 
 export type FulfillmentKind = "pickup" | "delivery";
 
+export type PaymentMethod = "transfer" | "cash";
+
+export const paymentMethodLabels: Record<PaymentMethod, string> = {
+  transfer: "Transferencia",
+  cash: "Efectivo",
+};
+
 export type Order = {
   id: string;
   status: OrderStatus;
@@ -26,8 +33,14 @@ export type Order = {
   total: number;
   fulfillment: FulfillmentKind;
   deliveryAddress: string | null;
+  /** How the buyer said they will pay; null on older orders. */
+  paymentMethod: PaymentMethod | null;
   contactName: string;
   contactPhone: string;
+  /** The buyer's account email; null for a WhatsApp order without one. */
+  customerEmail: string | null;
+  /** Where it was placed. Missing on responses from an older API. */
+  source?: "web" | "whatsapp";
   notes: string | null;
   store: {
     id: string;
@@ -97,6 +110,7 @@ export type CreateOrderInput = {
   items: { productId: string; variantId?: string; quantity: number }[];
   fulfillment: FulfillmentKind;
   deliveryAddress?: string;
+  paymentMethod?: PaymentMethod;
   contactName?: string;
   contactPhone: string;
   notes?: string;

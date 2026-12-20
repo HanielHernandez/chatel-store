@@ -2,9 +2,14 @@
 
 import {
   ArrowLeft,
+  Banknote,
+  Bike,
   CheckCircle2,
   Handshake,
+  Landmark,
   LogIn,
+  type LucideIcon,
+  MessageCircle,
   Package,
   ShoppingCart,
   Store,
@@ -29,8 +34,16 @@ import {
   groupCartByStore,
   useCartStore,
 } from "@/lib/cart";
-import { createOrder, type FulfillmentKind, type Order } from "@/lib/orders";
+import { type CheckoutStores, useCheckoutStores } from "@/lib/checkout-stores";
+import {
+  createOrder,
+  type FulfillmentKind,
+  type Order,
+  type PaymentMethod,
+  paymentMethodLabels,
+} from "@/lib/orders";
 import { formatProductPrice } from "@/lib/products";
+import { getProfile } from "@/lib/profile";
 import {
   callbackParam,
   loginPathWithCallback,
@@ -38,6 +51,7 @@ import {
 } from "@/lib/roles";
 import { useSessionStore } from "@/lib/session";
 import { cn } from "@/lib/utils";
+import { orderWhatsAppUrl } from "@/lib/whatsapp";
 
 const cartPath = "/cart";
 
@@ -55,15 +69,28 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+type DeliveryFee = { currency: "NIO" | "USD"; amount: number };
+
 /** One line per currency, or "Sin precio" when nothing has a price. */
 function TotalLines({
   items,
+  fees = [],
   className,
 }: {
   items: CartItem[];
+  /** Delivery fees to add, each in its currency. */
+  fees?: DeliveryFee[];
   className?: string;
 }) {
-  const { amounts } = cartTotals(items);
+  const amounts = cartTotals(items).amounts.map((total) => ({ ...total }));
+  for (const fee of fees) {
+    const total = amounts.find((entry) => entry.currency === fee.currency);
+    if (total) {
+      total.amount += fee.amount;
+    } else {
+      amounts.push({ ...fee });
+    }
+  }
   if (amounts.length === 0) {
     return <span className={className}>Sin precio</span>;
   }
@@ -116,18 +143,20 @@ function stockProblem(
     .join(" ");
 }
 
+type Placed = { orders: Order[] };
+
 /** The cart page: products grouped by store, and the summary column. */
 export function CartView() {
   const ready = useCartHydrated();
   const items = useCartStore((state) => state.items);
-  const [placed, setPlaced] = useState<Order[] | null>(null);
+  const [placed, setPlaced] = useState<Placed | null>(null);
 
   if (!ready) {
     return <CartSkeleton />;
   }
 
   if (placed) {
-    return <OrderPlaced orders={placed} />;
+    return <OrderPlaced {...placed} />;
   }
 
   const groups = groupCartByStore(items);
@@ -159,12 +188,7 @@ export function CartView() {
         <EmptyCart />
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:gap-8">
-          <div className="flex flex-col gap-5">
-            {groups.map((group) => (
-              <StoreGroup key={group.storeId} group={group} />
-            ))}
-          </div>
-          <CartSummary groups={groups} items={items} onPlaced={setPlaced} />
+          <CartCheckout groups={groups} items={items} onPlaced={setPlaced} />
         </div>
       )}
     </div>
@@ -266,72 +290,6 @@ function CartLine({ item }: { item: CartItem }) {
   );
 }
 
-function CartSummary({
-  groups,
-  items,
-  onPlaced,
-}: {
-  groups: CartStoreGroup[];
-  items: CartItem[];
-  onPlaced: (orders: Order[]) => void;
-}) {
-  const { unpriced } = cartTotals(items);
-
-  return (
-    <aside
-      aria-labelledby="cart-summary"
-      className="flex flex-col gap-5 rounded-3xl bg-brand-ink p-6 text-white sm:p-7 lg:sticky lg:top-24"
-    >
-      <div className="flex flex-col gap-2">
-        <h2 id="cart-summary" className="font-serif text-2xl">
-          Resumen
-        </h2>
-        <p className="text-sm text-brand-peach">
-          {plural(groups.length, "tienda", "tiendas")} ·{" "}
-          {plural(cartItemCount(items), "producto", "productos")}
-        </p>
-      </div>
-
-      <ul className="flex flex-col gap-3 text-sm">
-        {groups.map((group) => (
-          <li
-            key={group.storeId}
-            className="flex items-start justify-between gap-4"
-          >
-            <span className="min-w-0 truncate">{group.storeName}</span>
-            <TotalLines items={group.items} />
-          </li>
-        ))}
-      </ul>
-
-      <div className="flex items-start justify-between gap-4 border-t border-white/15 pt-4">
-        <span className="font-semibold text-brand-peach">Total estimado</span>
-        <TotalLines items={items} className="text-xl font-semibold" />
-      </div>
-
-      {unpriced > 0 ? (
-        <p className="text-xs text-white/70">
-          {unpriced === 1
-            ? "1 producto no tiene precio publicado; la tienda te lo confirma."
-            : `${unpriced} productos no tienen precio publicado; las tiendas te los confirman.`}
-        </p>
-      ) : null}
-
-      <p className="text-xs text-white/70">
-        La tienda confirma el total final, con el envío si aplica, antes de
-        aceptar tu pedido.
-      </p>
-
-      <SummaryAction groups={groups} onPlaced={onPlaced} />
-
-      <p className="flex items-start gap-2.5 text-xs text-white/70">
-        <Handshake aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        Coordinás el pago y la entrega directamente con cada tienda.
-      </p>
-    </aside>
-  );
-}
-
 /** What the order is for: a retry of the same cart reuses the same key. */
 function checkoutSignature(group: CartStoreGroup): string {
   return `${group.storeId}:${group.items
@@ -341,30 +299,185 @@ function checkoutSignature(group: CartStoreGroup): string {
 
 const phonePattern = /^\+?[\d\s()-]{7,30}$/;
 
-/**
- * "Crear pedido" for a signed-in visitor, who gives a phone and how they want
- * to receive it; otherwise a message and a login button that brings them back
- * to the cart. The API takes one store per order, so each store in the cart
- * gets its own order. A store whose order is saved leaves the cart; one that
- * fails stays so the visitor can try again.
- */
-function SummaryAction({
+/** A required choice between a few options, each a button with its icon. */
+function IconChoice<T extends string>({
+  legend,
+  name,
+  options,
+  value,
+  onChange,
+  disabled,
+}: {
+  legend: string;
+  name: string;
+  options: readonly { value: T; label: string; icon: LucideIcon }[];
+  value: T;
+  onChange: (value: T) => void;
+  disabled: boolean;
+}) {
+  return (
+    <fieldset disabled={disabled}>
+      <legend className="mb-2 text-sm font-medium text-brand-ink">
+        {legend}
+      </legend>
+      <div className="grid grid-cols-2 gap-2">
+        {options.map((option) => (
+          <label
+            key={option.value}
+            className="flex cursor-pointer flex-col items-center gap-1.5 rounded-2xl border border-brand-line bg-white px-2 py-3 text-center text-sm text-brand-ink transition-colors hover:border-brand/40 has-checked:border-brand has-checked:bg-brand-cream has-checked:text-brand has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+          >
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={value === option.value}
+              onChange={() => onChange(option.value)}
+              className="sr-only"
+            />
+            <option.icon aria-hidden="true" className="size-5" />
+            {option.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+const fulfillmentOptions = [
+  { value: "pickup", label: "Retiro en la tienda", icon: Store },
+  { value: "delivery", label: "Entrega a domicilio", icon: Bike },
+] as const;
+
+const paymentOptions = [
+  { value: "transfer", label: paymentMethodLabels.transfer, icon: Landmark },
+  { value: "cash", label: paymentMethodLabels.cash, icon: Banknote },
+] as const;
+
+/** Where each store takes transfers, so the buyer knows before ordering. */
+function TransferBanks({
   groups,
+  stores,
+}: {
+  groups: CartStoreGroup[];
+  stores: CheckoutStores;
+}) {
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl bg-brand-cream p-4 text-sm">
+      <p className="font-medium text-brand-ink">Bancos para transferir</p>
+      {groups.map((group) => {
+        const banks = stores.bySlug.get(group.storeSlug)?.transferBanks ?? [];
+        return (
+          <div key={group.storeId} className="flex flex-col gap-1">
+            {groups.length > 1 ? (
+              <p className="text-xs text-muted-foreground">{group.storeName}</p>
+            ) : null}
+            {banks.length > 0 ? (
+              <ul className="flex flex-wrap gap-1.5">
+                {banks.map((bank) => (
+                  <li
+                    key={bank}
+                    className="rounded-full border border-brand-line bg-white px-2.5 py-0.5 text-xs font-medium text-brand-ink"
+                  >
+                    {bank}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Consultá los bancos con la tienda.
+              </p>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * The cart's products with the order's details under them, and the summary
+ * column. A signed-in visitor gives a phone, how they want to receive it and
+ * how they will pay (phone and address come prefilled from the profile);
+ * otherwise the summary asks them to log in and brings them back. The API
+ * takes one store per order, so each store in the cart gets its own order. A
+ * store whose order is saved leaves the cart; one that fails stays so the
+ * visitor can try again. "Pedir por WhatsApp" saves the order the same way and
+ * then opens the store's chat in a new tab.
+ */
+function CartCheckout({
+  groups,
+  items,
   onPlaced,
 }: {
   groups: CartStoreGroup[];
-  onPlaced: (orders: Order[]) => void;
+  items: CartItem[];
+  onPlaced: (placed: Placed) => void;
 }) {
+  const [fulfillment, setFulfillment] = useState<FulfillmentKind>("pickup");
+  const { unpriced } = cartTotals(items);
+  const stores = useCheckoutStores(groups.map((group) => group.storeSlug));
+  const fees =
+    fulfillment === "delivery"
+      ? groups.flatMap((group) => {
+          const store = stores.bySlug.get(group.storeSlug);
+          return store && store.deliveryFee > 0
+            ? [
+                {
+                  storeId: group.storeId,
+                  storeName: group.storeName,
+                  currency: store.currency,
+                  amount: store.deliveryFee,
+                },
+              ]
+            : [];
+        })
+      : [];
+
   const user = useSessionStore((state) => state.user);
   const status = useSessionStore((state) => state.status);
   const loadSession = useSessionStore((state) => state.loadSession);
   const [phone, setPhone] = useState("");
-  const [fulfillment, setFulfillment] = useState<FulfillmentKind>("pickup");
   const [address, setAddress] = useState("");
   const [notes, setNotes] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [chosenPayment, setPayment] = useState<PaymentMethod>("transfer");
+  // One choice for the whole cart, so only what every store takes.
+  const known = groups.flatMap((group) => {
+    const store = stores.bySlug.get(group.storeSlug);
+    return store ? [store] : [];
+  });
+  const allowed = paymentOptions.filter((option) =>
+    known.every((store) =>
+      option.value === "cash" ? store.acceptsCash : store.acceptsTransfer,
+    ),
+  );
+  const payment = allowed.some((option) => option.value === chosenPayment)
+    ? chosenPayment
+    : allowed[0]?.value;
   const keys = useRef(new Map<string, string>());
+  const userId = user?.id;
+
+  useEffect(() => {
+    if (!userId) {
+      return;
+    }
+    let active = true;
+    getProfile()
+      .then((profile) => {
+        if (!active) {
+          return;
+        }
+        // Whatever the visitor already typed stays.
+        setPhone((current) => current || (profile.phone ?? ""));
+        setAddress((current) => current || (profile.address ?? ""));
+      })
+      // Without the profile the fields are just left to fill in.
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
   useEffect(() => {
     if (useSessionStore.getState().status === "unknown") {
@@ -372,49 +485,28 @@ function SummaryAction({
     }
   }, [loadSession]);
 
-  if (status === "unknown") {
-    return <Skeleton className="h-12 w-full rounded-full bg-white/15" />;
+  /** What is missing to place the order, or null when it is complete. */
+  function formProblem(): string | null {
+    if (!payment) {
+      return "Estas tiendas no comparten un método de pago: pedí a una por vez.";
+    }
+    if (!phonePattern.test(phone.trim())) {
+      return "Escribí un teléfono válido para que la tienda te contacte.";
+    }
+    if (fulfillment === "delivery" && !address.trim()) {
+      return "Escribí la dirección de entrega.";
+    }
+    return null;
   }
 
-  if (!user) {
-    return (
-      <div className="flex flex-col gap-3 rounded-2xl bg-white/10 p-4">
-        <p className="text-sm">
-          Ingresá a tu cuenta para crear tu pedido. Tu carrito se guarda y
-          volvés aquí después de ingresar.
-        </p>
-        <Link
-          href={loginPathWithCallback(cartPath)}
-          className={buttonVariants({
-            size: "lg",
-            className: "h-12 w-full rounded-full text-base",
-          })}
-        >
-          <LogIn aria-hidden data-icon="inline-start" />
-          Ingresar
-        </Link>
-        <p className="text-center text-sm text-white/70">
-          ¿No tenés cuenta?{" "}
-          <Link
-            href={`/register?${callbackParam}=${encodeURIComponent(cartPath)}`}
-            className="text-white underline underline-offset-4"
-          >
-            Creá una
-          </Link>
-        </p>
-      </div>
-    );
-  }
-
-  async function submit() {
+  /** `chat` is the tab opened for WhatsApp while the click still allowed it. */
+  async function submit(viaWhatsApp = false, chat: Window | null = null) {
     const contactPhone = phone.trim();
     const deliveryAddress = address.trim();
-    if (!phonePattern.test(contactPhone)) {
-      setError("Escribí un teléfono válido para que la tienda te contacte.");
-      return;
-    }
-    if (fulfillment === "delivery" && !deliveryAddress) {
-      setError("Escribí la dirección de entrega.");
+    const problem = formProblem();
+    if (problem) {
+      chat?.close();
+      setError(problem);
       return;
     }
 
@@ -441,6 +533,7 @@ function SummaryAction({
               quantity: item.quantity,
             })),
             fulfillment,
+            paymentMethod: payment,
             contactPhone,
             ...(fulfillment === "delivery" ? { deliveryAddress } : {}),
             ...(notes.trim() ? { notes: notes.trim() } : {}),
@@ -465,9 +558,24 @@ function SummaryAction({
     setPending(false);
     if (failed.length === 0) {
       useCartStore.getState().clear();
-      onPlaced(created);
+      onPlaced({ orders: created });
+      // With several stores there is one chat each, opened from the next screen.
+      const [order] = created;
+      const url =
+        viaWhatsApp && order && created.length === 1
+          ? orderWhatsAppUrl(order)
+          : null;
+      if (!url) {
+        chat?.close();
+      } else if (chat && !chat.closed) {
+        chat.location.replace(url);
+      } else {
+        // The browser did not allow the new tab.
+        window.location.assign(url);
+      }
       return;
     }
+    chat?.close();
     const done =
       created.length > 0
         ? `Se crearon ${plural(created.length, "pedido", "pedidos")}. `
@@ -477,110 +585,263 @@ function SummaryAction({
     );
   }
 
-  const fieldClass = "bg-white text-brand-ink";
-
   return (
-    <form
-      className="flex flex-col gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void submit();
-      }}
-    >
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="checkout-phone" className="text-sm text-brand-peach">
-          Teléfono de contacto
-        </label>
-        <Input
-          id="checkout-phone"
-          type="tel"
-          autoComplete="tel"
-          value={phone}
-          maxLength={30}
-          disabled={pending}
-          className={cn("h-11 rounded-xl", fieldClass)}
-          onChange={(event) => setPhone(event.target.value)}
-        />
-        <p className="text-xs text-white/70">Pedido a nombre de {user.name}.</p>
+    <>
+      <div className="flex flex-col gap-5">
+        {groups.map((group) => (
+          <StoreGroup key={group.storeId} group={group} />
+        ))}
+
+        {user ? (
+          <form
+            id="checkout-form"
+            aria-labelledby="checkout-details"
+            className="flex flex-col gap-5 rounded-3xl border border-brand-line bg-white p-4 sm:p-6"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            <h2
+              id="checkout-details"
+              className="text-lg font-semibold text-brand-ink"
+            >
+              Datos del pedido
+            </h2>
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="checkout-phone"
+                className="text-sm font-medium text-brand-ink"
+              >
+                Teléfono de contacto
+              </label>
+              <Input
+                id="checkout-phone"
+                type="tel"
+                autoComplete="tel"
+                value={phone}
+                maxLength={30}
+                disabled={pending}
+                className="h-11 rounded-xl bg-brand-cream"
+                onChange={(event) => setPhone(event.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Pedido a nombre de {user.name}.
+              </p>
+            </div>
+
+            <IconChoice<FulfillmentKind>
+              legend="Recibirlo"
+              name="fulfillment"
+              options={fulfillmentOptions}
+              value={fulfillment}
+              onChange={setFulfillment}
+              disabled={pending}
+            />
+
+            {fulfillment === "delivery" ? (
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="checkout-address"
+                  className="text-sm font-medium text-brand-ink"
+                >
+                  Dirección de entrega
+                </label>
+                <Input
+                  id="checkout-address"
+                  value={address}
+                  maxLength={500}
+                  disabled={pending}
+                  className="h-11 rounded-xl bg-brand-cream"
+                  onChange={(event) => setAddress(event.target.value)}
+                />
+              </div>
+            ) : null}
+
+            <IconChoice<PaymentMethod>
+              legend="Método de pago"
+              name="payment"
+              options={allowed}
+              value={payment ?? "transfer"}
+              onChange={setPayment}
+              disabled={pending}
+            />
+            {payment === "transfer" ? (
+              <TransferBanks groups={groups} stores={stores} />
+            ) : null}
+
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="checkout-notes"
+                className="text-sm font-medium text-brand-ink"
+              >
+                Notas (opcional)
+              </label>
+              <Textarea
+                id="checkout-notes"
+                value={notes}
+                maxLength={1000}
+                disabled={pending}
+                className="min-h-20 rounded-xl bg-brand-cream"
+                onChange={(event) => setNotes(event.target.value)}
+              />
+            </div>
+          </form>
+        ) : null}
       </div>
 
-      <fieldset className="flex flex-col gap-2" disabled={pending}>
-        <legend className="mb-1 text-sm text-brand-peach">Recibirlo</legend>
-        {(
-          [
-            ["pickup", "Retiro en la tienda"],
-            ["delivery", "Entrega a domicilio"],
-          ] as const
-        ).map(([value, label]) => (
-          <label key={value} className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name="fulfillment"
-              value={value}
-              checked={fulfillment === value}
-              onChange={() => setFulfillment(value)}
-            />
-            {label}
-          </label>
-        ))}
-      </fieldset>
+      <aside
+        aria-labelledby="cart-summary"
+        className="flex flex-col gap-5 rounded-3xl bg-brand-ink p-6 text-white sm:p-7 lg:sticky lg:top-24"
+      >
+        <div className="flex flex-col gap-2">
+          <h2 id="cart-summary" className="font-serif text-2xl">
+            Resumen
+          </h2>
+          <p className="text-sm text-brand-peach">
+            {plural(groups.length, "tienda", "tiendas")} ·{" "}
+            {plural(cartItemCount(items), "producto", "productos")}
+          </p>
+        </div>
 
-      {fulfillment === "delivery" ? (
-        <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="checkout-address"
-            className="text-sm text-brand-peach"
-          >
-            Dirección de entrega
-          </label>
-          <Input
-            id="checkout-address"
-            value={address}
-            maxLength={500}
-            disabled={pending}
-            className={cn("h-11 rounded-xl", fieldClass)}
-            onChange={(event) => setAddress(event.target.value)}
+        <ul className="flex flex-col gap-3 text-sm">
+          {groups.map((group) => (
+            <li
+              key={group.storeId}
+              className="flex items-start justify-between gap-4"
+            >
+              <span className="min-w-0 truncate">{group.storeName}</span>
+              <TotalLines items={group.items} />
+            </li>
+          ))}
+        </ul>
+
+        {fees.length > 0 ? (
+          <ul className="flex flex-col gap-2 text-sm">
+            {fees.map((fee) => (
+              <li key={fee.storeId} className="flex justify-between gap-4">
+                <span className="min-w-0 truncate">
+                  Envío{groups.length > 1 ? ` · ${fee.storeName}` : ""}
+                </span>
+                <span className="tabular-nums">
+                  {formatProductPrice(fee.amount, fee.currency)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+
+        <div className="flex items-start justify-between gap-4 border-t border-white/15 pt-4">
+          <span className="font-semibold text-brand-peach">Total estimado</span>
+          <TotalLines
+            items={items}
+            fees={fees}
+            className="text-xl font-semibold"
           />
         </div>
-      ) : null}
 
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="checkout-notes" className="text-sm text-brand-peach">
-          Notas (opcional)
-        </label>
-        <Textarea
-          id="checkout-notes"
-          value={notes}
-          maxLength={1000}
-          disabled={pending}
-          className={cn("min-h-16 rounded-xl", fieldClass)}
-          onChange={(event) => setNotes(event.target.value)}
-        />
-      </div>
+        {unpriced > 0 ? (
+          <p className="text-xs text-white/70">
+            {unpriced === 1
+              ? "1 producto no tiene precio publicado; la tienda te lo confirma."
+              : `${unpriced} productos no tienen precio publicado; las tiendas te los confirman.`}
+          </p>
+        ) : null}
 
-      <Button
-        type="submit"
-        size="lg"
-        disabled={pending}
-        className="h-12 w-full rounded-full text-base"
-      >
-        {pending ? "Creando pedido…" : "Crear pedido"}
-      </Button>
-      <LegalConsentNote
-        action="crear el pedido"
-        className="text-center text-xs text-white/70 [&_a]:text-white"
-      />
-      {error ? (
-        <p role="alert" className="text-center text-sm text-brand-peach">
-          {error}
+        <p className="text-xs text-white/70">
+          La tienda confirma el total final antes de aceptar tu pedido.
         </p>
-      ) : null}
-    </form>
+
+        {status === "unknown" ? (
+          <Skeleton className="h-12 w-full rounded-full bg-white/15" />
+        ) : !user ? (
+          <div className="flex flex-col gap-3 rounded-2xl bg-white/10 p-4">
+            <p className="text-sm">
+              Ingresá a tu cuenta para crear tu pedido. Tu carrito se guarda y
+              volvés aquí después de ingresar.
+            </p>
+            <Link
+              href={loginPathWithCallback(cartPath)}
+              className={buttonVariants({
+                size: "lg",
+                className: "h-12 w-full rounded-full text-base",
+              })}
+            >
+              <LogIn aria-hidden data-icon="inline-start" />
+              Ingresar
+            </Link>
+            <p className="text-center text-sm text-white/70">
+              ¿No tenés cuenta?{" "}
+              <Link
+                href={`/register?${callbackParam}=${encodeURIComponent(cartPath)}`}
+                className="text-white underline underline-offset-4"
+              >
+                Creá una
+              </Link>
+            </p>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <Button
+              type="submit"
+              form="checkout-form"
+              size="lg"
+              disabled={pending || stores.loading}
+              className="h-12 w-full rounded-full text-base"
+            >
+              {pending ? "Creando pedido…" : "Crear pedido"}
+            </Button>
+            <Button
+              type="button"
+              size="lg"
+              disabled={pending || stores.loading}
+              className="h-12 w-full rounded-full bg-[#107a4d] text-base text-white hover:bg-[#0c5f3c]"
+              onClick={() => {
+                const problem = formProblem();
+                if (problem) {
+                  setError(problem);
+                  return;
+                }
+                // Opened now: after the request the browser would block it. One
+                // store only; several get a button each afterwards.
+                const chat =
+                  groups.length === 1 ? window.open("", "_blank") : null;
+                if (chat) {
+                  chat.opener = null;
+                  chat.document.body.textContent = "Creando tu pedido…";
+                }
+                void submit(true, chat);
+              }}
+            >
+              <MessageCircle aria-hidden data-icon="inline-start" />
+              Pedir por WhatsApp
+            </Button>
+            <LegalConsentNote
+              action="crear el pedido"
+              className="text-center text-xs text-white/70 [&_a]:text-white"
+            />
+            {error ? (
+              <p role="alert" className="text-center text-sm text-brand-peach">
+                {error}
+              </p>
+            ) : null}
+          </div>
+        )}
+
+        <p className="flex items-start gap-2.5 text-xs text-white/70">
+          <Handshake aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          Coordinás el pago y la entrega directamente con cada tienda.
+        </p>
+      </aside>
+    </>
   );
 }
 
 /** Shown once every store's order is saved. */
-function OrderPlaced({ orders }: { orders: Order[] }) {
+function OrderPlaced({ orders }: Placed) {
+  const unreachable = orders.filter((order) => !orderWhatsAppUrl(order));
+
   return (
     <div
       role="status"
@@ -598,6 +859,13 @@ function OrderPlaced({ orders }: { orders: Order[] }) {
           : `Enviamos ${orders.length} pedidos: ${orders.map((order) => order.store.name).join(", ")}.`}{" "}
         Cada tienda lo revisa y te responde. Seguí el progreso en Mis pedidos.
       </p>
+      {unreachable.length > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          Sin WhatsApp:{" "}
+          {unreachable.map((order) => order.store.name).join(", ")}. El pedido
+          ya quedó en Chatel.
+        </p>
+      ) : null}
       {orders.some((order) => order.store.whatsapp) ? (
         <div className="flex w-full flex-col items-center gap-2 rounded-2xl bg-brand-cream px-4 py-4">
           <p className="text-sm text-brand-ink">

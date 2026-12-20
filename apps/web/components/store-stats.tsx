@@ -277,6 +277,7 @@ export function StoreStatsView() {
 
   const header = (
     <PageHeader
+      tourId="stats"
       title="Estadísticas"
       description={
         admin

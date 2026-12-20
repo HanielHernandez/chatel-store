@@ -17,13 +17,17 @@ import {
   useDebounced,
   usePagedList,
 } from "@/components/dashboard/use-paged-list";
+import { InviteLinkDialog } from "@/components/invite-link";
 import { InviteOwnerDialog } from "@/components/invite-owner-dialog";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
+  getOwnerInviteLink,
   invitationStatusLabels,
   listOwnerInvites,
   type OwnerInvitation,
   type OwnerInvitationStatus,
+  resendOwnerInvite,
 } from "@/lib/owner-invites";
 import { formatMoney } from "@/lib/plans";
 
@@ -81,6 +85,56 @@ export function OwnerInvitations() {
     "No se pudieron cargar las invitaciones.",
   );
 
+  // The invitation a button is working on, so only its buttons wait.
+  const [busy, setBusy] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [shown, setShown] = useState<{
+    email: string;
+    link: string;
+    expiresAt: string;
+    message?: string;
+  } | null>(null);
+
+  async function copyLink(invitation: OwnerInvitation) {
+    setBusy(invitation.id);
+    setActionError(null);
+    try {
+      const result = await getOwnerInviteLink(invitation.id);
+      setShown({ email: invitation.email, ...result });
+    } catch (caught) {
+      setActionError(
+        caught instanceof Error
+          ? caught.message
+          : "No se pudo obtener el enlace.",
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function resend(invitation: OwnerInvitation) {
+    setBusy(invitation.id);
+    setActionError(null);
+    try {
+      const result = await resendOwnerInvite(invitation.id);
+      setShown({
+        email: result.email,
+        link: result.link,
+        expiresAt: result.expiresAt,
+        message: `Reenviamos la invitación a ${result.email} con un enlace nuevo. También podés copiarlo y mandárselo por otro medio.`,
+      });
+      reload();
+    } catch (caught) {
+      setActionError(
+        caught instanceof Error
+          ? caught.message
+          : "No se pudo reenviar la invitación.",
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const columns: Column<OwnerInvitation>[] = [
     {
       id: "email",
@@ -131,6 +185,35 @@ export function OwnerInvitations() {
       header: "Enviada",
       cell: (invitation) => dateFormat.format(new Date(invitation.createdAt)),
     },
+    {
+      id: "actions",
+      header: "Acciones",
+      hideHeader: true,
+      className: "text-right",
+      cell: (invitation) =>
+        invitation.status === "ACCEPTED" ? null : (
+          <div className="flex justify-end gap-2">
+            {invitation.status === "PENDING" ? (
+              <Button
+                variant="outline"
+                className="h-9 rounded-full px-4"
+                disabled={busy === invitation.id}
+                onClick={() => copyLink(invitation)}
+              >
+                Copiar enlace
+              </Button>
+            ) : null}
+            <Button
+              variant="outline"
+              className="h-9 rounded-full px-4"
+              disabled={busy === invitation.id}
+              onClick={() => resend(invitation)}
+            >
+              {busy === invitation.id ? "Un momento…" : "Reenviar"}
+            </Button>
+          </div>
+        ),
+    },
   ];
 
   return (
@@ -157,9 +240,9 @@ export function OwnerInvitations() {
             onChange={setSearch}
           />
         </Toolbar>
-        {error ? (
+        {error || actionError ? (
           <p role="alert" className="text-sm text-destructive">
-            {error}
+            {error ?? actionError}
           </p>
         ) : null}
         <DataTable
@@ -181,6 +264,11 @@ export function OwnerInvitations() {
           />
         ) : null}
       </div>
+      <InviteLinkDialog
+        invite={shown}
+        message={shown?.message}
+        onClose={() => setShown(null)}
+      />
     </section>
   );
 }

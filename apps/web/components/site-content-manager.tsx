@@ -96,7 +96,7 @@ function StatusBadge({ status }: { status: Status }) {
 }
 
 /** An on/off switch with its label. */
-function Switch({
+export function Switch({
   checked,
   onChange,
   label,

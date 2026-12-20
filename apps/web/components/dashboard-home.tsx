@@ -6,6 +6,7 @@ import {
   ImageIcon,
   type LucideIcon,
   Package,
+  Route,
   ShoppingBag,
   Store,
   Users,
@@ -14,12 +15,14 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { OwnerStoreNotices } from "@/components/store-status-notice";
+import { Button } from "@/components/ui/button";
 import {
   Card,
   CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { useOwnerTour } from "@/lib/owner-tour";
 import { isAdminRole, isSuperAdminRole } from "@/lib/roles";
 import { useSessionStore } from "@/lib/session";
 
@@ -110,6 +113,7 @@ export function DashboardHome() {
   const user = useSessionStore((state) => state.user);
   const admin = user ? isAdminRole(user.role) : false;
   const superAdmin = user ? isSuperAdminRole(user.role) : false;
+  const startTour = useOwnerTour((state) => state.start);
   const sections = admin
     ? adminSections.filter(
         (section) => superAdmin || section.href !== "/dashboard/users",
@@ -122,6 +126,20 @@ export function DashboardHome() {
         title="Resumen"
         description={
           admin ? "Administración del marketplace." : "Tu tienda en Chatel."
+        }
+        actions={
+          user && !admin ? (
+            <Button
+              type="button"
+              variant="outline"
+              data-tour="replay"
+              className="h-11 rounded-full px-5"
+              onClick={startTour}
+            >
+              <Route aria-hidden="true" />
+              Ver guía otra vez
+            </Button>
+          ) : null
         }
       />
       {created ? (

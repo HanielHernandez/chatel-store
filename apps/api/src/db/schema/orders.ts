@@ -13,6 +13,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 import { type Currency, products, productVariants, stores } from "./catalog.js";
+import { whatsappConversations } from "./whatsapp.js";
 
 /**
  * pending -> accepted -> ready -> completed. The store can reject a pending
@@ -36,6 +37,15 @@ export const fulfillmentKinds = ["pickup", "delivery"] as const;
 
 export type FulfillmentKind = (typeof fulfillmentKinds)[number];
 
+/** Where an order was placed: the web checkout or the WhatsApp assistant. */
+export const orderSources = ["web", "whatsapp"] as const;
+
+export type OrderSource = (typeof orderSources)[number];
+
+export const paymentMethods = ["transfer", "cash"] as const;
+
+export type PaymentMethod = (typeof paymentMethods)[number];
+
 /**
  * One customer's order from one store. Prices are copied from the products
  * when the order is placed, so later price changes don't alter it.
@@ -47,9 +57,22 @@ export const orders = pgTable(
     storeId: text("store_id")
       .notNull()
       .references(() => stores.id, { onDelete: "restrict" }),
-    customerId: text("customer_id")
+    /**
+     * The buyer's account. Null for an order the WhatsApp assistant placed
+     * for someone without one: their number is `contactPhone`.
+     */
+    customerId: text("customer_id").references(() => user.id, {
+      onDelete: "restrict",
+    }),
+    source: varchar("source", { length: 10 })
+      .$type<OrderSource>()
       .notNull()
-      .references(() => user.id, { onDelete: "restrict" }),
+      .default("web"),
+    /** The WhatsApp chat the order came from, to tell the buyer about it. */
+    whatsappConversationId: text("whatsapp_conversation_id").references(
+      () => whatsappConversations.id,
+      { onDelete: "set null" },
+    ),
     status: varchar("status", { length: 20 })
       .$type<OrderStatus>()
       .notNull()
@@ -89,6 +112,10 @@ export const orders = pgTable(
       .$type<FulfillmentKind>()
       .notNull(),
     deliveryAddress: text("delivery_address"),
+    /** How the buyer said they will pay; null on orders from before it was asked. */
+    paymentMethod: varchar("payment_method", {
+      length: 10,
+    }).$type<PaymentMethod>(),
     contactName: varchar("contact_name", { length: 120 }).notNull(),
     contactPhone: varchar("contact_phone", { length: 30 }).notNull(),
     notes: text("notes"),
@@ -114,6 +141,10 @@ export const orders = pgTable(
       table.customerId,
       table.idempotencyKey,
     ),
+    // An order without an account (WhatsApp) is still placed only once.
+    uniqueIndex("orders_guest_idempotency_idx")
+      .on(table.idempotencyKey)
+      .where(sql`${table.customerId} is null`),
     index("orders_store_created_idx").on(table.storeId, table.createdAt),
     index("orders_store_status_idx").on(table.storeId, table.status),
     index("orders_customer_created_idx").on(table.customerId, table.createdAt),
@@ -121,10 +152,19 @@ export const orders = pgTable(
       "orders_status_check",
       sql`${table.status} in ('pending', 'accepted', 'ready', 'completed', 'rejected', 'cancelled')`,
     ),
+    check("orders_source_check", sql`${table.source} in ('web', 'whatsapp')`),
+    check(
+      "orders_web_has_customer",
+      sql`${table.source} <> 'web' or ${table.customerId} is not null`,
+    ),
     check("orders_currency_check", sql`${table.currency} in ('NIO', 'USD')`),
     check(
       "orders_fulfillment_check",
       sql`${table.fulfillment} in ('pickup', 'delivery')`,
+    ),
+    check(
+      "orders_payment_method_check",
+      sql`${table.paymentMethod} in ('transfer', 'cash')`,
     ),
     check(
       "orders_delivery_has_address",

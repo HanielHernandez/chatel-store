@@ -64,6 +64,22 @@ const productProperties = {
   },
 } satisfies Record<keyof ProductImport, Record<string, unknown>>;
 
+/**
+ * The presentations of one product, when the image shows it in several
+ * sizes, weights, volumes, flavors or colors. Each has its own name and,
+ * when shown, its own price, stock and code.
+ */
+const variantProperties = {
+  name: {
+    type: "string",
+    description:
+      'Only what tells this presentation apart, as written: "250 g", "1 kg", "Vainilla", "Rojo".',
+  },
+  price: productProperties.price,
+  stock: productProperties.stock,
+  sku: productProperties.sku,
+};
+
 export const productsOutputSchema = {
   type: "object",
   properties: {
@@ -71,7 +87,20 @@ export const productsOutputSchema = {
       type: "array",
       items: {
         type: "object",
-        properties: productProperties,
+        properties: {
+          ...productProperties,
+          variants: {
+            type: "array",
+            description:
+              "Only for one product shown in two or more presentations. Left out otherwise.",
+            items: {
+              type: "object",
+              properties: variantProperties,
+              required: ["name"],
+              additionalProperties: false,
+            },
+          },
+        },
         required: ["name"],
         additionalProperties: false,
       },
@@ -87,7 +116,8 @@ export const extractionPrompt = `Extract every product shown in this catalog ima
 - Copy names, descriptions and codes as written, in their original language. Do not translate, correct or complete them.
 - \`price\` is a number only: "C$ 1,250.50" becomes 1250.5. Read the separators the way the catalog uses them.
 - \`currency\`: "NIO" when the price is marked C$, córdobas or NIO, and "USD" when it is marked US$, USD or dólares, either next to the price or once for the whole catalog. A bare "$" or no marking does not say which currency it is: leave \`currency\` out.
-- When one product lists several prices, for example by size, add one entry per price and include the option in the name as the image shows it.
+- Variants: when the image shows the same product in several presentations that differ only in size, weight, volume, quantity, flavor or color, each with its own price (for example "Café Las Flores" in 250 g, 500 g and 1 kg), add ONE entry: \`name\` is the name they share without the presentation ("Café Las Flores"), and \`variants\` has one entry per presentation with only what tells it apart as its \`name\` ("250 g") and its own \`price\`. Leave the product's own \`price\` out then.
+- Group as variants only when the image makes it clear they are the same product: the same brand and product name, listed together or under one heading. Products whose names differ in anything besides the presentation (another brand, blend, roast, line or model) are separate entries. When in doubt, add separate entries without \`variants\` and keep the presentation in each name; the business can group them later.
 - \`category\`: when the catalog groups products under section headings ("Bebidas", "Postres"), the heading the product is listed under, as written. Without a heading, the category a shopper would look under, judging by what the product is: a short, general name in Spanish, plural and capitalized ("Bebidas", "Lácteos", "Snacks", "Cuidado personal"). Prefer few, broad categories: products of the same kind share one. When you cannot tell what the product is, or it could belong to several categories equally, leave \`category\` out; the business assigns it later.
 - Leave out every other field the image does not show. Never guess a price, currency, description or code; a missing value is fine and the business will fill it in.
 - If the image shows no products, return an empty list.`;

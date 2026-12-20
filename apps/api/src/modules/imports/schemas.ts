@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { maxProductVariants } from "../../db/schema/catalog.js";
 import {
   type ImportColumnMapping,
   type ImportConfirmResult,
@@ -73,6 +74,13 @@ export type ImportItemResponse = {
   position: number;
   /** The spreadsheet row the item came from; null for images. */
   sourceRow: number | null;
+  /**
+   * Items with the same group become one product with a variant each.
+   * Null for an item that is a product of its own.
+   */
+  groupId: string | null;
+  /** The item's variant name while it is in a group. */
+  variantName: string | null;
   createdAt: string;
 };
 
@@ -106,13 +114,19 @@ export const editImportItemSchema = z
     action: z.enum(importItemActions).optional(),
     /** The existing product an `update` item changes. */
     matchedProductId: z.string().min(1).max(100).nullable().optional(),
+    /**
+     * The item's variant name, for an item in a group. Checked with the
+     * item's other values, so an empty one leaves it invalid.
+     */
+    variantName: z.string().max(200).nullable().optional(),
   })
   .refine(
     (body) =>
       body.data !== undefined ||
       body.action !== undefined ||
-      body.matchedProductId !== undefined,
-    { message: "Send data, action or matchedProductId." },
+      body.matchedProductId !== undefined ||
+      body.variantName !== undefined,
+    { message: "Send data, action, matchedProductId or variantName." },
   );
 
 export type EditImportItemInput = z.infer<typeof editImportItemSchema>;
@@ -120,6 +134,25 @@ export type EditImportItemInput = z.infer<typeof editImportItemSchema>;
 export const confirmImportSchema = z.strictObject({
   itemIds: z.array(z.uuid()).min(1).max(5000).optional(),
 });
+
+/**
+ * Items to make one product with a variant each. Items already in other
+ * groups leave them. `name` is the product's name; without it, the words
+ * the item names share.
+ */
+export const groupImportItemsSchema = z.strictObject({
+  itemIds: z.array(z.uuid()).min(2).max(maxProductVariants),
+  name: z.string().trim().min(1).max(200).optional(),
+});
+
+export type GroupImportItemsInput = z.infer<typeof groupImportItemsSchema>;
+
+/** Items to take out of their groups, each back to a product of its own. */
+export const ungroupImportItemsSchema = z.strictObject({
+  itemIds: z.array(z.uuid()).min(1).max(5000),
+});
+
+export type UngroupImportItemsInput = z.infer<typeof ungroupImportItemsSchema>;
 
 export type ConfirmImportInput = z.infer<typeof confirmImportSchema>;
 

@@ -1,9 +1,13 @@
 import { Hono } from "hono";
 import { authenticate } from "../../auth/session.js";
-import { runInBackground } from "../../http/background.js";
+import {
+  runInBackground,
+  runInBackgroundWithDatabase,
+} from "../../http/background.js";
 import { idParamSchema } from "../../http/list-query.js";
 import { ok } from "../../http/respond.js";
 import { validate } from "../../http/validate.js";
+import { tellBuyerAboutOrder } from "../whatsapp/service.js";
 import {
   createOrderSchema,
   idempotencyHeaderSchema,
@@ -105,14 +109,22 @@ orderRoutes.patch(
   validate("param", idParamSchema),
   validate("json", updateOrderStatusSchema),
   async (c) => {
-    return ok(
-      c,
-      await updateOrderStatus(
-        c.get("actor"),
-        c.req.valid("param").id,
-        c.req.valid("json"),
-      ),
+    const order = await updateOrderStatus(
+      c.get("actor"),
+      c.req.valid("param").id,
+      c.req.valid("json"),
     );
+    // A WhatsApp buyer has no account to notify: tell them on WhatsApp,
+    // only when this request moved it (not a repeated request).
+    const last = order.statusHistory.at(-1);
+    if (
+      order.source === "whatsapp" &&
+      last?.status === order.status &&
+      Date.now() - Date.parse(last.at) < 60_000
+    ) {
+      runInBackgroundWithDatabase(c, tellBuyerAboutOrder(order.id));
+    }
+    return ok(c, order);
   },
 );
 

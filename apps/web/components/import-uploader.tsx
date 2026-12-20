@@ -13,6 +13,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { ImportStatusBadge } from "@/components/import-status-badge";
+import { useNotificationEvents } from "@/components/notifications";
 import { ImportsUsageMeter, useStoreUsage } from "@/components/plan-usage";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -47,6 +48,8 @@ import { cn } from "@/lib/utils";
 const accepted =
   ".xlsx,.xls,.csv,.jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif";
 const pollMs = 3000;
+/** With the live stream open, polling is only a safety net. */
+const livePollMs = 20_000;
 
 type PendingUpload = {
   key: string;
@@ -176,8 +179,17 @@ export function ImportUploader({
     }
   }, []);
 
-  // Recent imports, polled while any is still being read. pollRound
-  // restarts polling after jobs are sent to process.
+  // Any import changing status refreshes the list at once.
+  const live = useNotificationEvents((notification) => {
+    if (notification.importJobId) {
+      void refreshJobs();
+    }
+  });
+  const interval = live ? livePollMs : pollMs;
+
+  // Recent imports, polled while any is still being read (every 3 s, or
+  // 20 s with live updates). pollRound restarts polling after jobs are
+  // sent to process.
   // biome-ignore lint/correctness/useExhaustiveDependencies: pollRound only re-runs the effect.
   useEffect(() => {
     let active = true;
@@ -185,7 +197,7 @@ export function ImportUploader({
     async function tick() {
       const items = await refreshJobs();
       if (active && items?.some((job) => isPending(job.status))) {
-        timer = setTimeout(tick, pollMs);
+        timer = setTimeout(tick, interval);
       }
     }
     void tick();
@@ -193,7 +205,7 @@ export function ImportUploader({
       active = false;
       clearTimeout(timer);
     };
-  }, [refreshJobs, pollRound]);
+  }, [refreshJobs, pollRound, interval]);
 
   /** Sends uploaded jobs to be read, one request each. */
   async function processJobs(jobIds: string[]) {

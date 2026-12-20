@@ -3,6 +3,7 @@
 import { ChevronLeft, ChevronRight, FileText, ShoppingBag } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import { useNotificationEvents } from "@/components/notifications";
 import {
   LineImage,
   OrderStatusBadge,
@@ -16,6 +17,7 @@ import {
   listMyOrders,
   type Order,
   type OrderPage,
+  paymentMethodLabels,
 } from "@/lib/orders";
 import { formatProductPrice } from "@/lib/products";
 
@@ -119,6 +121,9 @@ function OrderCard({
             {order.fulfillment === "delivery"
               ? "Entrega a domicilio"
               : "Retiro en la tienda"}
+            {order.paymentMethod
+              ? ` · ${paymentMethodLabels[order.paymentMethod]}`
+              : ""}
           </span>
           <span className="text-lg font-semibold text-brand tabular-nums">
             {formatProductPrice(order.total, order.currency)}
@@ -173,9 +178,21 @@ export function CustomerOrders() {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<OrderPage | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Goes up when a store changes one of these orders, to load them again. */
+  const [version, setVersion] = useState(0);
+
+  useNotificationEvents((notification) => {
+    if (
+      notification.type === "order_status" ||
+      notification.type === "order_total"
+    ) {
+      setVersion((value) => value + 1);
+    }
+  });
 
   useEffect(() => {
     let active = true;
+    void version;
     listMyOrders(page, pageSize)
       .then((result) => {
         if (active) {
@@ -191,7 +208,7 @@ export function CustomerOrders() {
     return () => {
       active = false;
     };
-  }, [page]);
+  }, [page, version]);
 
   const replace = useCallback((next: Order) => {
     setData((current) =>
@@ -210,7 +227,7 @@ export function CustomerOrders() {
 
   return (
     <section className="space-y-6">
-      <div>
+      <div data-tour="my-orders">
         <h1 className="font-serif text-4xl">Mis pedidos</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           El historial de los pedidos que hiciste en Chatel y cómo van.

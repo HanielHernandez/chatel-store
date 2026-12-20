@@ -33,6 +33,18 @@ const categoryId = z.uuid();
 const phone = z.string().trim().min(1).max(30).nullable();
 const whatsapp = z.string().trim().min(1).max(30).nullable();
 const email = z.email();
+const transferBanks = z
+  .array(z.string().trim().min(1).max(60))
+  .max(12)
+  .transform((banks) => [...new Set(banks)]);
+/** Charged on every delivery order, with at most two decimals. */
+const deliveryFee = z
+  .number()
+  .min(0)
+  .max(99_999)
+  .refine((value) => Math.abs(Math.round(value * 100) - value * 100) < 1e-6, {
+    error: "Usá como máximo dos decimales.",
+  });
 const sortOrder = z.number().int().min(0).max(1_000_000);
 const ownerUserId = z.string().trim().min(1).max(128);
 
@@ -182,6 +194,10 @@ export const updateStoreSchema = z
     email: email.optional(),
     sortOrder: sortOrder.optional(),
     ownerUserId: ownerUserId.optional(),
+    acceptsCash: z.boolean().optional(),
+    acceptsTransfer: z.boolean().optional(),
+    transferBanks: transferBanks.optional(),
+    deliveryFee: deliveryFee.optional(),
   })
   .refine((value) => Object.values(value).some((item) => item !== undefined), {
     error: "At least one field is required",
@@ -211,6 +227,11 @@ export type StoreResponse = {
   longitude: number | null;
   openingHours: OpeningHours | null;
   currency: Currency;
+  acceptsCash: boolean;
+  acceptsTransfer: boolean;
+  transferBanks: string[];
+  /** Charged on delivery orders, in the store's currency. */
+  deliveryFee: number;
   status: StoreStatus;
   /** Why it is suspended; null otherwise. */
   statusReason: string | null;

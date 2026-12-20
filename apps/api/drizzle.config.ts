@@ -14,6 +14,9 @@ export default defineConfig({
     "./src/db/schema/search.ts",
     "./src/db/schema/site.ts",
     "./src/db/schema/stats.ts",
+    "./src/db/schema/notifications.ts",
+    "./src/db/schema/whatsapp.ts",
+    "./src/db/schema/features.ts",
   ],
   out: "./src/db/migrations",
   dbCredentials: {
