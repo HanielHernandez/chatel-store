@@ -341,5 +341,6 @@ Done:
 
 - Buyer notifications and walkthrough (migration `0039_buyer_notifications`, see the README): a trigger on `orders` notifies the customer of status changes made by the store and of a pending order's new total; the notifications provider lives in the root layout and the site header has a bell. A buyer tour (`lib/customer-tour.ts`, shared `components/guided-tour.tsx`) opens once on `/` for customers, saved in `user.customer_tour_seen_at`.
 - WhatsApp sales assistant (migration `0041_whatsapp_assistant`, `modules/whatsapp/`, see the README, "WhatsApp assistant"): Meta's webhook stores chats per store number; a Claude assistant with tools (search products, create order, hand off) answers them; orders can come from WhatsApp without an account (`orders.source`, nullable `customer_id`); owners use `/dashboard/whatsapp`.
+- Feature flags (migration `0042_feature_flags`, `modules/feature-flags/`, see the README, "Feature flags"): admins and super admins turn modules on for every store or per store at `/dashboard/features`. The `whatsapp` flag gates the WhatsApp inbox and assistant.
 
 Next: not decided.

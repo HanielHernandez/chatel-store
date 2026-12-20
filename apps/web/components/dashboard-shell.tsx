@@ -19,6 +19,7 @@ import {
   ShoppingBag,
   Store,
   Tags,
+  ToggleRight,
   Users,
   X,
 } from "lucide-react";
@@ -38,6 +39,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import { avatarUrl } from "@/lib/avatar";
+import { type FeatureFlagKey, getMyFeatures } from "@/lib/feature-flags";
 import { useOwnerTour } from "@/lib/owner-tour";
 import {
   canUseDashboard,
@@ -57,6 +59,8 @@ type NavItem = {
   activePaths?: string[];
   /** Paths under `href` that another item covers, so this one isn't active. */
   excludePaths?: string[];
+  /** Shown to an owner only when one of their stores has this flag on. */
+  feature?: FeatureFlagKey;
 };
 
 const adminItems: NavItem[] = [
@@ -98,13 +102,19 @@ const adminItems: NavItem[] = [
   { href: "/dashboard/users", label: "Usuarios", icon: Users },
   { href: "/dashboard/orders", label: "Pedidos", icon: ShoppingBag },
   { href: "/dashboard/whatsapp", label: "WhatsApp", icon: MessageCircle },
+  { href: "/dashboard/features", label: "Funciones", icon: ToggleRight },
 ];
 
 const ownerItems: NavItem[] = [
   { href: "/dashboard", label: "Resumen", icon: LayoutDashboard, exact: true },
   { href: "/dashboard/store", label: "Mi tienda", icon: Store, exact: true },
   { href: "/dashboard/orders", label: "Pedidos", icon: ShoppingBag },
-  { href: "/dashboard/whatsapp", label: "WhatsApp", icon: MessageCircle },
+  {
+    href: "/dashboard/whatsapp",
+    label: "WhatsApp",
+    icon: MessageCircle,
+    feature: "whatsapp",
+  },
   { href: "/dashboard/stats", label: "Estadísticas", icon: ChartColumn },
   {
     href: "/dashboard/products",
@@ -131,6 +141,7 @@ const adminOnlyPaths = [
   "/dashboard/banners",
   "/dashboard/invitations",
   "/dashboard/users",
+  "/dashboard/features",
   "/stores/new",
 ];
 
@@ -160,17 +171,39 @@ export function DashboardShell({ children }: { children: ReactNode }) {
   const customer = user ? isCustomerOnly(user.role) : false;
   const onCustomerPage = pathname.startsWith(customerOrdersPath);
   const superAdmin = user ? isSuperAdminRole(user.role) : false;
+  const owner = !admin && !customer;
+  // The flags on for any of the owner's stores; null until loaded.
+  const [ownerFeatures, setOwnerFeatures] = useState<Set<string> | null>(null);
   const items = admin
     ? adminItems.filter((item) => superAdmin || item.href !== superAdminPath)
     : customer
       ? customerItems
-      : ownerItems;
+      : ownerItems.filter(
+          (item) => !item.feature || ownerFeatures?.has(item.feature),
+        );
   const areaLabel = admin
     ? "Administración"
     : customer
       ? "Tu cuenta"
       : "Tu tienda";
-  const owner = !admin && !customer;
+  const userId = user?.id;
+
+  useEffect(() => {
+    if (!owner || !userId) return;
+    let active = true;
+    getMyFeatures()
+      .then((stores) => {
+        if (active) {
+          setOwnerFeatures(new Set(stores.flatMap((store) => store.features)));
+        }
+      })
+      .catch(() => {
+        if (active) setOwnerFeatures(new Set());
+      });
+    return () => {
+      active = false;
+    };
+  }, [owner, userId]);
 
   useEffect(() => {
     if (status === "unknown") {

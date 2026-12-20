@@ -217,6 +217,16 @@ Migration `0041_whatsapp_assistant`, `src/modules/whatsapp/`. A sales assistant 
 - Settings: `WHATSAPP_APP_SECRET` (Meta app → App settings → Basic → App secret), `WHATSAPP_WEBHOOK_VERIFY_TOKEN` (any string you choose), `WHATSAPP_ACCESS_TOKEN` (the same System User token), `ANTHROPIC_API_KEY`. Unlike the order template notice, the assistant also runs in staging, since it only answers people who wrote first.
 - Setup: set the secrets, link the number to a store at `/dashboard/whatsapp` as an admin (Phone number ID), then in the Meta app → WhatsApp → Configuration set the callback URL `https://api.chatelmarket.com/webhooks/whatsapp` and the verify token, and subscribe to `messages`. One Meta app has one callback URL, so production and staging can't both receive at once.
 
+## Feature flags
+
+Migration `0042_feature_flags`, `src/modules/feature-flags/`. Admins and super admins turn modules on for every store or only for some at `/dashboard/features` ("Funciones").
+
+- Tables: `feature_flag` (one row per flag: `key`, `name`, `description`, `enabled_for_all`) and `store_feature_flag` (the stores that have it by themselves). A flag is on for a store when `enabled_for_all` is on or the store is in the list; turning the global switch off keeps the list.
+- Adding a flag: add its key to `featureFlagKeys` (`modules/feature-flags/schemas.ts`) and a migration that inserts its row. Check it with `isFeatureEnabled(key, storeId)` or `requireFeature(actor, key, storeId)` (403 `FEATURE_DISABLED` for owners; admins pass so they can prepare a store).
+- Admin API (403 for anyone else): `GET /api/feature-flags`, `GET /api/feature-flags/:key` (with its stores), `PATCH /api/feature-flags/:key` `{ enabledForAll }`, `PUT`/`DELETE /api/feature-flags/:key/stores/:storeId`.
+- Owner API: `GET /api/feature-flags/mine` (the flags on for each of their stores; the dashboard hides menu items with it) and `GET /api/feature-flags/stores/:storeId`.
+- `whatsapp`: the WhatsApp inbox and assistant. Without it, the owner doesn't see "WhatsApp" in the menu, its owner endpoints answer 403, and the assistant doesn't answer (incoming messages are still stored). The migration turns it on for stores that already linked a number. The order notice template and the buyer's `wa.me` button don't depend on it.
+
 ## Home page product lists
 
 Both are public and show only active products of active stores; the web shows each as a carousel.

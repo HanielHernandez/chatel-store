@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import { env } from "../config/env.js";
 import * as authSchema from "./schema/auth.js";
 import * as catalogSchema from "./schema/catalog.js";
+import * as featureSchema from "./schema/features.js";
 import * as fileSchema from "./schema/files.js";
 import * as importSchema from "./schema/imports.js";
 import * as notificationSchema from "./schema/notifications.js";
@@ -28,6 +29,7 @@ const schema = {
   ...statsSchema,
   ...notificationSchema,
   ...whatsappSchema,
+  ...featureSchema,
 };
 
 export type Database = NodePgDatabase<typeof schema> & { $client: Pool };
