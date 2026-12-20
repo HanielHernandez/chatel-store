@@ -18,6 +18,7 @@ const { categories, products, stores } = await import(
 );
 const { notifications } = await import("../src/db/schema/notifications.ts");
 const { orders } = await import("../src/db/schema/orders.ts");
+const { storeFeatureFlags } = await import("../src/db/schema/features.ts");
 const { whatsappChannels, whatsappConversations, whatsappMessages } =
   await import("../src/db/schema/whatsapp.ts");
 const { answerCustomerMessage } = await import(
@@ -197,6 +198,7 @@ describe("WhatsApp assistant", {
       status: "ACTIVE",
       stock: 5,
     });
+    await db.insert(storeFeatureFlags).values({ flagKey: "whatsapp", storeId });
     // Off while webhooks arrive, so no real model is called in the background.
     await db.insert(whatsappChannels).values({
       id: randomUUID(),

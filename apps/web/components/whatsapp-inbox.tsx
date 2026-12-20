@@ -25,6 +25,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiRequestError } from "@/lib/api";
+import { getStoreFeatures } from "@/lib/feature-flags";
 import { orderStatusLabels } from "@/lib/orders";
 import { formatProductPrice } from "@/lib/products";
 import { isAdminRole } from "@/lib/roles";
@@ -683,10 +684,28 @@ export function WhatsAppInboxView() {
   const admin = user ? isAdminRole(user.role) : false;
   const { stores, error } = useStoreOptions(admin);
   const [storeId, setStoreId] = useState<string | null>(null);
+  // Whether the module is on for the store; admins always see it.
+  const [enabled, setEnabled] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (stores && !storeId) setStoreId(stores[0]?.id ?? null);
   }, [storeId, stores]);
+
+  useEffect(() => {
+    if (!storeId) return;
+    let active = true;
+    setEnabled(null);
+    getStoreFeatures(storeId)
+      .then((result) => {
+        if (active) setEnabled(result.features.includes("whatsapp"));
+      })
+      .catch(() => {
+        if (active) setEnabled(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [storeId]);
 
   return (
     <section className="space-y-5">
@@ -715,7 +734,24 @@ export function WhatsAppInboxView() {
           </Link>
         </div>
       ) : null}
-      {storeId ? (
+      {storeId && enabled === false ? (
+        admin ? (
+          <p className={cn(cardBox, "px-5 py-4 text-sm text-muted-foreground")}>
+            WhatsApp no está activo para esta tienda: el dueño no lo ve y el
+            asistente no responde. Activalo en{" "}
+            <Link href="/dashboard/features" className="text-brand underline">
+              Funciones
+            </Link>
+            .
+          </p>
+        ) : (
+          <p className={cn(cardBox, "px-5 py-4 text-sm text-muted-foreground")}>
+            WhatsApp todavía no está habilitado para tu tienda. Escribinos a
+            soporte si querés usarlo.
+          </p>
+        )
+      ) : null}
+      {storeId && (admin || enabled) ? (
         <>
           <AssistantSettings
             key={`s-${storeId}`}

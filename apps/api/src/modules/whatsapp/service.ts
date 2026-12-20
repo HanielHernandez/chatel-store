@@ -33,6 +33,7 @@ import {
   sendWhatsAppText,
 } from "../../services/whatsapp/messages.js";
 import { shortOrderNumber } from "../../services/whatsapp/new-order.js";
+import { isFeatureEnabled, requireFeature } from "../feature-flags/service.js";
 import { createOrderSchema } from "../orders/schemas.js";
 import { placeWhatsAppOrder } from "../orders/service.js";
 import { canManageStore } from "../stores/access.js";
@@ -441,9 +442,9 @@ export async function handOffConversation(
 
 /**
  * Answers a customer message with the assistant, if it should: the chat is
- * in bot mode, the store's assistant is on, and no newer message arrived
- * (that one's run answers the whole burst). Logs and swallows failures: the
- * message stays in the inbox for the owner.
+ * in bot mode, the store has the WhatsApp module and its assistant on, and
+ * no newer message arrived (that one's run answers the whole burst). Logs
+ * and swallows failures: the message stays in the inbox for the owner.
  */
 export async function answerCustomerMessage(
   message: NewCustomerMessage,
@@ -476,7 +477,8 @@ export async function answerCustomerMessage(
       conversation.mode !== "bot" ||
       !channel.botEnabled ||
       store.status !== "ACTIVE" ||
-      store.deletedAt !== null
+      store.deletedAt !== null ||
+      !(await isFeatureEnabled("whatsapp", store.id))
     ) {
       return;
     }
@@ -624,6 +626,7 @@ async function managedStore(actor: AuthUser, storeId: string) {
   if (!store || !canManageStore(actor, store.ownerUserId ?? "")) {
     throw new ApiError(404, "NOT_FOUND", "Store not found.");
   }
+  await requireFeature(actor, "whatsapp", store.id);
   return store;
 }
 
@@ -862,6 +865,7 @@ async function managedConversation(actor: AuthUser, conversationId: string) {
   if (!found || !canManageStore(actor, found.ownerUserId ?? "")) {
     throw new ApiError(404, "NOT_FOUND", "Conversation not found.");
   }
+  await requireFeature(actor, "whatsapp", found.conversation.storeId);
   return found;
 }
 
