@@ -7,7 +7,9 @@ export const mcpResource = `${env.BETTER_AUTH_URL}/mcp`;
 export const mcpScopes = ["tiendas:leer"] as const;
 
 /**
- * Any assistant may register itself while we test. Production stays closed
- * until clients are limited to the ones we know.
+ * Any assistant may register itself only on this computer and in staging.
+ * Everywhere else it stays closed until clients are limited to the ones we
+ * know. It names where it is open because production sets no APP_ENV.
  */
-export const allowOpenRegistration = env.APP_ENV !== "production";
+export const allowOpenRegistration =
+  env.APP_ENV === "staging" || new URL(mcpResource).hostname === "localhost";
