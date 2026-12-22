@@ -5,6 +5,7 @@ export default defineConfig({
   dialect: "postgresql",
   schema: [
     "./src/db/schema/auth.ts",
+    "./src/db/schema/oauth.ts",
     "./src/db/schema/catalog.ts",
     "./src/db/schema/files.ts",
     "./src/db/schema/imports.ts",

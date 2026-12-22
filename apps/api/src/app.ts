@@ -9,6 +9,7 @@ import { featureFlagRoutes } from "./modules/feature-flags/routes.js";
 import { featuredRoutes } from "./modules/featured/routes.js";
 import { storeFileRoutes } from "./modules/files/routes.js";
 import { importRoutes } from "./modules/imports/routes.js";
+import { mcpRoutes } from "./modules/mcp/routes.js";
 import { notificationRoutes } from "./modules/notifications/routes.js";
 import { orderRoutes } from "./modules/orders/routes.js";
 import { ownerInviteRoutes } from "./modules/owner-invites/routes.js";
@@ -46,6 +47,9 @@ app.use(
   }),
 );
 app.all("/api/auth/*", (c) => auth.handler(c.req.raw));
+// Where assistants discover how to sign in (RFC 8414 and RFC 9728).
+app.all("/.well-known/*", (c) => auth.handler(c.req.raw));
+app.route("/mcp", mcpRoutes);
 
 app.onError(errorHandler);
 app.notFound(notFound);

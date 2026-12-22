@@ -1,11 +1,14 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
+import { mcp } from "@better-auth/mcp";
 import { betterAuth } from "better-auth";
-import { admin } from "better-auth/plugins";
+import { admin, jwt } from "better-auth/plugins";
 import { env } from "../config/env.js";
 import { db } from "../db/client.js";
-import * as schema from "../db/schema/auth.js";
+import * as authSchema from "../db/schema/auth.js";
+import * as oauthSchema from "../db/schema/oauth.js";
 import { sendPasswordResetEmail } from "../services/email/password-reset.js";
 import { guardAuthRequests } from "./guard.js";
+import { allowOpenRegistration, mcpResource, mcpScopes } from "./mcp.js";
 import {
   ac,
   adminRole,
@@ -22,9 +25,11 @@ export const auth = betterAuth({
   secret: env.BETTER_AUTH_SECRET,
   trustedOrigins: [env.WEB_ORIGIN],
   telemetry: { enabled: false },
+  // Clients get tokens from /oauth2/token; this one belongs to jwt().
+  disabledPaths: ["/token"],
   database: drizzleAdapter(db, {
     provider: "pg",
-    schema,
+    schema: { ...authSchema, ...oauthSchema },
     transaction: true,
   }),
   user: {
@@ -79,6 +84,18 @@ export const auth = betterAuth({
       },
       defaultRole: ROLES.CUSTOMER,
       adminRoles: [ROLES.SUPER_ADMIN, ROLES.ADMIN],
+    }),
+    // Signs the access tokens of the MCP server.
+    jwt({ disableSettingJwtHeader: true }),
+    // The OAuth server that assistants (Claude, ChatGPT) sign in through.
+    mcp({
+      resource: mcpResource,
+      loginPage: `${env.WEB_ORIGIN}/login`,
+      consentPage: `${env.WEB_ORIGIN}/oauth/consent`,
+      scopes: ["openid", "offline_access", ...mcpScopes],
+      accessTokenExpiresIn: 15 * 60,
+      allowDynamicClientRegistration: allowOpenRegistration,
+      allowUnauthenticatedClientRegistration: allowOpenRegistration,
     }),
   ],
   hooks: {

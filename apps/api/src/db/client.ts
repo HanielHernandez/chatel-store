@@ -8,6 +8,7 @@ import * as featureSchema from "./schema/features.js";
 import * as fileSchema from "./schema/files.js";
 import * as importSchema from "./schema/imports.js";
 import * as notificationSchema from "./schema/notifications.js";
+import * as oauthSchema from "./schema/oauth.js";
 import * as orderSchema from "./schema/orders.js";
 import * as planSchema from "./schema/plans.js";
 import * as reviewSchema from "./schema/reviews.js";
@@ -30,6 +31,7 @@ const schema = {
   ...notificationSchema,
   ...whatsappSchema,
   ...featureSchema,
+  ...oauthSchema,
 };
 
 export type Database = NodePgDatabase<typeof schema> & { $client: Pool };

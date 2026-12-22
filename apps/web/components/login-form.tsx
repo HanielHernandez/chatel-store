@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signIn } from "@/lib/api";
+import { oauthQuery, signInForAssistant } from "@/lib/oauth";
 import { callbackParam, homePathForRole, safeCallbackPath } from "@/lib/roles";
 import { useSessionStore } from "@/lib/session";
 
@@ -28,6 +29,14 @@ export function LoginForm() {
     setError(null);
 
     try {
+      // An assistant (Claude, ChatGPT) sent the visitor here to connect.
+      const query = oauthQuery();
+      if (query) {
+        window.location.assign(
+          await signInForAssistant(email, password, query),
+        );
+        return;
+      }
       const user = await signIn(email, password);
       useSessionStore.getState().setUser(user);
       router.push(callback ?? homePathForRole(user.role));
